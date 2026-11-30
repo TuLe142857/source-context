@@ -1,6 +1,10 @@
 services:
   frontend:
     image: source-context/frontend:dev
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+      VITE_BACKEND_URL: http://backend:8000
+      VITE_GITHUB_APP_NAME: ${VITE_GITHUB_APP_NAME:-source-context}
     build:
       context: ./frontend
       target: dev
