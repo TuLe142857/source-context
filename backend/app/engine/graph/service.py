@@ -263,7 +263,7 @@ class GraphService:
 
         s3_client = get_s3_client()
         response = s3_client.get_object(
-            Bucket=settings.S3_DEFAULT_BUCKET, Key=file_node.source_code_key
+            Bucket=settings.s3.bucket, Key=file_node.source_code_key
         )
         return response["Body"].read()
 

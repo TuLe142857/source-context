@@ -149,7 +149,7 @@ def clean_qdrant(branch_ids: list[int]) -> int:
         from qdrant_client.http import models as qmodels
 
         client = get_qdrant_client()
-        collection_name = settings.QDRANT_COLLECTION_NAME or "code_chunks"
+        collection_name = settings.qdrant.collection_name or "code_chunks"
 
         collections = [c.name for c in client.get_collections().collections]
         if collection_name not in collections:

@@ -252,7 +252,7 @@ class BranchService:
             )
 
             if existing_branch is None:
-                local_path = f"{settings.repository_workspace_root}/ws_{workspace_id}/{repo_name}/{branch_name}"
+                local_path = f"{settings.git.repository_workspace_root}/ws_{workspace_id}/{repo_name}/{branch_name}"
                 target_branch = Branch(
                     repository_id=repo.id,
                     branch_name=branch_name,

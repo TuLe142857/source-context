@@ -61,7 +61,7 @@ def create_access_token(
     if expires_delta is not None:
         expire = now + expires_delta
     else:
-        expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+        expire = now + timedelta(minutes=settings.security.access_token_expire_minutes)
 
     to_encode: dict[str, Any] = {
         "sub": str(subject),
@@ -71,7 +71,7 @@ def create_access_token(
     if extra_claims:
         to_encode.update(extra_claims)
 
-    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    return jwt.encode(to_encode, settings.security.secret_key.get_secret_value(), algorithm=settings.security.algorithm)
 
 
 def decode_access_token(token: str) -> dict[str, Any] | None:
@@ -85,7 +85,7 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
     """
     try:
         payload = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
+            token, settings.security.secret_key.get_secret_value(), algorithms=[settings.security.algorithm]
         )
         return payload
     except (jwt.PyJWTError, ValueError):

@@ -57,7 +57,7 @@ def save_file_node(
         s3_client = get_s3_client()
         s3_client.upload_fileobj(
             Fileobj=source_byte_io,
-            Bucket=settings.S3_DEFAULT_BUCKET,
+            Bucket=settings.s3.bucket,
             Key=source_code_key,
         )
     else:

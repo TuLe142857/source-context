@@ -8,11 +8,13 @@ from celery import shared_task  # type: ignore[import-untyped]
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from app.embedding.code_enricher import get_code_enricher
+from app.integrations.embedding import get_embeder
+from app.infra.qdrant import QdrantVectorStore
 from app.core.config import settings
 from app.infra.postgres import database
-from app.embedding.embedding_pipeline import process_uast_batch_nodes
-from app.embedding.utils import extract_summarizable_nodes
+from app.embedding.embedding_pipeline import embedding_uast_batch
+from app.embedding.utils import extract_summarizable_nodes, EnrichedNodeData
 from app.enums import BranchIndexingStatus, IndexingJobStatus
 from app.engine.api_map import build_api_map_for_project, link_api_map
 from app.engine.graph import build_call_graph_for_project, save_file_node
@@ -75,7 +77,7 @@ async def download_branch_source_stage(
     )
 
     # Determine workspace storage root safely
-    root_path = Path(settings.repository_workspace_root).expanduser()
+    root_path = Path(settings.git.repository_workspace_root).expanduser()
     try:
         root_path.mkdir(parents=True, exist_ok=True)
     except (PermissionError, OSError):
@@ -94,7 +96,7 @@ async def download_branch_source_stage(
 
     repo_manager = RepoManagerV2(
         app_settings=settings,
-        timeout_seconds=settings.git_command_timeout_seconds,
+        timeout_seconds=settings.git.git_command_timeout_seconds,
     )
     metadata = repo_manager.clone_or_update_branch(
         repository_url=repo.git_url,
@@ -442,7 +444,7 @@ async def run_scip_and_build_graph_stage(
         )
     else:
         project_root_relative = project_root.relative_to(
-            settings.repository_workspace_root
+            settings.git.repository_workspace_root
         )
         logger.info("Start indexing scip")
         index_bytes = sandbox.index(str(project_root_relative))
@@ -533,11 +535,15 @@ async def build_vector_embeddings_stage(
         logger.info("No summarizable nodes found for project_id=%d", project_id)
         return {"status": "vector_embedded", "qdrant_points": 0}
 
-    embedded_batches = await asyncio.to_thread(
-        process_uast_batch_nodes,
+    embedded_batches: list[list[EnrichedNodeData]] = await asyncio.to_thread(
+        embedding_uast_batch,
         workspace_id=workspace_id,
         branch_id=branch_id,
         candidate_tuples=candidate_tuples,
+        embedder=get_embeder(),
+        enricher=get_code_enricher(),
+        vector_store=QdrantVectorStore(),
+        batch_size=50
     )
 
     flattened_items = [

@@ -87,7 +87,7 @@ async def github_webhook(
     Raises:
         AppException: If signature verification fails when secret is configured.
     """
-    if settings.GITHUB_WEBHOOK_SECRET:
+    if settings.github.webhook_secret:
         signature = request.headers.get("X-Hub-Signature-256")
         payload_bytes = await request.body()
         if not service.verify_signature(payload_bytes, signature):

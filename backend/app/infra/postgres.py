@@ -25,7 +25,7 @@ class Database:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance.engine = create_async_engine(
-                settings.ASYNC_DATABASE_URL,
+                settings.postgres.async_database_url,
                 pool_size=10,
                 max_overflow=20,
                 pool_pre_ping=True,

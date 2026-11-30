@@ -14,15 +14,15 @@ def get_s3_client() -> S3Client:
     """
     s3_client = boto3.client(
         service_name="s3",
-        endpoint_url=settings.S3_ENDPOINT,
-        aws_access_key_id=settings.S3_ACCESS_KEY,
-        aws_secret_access_key=settings.S3_SECRET_KEY.get_secret_value(),
+        endpoint_url=settings.s3.endpoint,
+        aws_access_key_id=settings.s3.access_key,
+        aws_secret_access_key=settings.s3.secret_key.get_secret_value(),
     )
     return s3_client
 
 
 def create_default_bucket_if_not_exists(s3_client: S3Client) -> None:
     try:
-        s3_client.create_bucket(Bucket=settings.S3_DEFAULT_BUCKET)
+        s3_client.create_bucket(Bucket=settings.s3.bucket)
     except s3_client.exceptions.BucketAlreadyExists:
         return

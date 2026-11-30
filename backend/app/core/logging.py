@@ -5,10 +5,6 @@ import json
 import sys
 from typing import Literal
 
-from app.core.config import LogLevel
-
-from .config import get_settings
-
 
 class JSONLogFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
@@ -29,10 +25,12 @@ class JSONLogFormatter(logging.Formatter):
 
 
 def configure_logging(
-    level: LogLevel | None = None, fmt: Literal["plain", "json"] | None = None
+    level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
+    fmt: Literal["plain", "json"]
 ) -> None:
     """
     Configure logging for the backend application.
+    
     Args:
         level: DEBUG | INFO | WARNING | ERROR | CRITICAL
         fmt: json | plain
@@ -40,12 +38,6 @@ def configure_logging(
     Returns:
 
     """
-    settings = get_settings()
-    if level is None:
-        level = settings.log_level
-    if fmt is None:
-        fmt = settings.log_format
-
     handler = logging.StreamHandler(sys.stdout)
     if fmt == "json":
         handler.setFormatter(JSONLogFormatter())

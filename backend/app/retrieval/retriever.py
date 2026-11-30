@@ -9,7 +9,7 @@ from qdrant_client.models import FieldCondition, Filter, MatchValue
 
 from app.core.config import settings
 from app.infra.qdrant import get_qdrant_client
-from app.embedding.voyage_embedder import VoyageEmbedder, get_voyage_embedder
+from app.integrations.embedding import BaseEmbedder, get_embeder
 
 logger = logging.getLogger(__name__)
 
@@ -34,25 +34,26 @@ class QueryResult:
 
 
 class CodeRetriever:
-    """Retrieval service for natural language code search using Voyage AI and Qdrant."""
+    """Retrieval service for natural language code search using an embedder and Qdrant."""
 
     def __init__(
         self,
-        embedder: VoyageEmbedder | None = None,
+        embedder: BaseEmbedder | None = None,
         client: QdrantClient | None = None,
         collection_name: str | None = None,
     ) -> None:
         """Initializes CodeRetriever.
 
         Args:
-            embedder (VoyageEmbedder | None): Optional VoyageEmbedder instance.
+            embedder (BaseEmbedder | None): Optional embedder (defaults to the configured one).
+                Must use the same model and dimensions as the indexed vectors.
             client (QdrantClient | None): Optional QdrantClient instance (defaults to singleton).
             collection_name (str | None): Target Qdrant collection name.
         """
-        self.embedder = embedder or get_voyage_embedder()
+        self.embedder = embedder or get_embeder()
         self.client = client or get_qdrant_client()
         self.collection_name = (
-            collection_name or settings.QDRANT_COLLECTION_NAME or "code_chunks"
+            collection_name or settings.qdrant.collection_name or "code_chunks"
         )
 
     def retrieve(
@@ -62,7 +63,7 @@ class CodeRetriever:
         branch_id: int | None = None,
         workspace_id: int | None = None,
     ) -> list[QueryResult]:
-        """Embeds natural language search query with Voyage AI and retrieves top-k results from Qdrant.
+        """Embeds natural language search query and retrieves top-k results from Qdrant.
 
         Args:
             query (str): Natural language search prompt/query.
@@ -72,6 +73,9 @@ class CodeRetriever:
 
         Returns:
             list[QueryResult]: Ordered list of top-k search results with similarity scores.
+
+        Raises:
+            EmbeddingError: The query could not be embedded.
         """
         if not query or not query.strip():
             return []
@@ -85,8 +89,8 @@ class CodeRetriever:
             branch_id,
         )
 
-        # 1. Embed search query using Voyage AI input_type="query"
-        query_vector = self.embedder.embed_query(query)
+        # 1. Embed search query
+        query_vector = list(self.embedder.embed_query(query))
 
         # 2. Build filter conditions if workspace_id or branch_id is specified
         conditions: list[Any] = []

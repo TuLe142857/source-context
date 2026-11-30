@@ -2,9 +2,9 @@
 
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
-from typing import Annotated, Literal, cast
+from typing import Annotated, Literal
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from qdrant_client import QdrantClient
 from sqlalchemy import select
@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from redis.asyncio import Redis
 
 from app.core import AppException, ErrorCode
-from app.core.config import Settings
 from app.core.pat import hash_pat_token
 from app.infra.postgres import database
 from app.infra.redis import get_redis_async_client
@@ -24,13 +23,6 @@ from app.retrieval.retriever import CodeRetriever
 from app.services.vector_service import VectorService
 
 security_bearer = HTTPBearer(auto_error=False)
-
-
-def get_app_settings(request: Request) -> Settings:
-    """Return settings associated with the current application instance."""
-
-    return cast(Settings, request.app.state.settings)
-
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """Provides an asynchronous database session for FastAPI dependencies.

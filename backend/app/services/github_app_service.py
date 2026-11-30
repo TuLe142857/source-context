@@ -55,9 +55,9 @@ class GitHubAppService:
         Returns:
             bool: True if signature matches, False otherwise.
         """
-        if not signature or not settings.GITHUB_WEBHOOK_SECRET:
+        if not signature or not settings.github.webhook_secret:
             return False
-        secret = settings.GITHUB_WEBHOOK_SECRET.encode("utf-8")
+        secret = settings.github.webhook_secret.get_secret_value().encode("utf-8")
         computed = "sha256=" + hmac.new(secret, payload, hashlib.sha256).hexdigest()
         return hmac.compare_digest(computed, signature)
 
@@ -389,7 +389,7 @@ class GitHubAppService:
                 "Missing or unresolved state for installation %s; redirecting to frontend with pending_installation_id",
                 installation_id,
             )
-            return f"{settings.FRONTEND_URL}/workspaces?pending_installation_id={installation_id}"
+            return f"{settings.frontend_url}/workspaces?pending_installation_id={installation_id}"
 
         # Clear installation_id from any other user that previously used it
         clear_stmt = select(User).where(
@@ -436,8 +436,8 @@ class GitHubAppService:
         await self.session.commit()
 
         if workspace_id:
-            return f"{settings.FRONTEND_URL}/workspaces/{workspace_id}?github_connected=true"
-        return f"{settings.FRONTEND_URL}/workspaces?github_connected=true"
+            return f"{settings.frontend_url}/workspaces/{workspace_id}?github_connected=true"
+        return f"{settings.frontend_url}/workspaces?github_connected=true"
 
     def get_status(self, user: User) -> GitHubStatusResponse:
         """Retrieves GitHub App installation status for the specified user.

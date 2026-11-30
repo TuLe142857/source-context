@@ -13,6 +13,7 @@ from app.core import (
 )
 from app.engine.graph.model import FileNodeModel, UASTNodeModel
 from app.engine.graph.service import GraphService
+from app.integrations.embedding import EmbeddingError
 from app.model.branch import Branch
 from app.model.project import Project
 from app.retrieval.retriever import CodeRetriever
@@ -163,7 +164,7 @@ async def _resolve_target_symbol(
             top_k=3,
             workspace_id=workspace_id,
         )
-    except (ConnectionError, RuntimeError, ValueError) as exc:
+    except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
         logger.warning(
             "Vector retrieval fallback failed for symbol '%s': %s", symbol, exc
         )
@@ -302,7 +303,7 @@ async def resolve_file_structure(
             top_k=3,
             workspace_id=workspace_id,
         )
-    except (ConnectionError, RuntimeError, ValueError) as exc:
+    except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
         logger.warning("Vector retrieval fallback failed for '%s': %s", query, exc)
         hits = []
 

@@ -21,15 +21,15 @@ def get_qdrant_client() -> QdrantClient:
     Raises ConnectionError if the server is unreachable.
     """
     api_key = (
-        settings.QDRANT_API_KEY.get_secret_value() if settings.QDRANT_API_KEY else None
+        settings.qdrant.api_key.get_secret_value() if settings.qdrant.api_key else None
     )
     if not api_key or api_key.strip() == "":
         api_key = None
 
     client = QdrantClient(
-        host=settings.QDRANT_HOST,
-        port=settings.QDRANT_PORT,
-        grpc_port=settings.QDRANT_GRPC_PORT,
+        host=settings.qdrant.host,
+        port=settings.qdrant.port,
+        grpc_port=settings.qdrant.grpc_port,
         api_key=api_key,
         prefer_grpc=False,
     )
@@ -41,12 +41,12 @@ def get_qdrant_client() -> QdrantClient:
     except Exception as exc:
         logger.error(
             "Qdrant server not reachable at %s:%d. Error: %s",
-            settings.QDRANT_HOST,
-            settings.QDRANT_PORT,
+            settings.qdrant.host,
+            settings.qdrant.port,
             exc,
         )
         raise ConnectionError(
-            f"Could not connect to Qdrant server at {settings.QDRANT_HOST}:{settings.QDRANT_PORT}. "
+            f"Could not connect to Qdrant server at {settings.qdrant.host}:{settings.qdrant.port}. "
             "Ensure the Qdrant Docker service is running."
         ) from exc
 
@@ -67,7 +67,7 @@ class QdrantVectorStore:
         """
         self.client = client or get_qdrant_client()
         self.collection_name = (
-            collection_name or settings.QDRANT_COLLECTION_NAME or "code_chunks"
+            collection_name or settings.qdrant.collection_name or "code_chunks"
         )
 
     def ensure_collection(self, vector_size: int = 1024) -> None:

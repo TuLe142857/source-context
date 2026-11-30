@@ -1,5 +1,4 @@
 """FastAPI application entry point."""
-
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 import logging
@@ -19,14 +18,10 @@ from app.model.base import init_db
 from neo4j import AsyncGraphDatabase
 from neo4j.exceptions import Neo4jError
 
-from .worker import create_worker
+from .worker import celery_worker # noqa: F401
 
-
-celery_worker = create_worker()
 
 logger = logging.getLogger(__name__)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Manages application lifecycle including database connection and table creation."""
@@ -43,8 +38,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # NEO4J
     try:
         async with AsyncGraphDatabase.driver(
-            f"bolt://{settings.NEO4J_HOST}:{settings.NEO4J_PORT}",
-            auth=(settings.NEO4J_USER, settings.NEO4J_PASSWORD.get_secret_value()),
+            f"bolt://{settings.neo4j.host}:{settings.neo4j.port}",
+            auth=(settings.neo4j.user, settings.neo4j.password.get_secret_value()),
         ) as driver:
             await driver.verify_connectivity()
             logger.info("Neo4j connect successfully.")
@@ -63,7 +58,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
         await run_in_threadpool(create_default_bucket_if_not_exists, s3_client)
         logger.info(
-            f"S3 client create default bucket {settings.S3_DEFAULT_BUCKET} successfully."
+            f"S3 client create default bucket {settings.s3.bucket} successfully."
         )
     except (
         s3_client.exceptions.BucketAlreadyExists,
@@ -81,7 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure a FastAPI application instance."""
     app_settings = settings if settings is not None else get_settings()
 
-    configure_logging()
+    configure_logging(app_settings.log_level, app_settings.log_format)
 
     application = FastAPI(
         title=app_settings.app_name,
@@ -92,8 +87,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc",
     )
-
-    application.state.settings = app_settings
 
     application.add_middleware(
         CORSMiddleware,

@@ -33,7 +33,7 @@ from app.core.config import settings
 from typing import Self, Any
 
 config = get_config()
-config.database_url = settings.NEO4J_URI
+config.database_url = settings.neo4j.uri
 
 
 class WorkspaceNodeModel(StructuredNode):

@@ -133,7 +133,7 @@ class AuthService:
         await self.session.commit()
         await self.session.refresh(user)
 
-        expires_delta = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+        expires_delta = timedelta(minutes=settings.security.access_token_expire_minutes)
         token = create_access_token(subject=user.id, expires_delta=expires_delta)
 
         return TokenResponse(
@@ -164,7 +164,7 @@ class AuthService:
                 message="Inactive user account.",
             )
 
-        expires_delta = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+        expires_delta = timedelta(minutes=settings.security.access_token_expire_minutes)
         token = create_access_token(subject=user.id, expires_delta=expires_delta)
 
         return TokenResponse(
