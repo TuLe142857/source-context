@@ -159,7 +159,8 @@ services:
     image: qdrant/qdrant:latest
     restart: unless-stopped
     environment:
-      - QDRANT__TELEMETRY_DISABLED=true
+      QDRANT__TELEMETRY_DISABLED: true
+      QDRANT__SERVICE__API_KEY: ${SOURCE_CONTEXT_QDRANT_API_KEY:?}
     ports:
       - "127.0.0.1:${SOURCE_CONTEXT_QDRANT_HOST_PORT:-6333}:6333"
     volumes:
