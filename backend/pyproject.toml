@@ -71,3 +71,8 @@ known-third-party = [
 known-first-party = [
     "app"
 ]
+
+[dependency-groups]
+dev = [
+    "watchfiles>=1.2.0",
+]
