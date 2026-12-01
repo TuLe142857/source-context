@@ -178,60 +178,42 @@ class LLMSettings(_Base):
     base_url: str | None = Field(default=None)
     """ENV: ``SOURCE_CONTEXT_LLM_BASE_URL``"""
 
-    api_key: SecretStr = Field()
+    api_key: SecretStr = Field(default=SecretStr(""))
     """ENV: ``SOURCE_CONTEXT_LLM_API_KEY``"""
 
-    model: str = Field()
+    model: str = Field(default="")
     """ENV: ``SOURCE_CONTEXT_LLM_MODEL``"""
+
+    @field_validator("api_key", "model", mode="before")
+    @classmethod
+    def _strip_whitespace(cls, v: Any) -> Any:
+        """Strips values so that a blank one counts as missing."""
+        if isinstance(v, SecretStr):
+            return SecretStr(v.get_secret_value().strip())
+        if isinstance(v, str):
+            return v.strip()
+        return v
 
     @model_validator(mode="after")
     def _after_validation(self) -> Self:
-        warnings.warn(
-            "No LLM provider configured. Code summaries will be generated without an LLM, "
-            "which may negatively affect embedding quality."
-        )
+        """Requires the fields that the selected provider needs."""
+        if self.provider is None:
+            warnings.warn(
+                "No LLM provider configured. Code summaries will be generated without an LLM, "
+                "which may negatively affect embedding quality."
+            )
+            return self
+
+        missing: list[str] = []
+        if not self.model:
+            missing.append("SOURCE_CONTEXT_LLM_MODEL")
+        if self.provider == "openai" and not self.api_key.get_secret_value():
+            missing.append("SOURCE_CONTEXT_LLM_API_KEY")
+        if missing:
+            raise ValueError(
+                f"LLM provider '{self.provider}' requires: {', '.join(missing)}"
+            )
         return self
-
-
-    # indexing_mode: Literal["no_llm", "llm"] = Field(default="no_llm")
-    # """ENV: ``SOURCE_CONTEXT_INDEXING_MODE``"""
-
-    # Local SLM
-    # local_slm_model_path: Path = Field(
-    #     default=Path("app/embedding/Phi-4-mini-instruct-Q4_K_M.gguf")
-    # )
-    # """ENV: ``SOURCE_CONTEXT_LOCAL_SLM_MODEL_PATH``"""
-    #
-    # local_slm_n_ctx: int = Field(default=4096)
-    # """ENV: ``SOURCE_CONTEXT_LOCAL_SLM_N_CTX``"""
-    #
-    # local_slm_n_threads: int | None = Field(default=None)
-    # """ENV: ``SOURCE_CONTEXT_LOCAL_SLM_N_THREADS``"""
-    #
-    # local_slm_n_gpu_layers: int = Field(default=0)
-    # """ENV: ``SOURCE_CONTEXT_LOCAL_SLM_N_GPU_LAYERS``"""
-
-    # @field_validator("llm_provider", mode="before")
-    # @classmethod
-    # def validate_llm_provider(cls, v: Any) -> str:
-    #     """Normalizes LLM provider selection, falling back to 'openai'."""
-    #     if not v or (isinstance(v, str) and not v.strip()):
-    #         return "openai"
-    #     val = str(v).strip().lower()
-    #     if val in ("openai", "local_slm"):
-    #         return val
-    #     return "openai"
-
-    # @field_validator("indexing_mode", mode="before")
-    # @classmethod
-    # def validate_indexing_mode(cls, v: Any) -> str:
-    #     """Normalizes indexing mode selection ('no_llm' or 'llm')."""
-    #     if not v or (isinstance(v, str) and not v.strip()):
-    #         return "no_llm"
-    #     val = str(v).strip().lower()
-    #     if val in ("llm", "openai", "local_slm"):
-    #         return "llm"
-    #     return "no_llm"
 
 
 class EmbeddingSettings(_Base):
@@ -406,12 +388,14 @@ class Settings(_Base):
             ("SOURCE_CONTEXT_QDRANT_API_KEY", self.qdrant.api_key),
             ("SOURCE_CONTEXT_REDIS_PASSWORD", self.redis.password),
             ("SOURCE_CONTEXT_S3_SECRET_KEY", self.s3.secret_key),
-            ("SOURCE_CONTEXT_OPENAI_API_KEY", self.llm.api_key),
-            ("SOURCE_CONTEXT_VOYAGE_API_KEY", self.embedding.api_key),
+            ("SOURCE_CONTEXT_EMBEDDING_API_KEY", self.embedding.api_key),
             ("SOURCE_CONTEXT_SMTP_PASSWORD", self.smtp.password),
             ("SOURCE_CONTEXT_GITHUB_WEBHOOK_SECRET", self.github.webhook_secret),
             ("SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY", self.github.app_private_key),
         ]
+        if self.llm.provider is not None:
+            secrets.append(("SOURCE_CONTEXT_LLM_API_KEY", self.llm.api_key))
+
         for s in secrets:
             _check(s[0], s[1])
         return self
