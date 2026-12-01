@@ -283,7 +283,9 @@ class GitHubSettings(_Base):
     app_private_key_path: Path | None = Field(default=None)
     """ENV: ``SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_PATH``"""
 
-    app_private_key: SecretStr = Field(validation_alias="SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64")
+    app_private_key: SecretStr = Field(
+        validation_alias="SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64"
+    )
     """
     GitHub App private key (PEM), used to sign JWTs for GitHub API auth.
     
@@ -313,7 +315,6 @@ class Settings(_Base):
 
     environment: Literal["dev", "prod"] = Field()
     """ENV: ``SOURCE_CONTEXT_ENVIRONMENT``"""
-
 
     debug: bool = Field()
     """ENV: ``SOURCE_CONTEXT_DEBUG``"""

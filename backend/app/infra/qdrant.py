@@ -32,7 +32,7 @@ def get_qdrant_client() -> QdrantClient:
         grpc_port=settings.qdrant.grpc_port,
         api_key=api_key,
         prefer_grpc=False,
-        https=False
+        https=False,
     )
 
     # Test connectivity

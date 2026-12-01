@@ -543,7 +543,7 @@ async def build_vector_embeddings_stage(
         embedder=get_embeder(),
         enricher=get_code_enricher(),
         vector_store=QdrantVectorStore(),
-        batch_size=50
+        batch_size=50,
     )
 
     flattened_items = [

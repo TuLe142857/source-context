@@ -1,4 +1,5 @@
 """FastAPI application entry point."""
+
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 import logging
@@ -30,7 +31,9 @@ from .worker import celery_worker  # noqa: F401
 logger = logging.getLogger(__name__)
 
 
-async def start_up(name: str, func: Callable[..., Awaitable[Any] | Any], *args: Any) -> None:
+async def start_up(
+    name: str, func: Callable[..., Awaitable[Any] | Any], *args: Any
+) -> None:
     logger.info("Starting up %s...", name)
     start = time.perf_counter()
     if inspect.iscoroutinefunction(func):
@@ -62,6 +65,7 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
 
     await database.engine.dispose()
     logger.info("Database disconnected.")
+
 
 def create_app() -> FastAPI:
     """Create and configure a FastAPI application instance."""

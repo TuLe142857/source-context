@@ -24,10 +24,10 @@ class LLMCodeEnricher(CodeEnricher):
     )
 
     def __init__(
-            self,
-            client: BaseLLMClient,
-            max_tokens: int = 600,
-            temperature: float = 0.3,
+        self,
+        client: BaseLLMClient,
+        max_tokens: int = 600,
+        temperature: float = 0.3,
     ) -> None:
         """
         Args:
@@ -40,12 +40,12 @@ class LLMCodeEnricher(CodeEnricher):
         self.temperature = temperature
 
     def enrich_node(
-            self,
-            source_node: UASTNode,
-            target_node: UASTNode,
-            file_path: Path | str,
-            workspace_id: int,
-            branch_id: int
+        self,
+        source_node: UASTNode,
+        target_node: UASTNode,
+        file_path: Path | str,
+        workspace_id: int,
+        branch_id: int,
     ) -> EnrichedNodeData:
         """Builds the enriched data of a node. See CodeEnricher.enrich_node.
 
@@ -74,10 +74,10 @@ class LLMCodeEnricher(CodeEnricher):
         )
 
     def generate_summary(
-            self,
-            target_node: UASTNode,
-            signature: str,
-            source_code: str,
+        self,
+        target_node: UASTNode,
+        signature: str,
+        source_code: str,
     ) -> str:
         """Asks the LLM to summarize a node.
 
@@ -110,9 +110,9 @@ class LLMCodeEnricher(CodeEnricher):
 
     @staticmethod
     def build_user_prompt(
-            target_node: UASTNode,
-            signature: str,
-            source_code: str,
+        target_node: UASTNode,
+        signature: str,
+        source_code: str,
     ) -> str:
         """Builds the user prompt that asks for the summary of a node.
 

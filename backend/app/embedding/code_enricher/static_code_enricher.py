@@ -21,12 +21,12 @@ class StaticCodeEnricher(CodeEnricher):
         self.max_code_chars = max_code_chars
 
     def enrich_node(
-            self,
-            source_node: UASTNode,
-            target_node: UASTNode,
-            file_path: Path | str,
-            workspace_id: int,
-            branch_id: int
+        self,
+        source_node: UASTNode,
+        target_node: UASTNode,
+        file_path: Path | str,
+        workspace_id: int,
+        branch_id: int,
     ) -> EnrichedNodeData:
         signature = self.extract_node_signature(target_node)
         source_code = self.extract_source_code(source_node, target_node, file_path)
@@ -65,10 +65,10 @@ class StaticCodeEnricher(CodeEnricher):
 
     @staticmethod
     def build_summary(
-            target_node: UASTNode,
-            signature: str,
-            file_path: Path | str,
-            scope_name: str | None,
+        target_node: UASTNode,
+        signature: str,
+        file_path: Path | str,
+        scope_name: str | None,
     ) -> str:
         """Builds a short summary from the docstring or the node metadata.
 
@@ -101,12 +101,12 @@ class StaticCodeEnricher(CodeEnricher):
 
     @staticmethod
     def build_embed_text(
-            target_node: UASTNode,
-            signature: str,
-            source_code: str,
-            file_path: Path | str,
-            scope_name: str | None,
-            max_code_chars: int | None,
+        target_node: UASTNode,
+        signature: str,
+        source_code: str,
+        file_path: Path | str,
+        scope_name: str | None,
+        max_code_chars: int | None,
     ) -> str:
         """Builds the embedding text: file, scope, symbol, keywords, docstring and code.
 
@@ -139,8 +139,8 @@ class StaticCodeEnricher(CodeEnricher):
 
     @staticmethod
     def find_enclosing_scope_name(
-            source_node: UASTNode,
-            target_node: UASTNode,
+        source_node: UASTNode,
+        target_node: UASTNode,
     ) -> str | None:
         """Finds the name of the class or type definition that encloses a node.
 

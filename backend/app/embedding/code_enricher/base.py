@@ -27,12 +27,12 @@ class CodeEnricher(ABC):
 
     @abstractmethod
     def enrich_node(
-            self,
-            source_node: UASTNode,
-            target_node: UASTNode,
-            file_path: Path | str,
-            workspace_id: int,
-            branch_id: int
+        self,
+        source_node: UASTNode,
+        target_node: UASTNode,
+        file_path: Path | str,
+        workspace_id: int,
+        branch_id: int,
     ) -> EnrichedNodeData:
         """Builds the enriched data of a node, including its summary and embedding text.
 
@@ -49,9 +49,9 @@ class CodeEnricher(ABC):
 
     @staticmethod
     def extract_source_code(
-            source_node: UASTNode,
-            target_node: UASTNode,
-            file_path: Path | str,
+        source_node: UASTNode,
+        target_node: UASTNode,
+        file_path: Path | str,
     ) -> str:
         """Extracts the source code of a node using its byte offsets.
 
@@ -138,7 +138,9 @@ class CodeEnricher(ABC):
 
         cleaned_terms: set[str] = set()
         for token in raw_tokens:
-            split_token = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token).replace("_", " ")
+            split_token = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token).replace(
+                "_", " "
+            )
             words = [
                 word
                 for word in split_token.lower().split()

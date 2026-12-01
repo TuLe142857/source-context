@@ -71,7 +71,11 @@ def create_access_token(
     if extra_claims:
         to_encode.update(extra_claims)
 
-    return jwt.encode(to_encode, settings.security.secret_key.get_secret_value(), algorithm=settings.security.algorithm)
+    return jwt.encode(
+        to_encode,
+        settings.security.secret_key.get_secret_value(),
+        algorithm=settings.security.algorithm,
+    )
 
 
 def decode_access_token(token: str) -> dict[str, Any] | None:
@@ -85,7 +89,9 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
     """
     try:
         payload = jwt.decode(
-            token, settings.security.secret_key.get_secret_value(), algorithms=[settings.security.algorithm]
+            token,
+            settings.security.secret_key.get_secret_value(),
+            algorithms=[settings.security.algorithm],
         )
         return payload
     except (jwt.PyJWTError, ValueError):

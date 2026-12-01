@@ -24,6 +24,7 @@ from app.services.vector_service import VectorService
 
 security_bearer = HTTPBearer(auto_error=False)
 
+
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """Provides an asynchronous database session for FastAPI dependencies.
 

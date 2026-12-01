@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 
 from app.infra.qdrant import QdrantVectorStore
-from app.embedding.utils import EnrichedNodeData,chunk_list
+from app.embedding.utils import EnrichedNodeData, chunk_list
 
 from app.engine.parser.uast import UASTNode
 from app.integrations.embedding import BaseEmbedder
@@ -11,15 +11,16 @@ from app.embedding.code_enricher import CodeEnricher
 # Setup logger for pipeline execution
 logger = logging.getLogger(__name__)
 
+
 def embedding_uast_batch(
-        workspace_id: int,
-        branch_id: int,
-        candidate_tuples: list[tuple[UASTNode, UASTNode, Path]],
-        embedder: BaseEmbedder,
-        enricher: CodeEnricher,
-        vector_store: QdrantVectorStore,
-        batch_size: int = 50,
-        max_nodes: int | None = None,
+    workspace_id: int,
+    branch_id: int,
+    candidate_tuples: list[tuple[UASTNode, UASTNode, Path]],
+    embedder: BaseEmbedder,
+    enricher: CodeEnricher,
+    vector_store: QdrantVectorStore,
+    batch_size: int = 50,
+    max_nodes: int | None = None,
 ) -> list[list[EnrichedNodeData]]:
     """Enriches UAST nodes, embeds them and upserts the vectors to Qdrant in batches.
 
@@ -64,7 +65,9 @@ def embedding_uast_batch(
 
     all_embedded_batches: list[list[EnrichedNodeData]] = []
 
-    for batch_idx, chunk in enumerate(chunk_list(candidate_tuples, batch_size), start=1):
+    for batch_idx, chunk in enumerate(
+        chunk_list(candidate_tuples, batch_size), start=1
+    ):
         logger.info(
             "--- Batch %d/%d: Enriching & Embedding %d nodes ---",
             batch_idx,
@@ -120,4 +123,3 @@ def embedding_uast_batch(
         )
 
     return all_embedded_batches
-

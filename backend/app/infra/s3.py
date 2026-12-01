@@ -7,6 +7,8 @@ from functools import lru_cache
 import logging
 
 logger = logging.getLogger(__name__)
+
+
 @lru_cache
 def get_s3_client() -> S3Client:
     """
@@ -37,7 +39,9 @@ def ensure_bucket(client: S3Client, bucket: str) -> None:
         try:
             client.create_bucket(Bucket=bucket)
             logger.info(f"Bucket {bucket} created.")
-        except (client.exceptions.BucketAlreadyExists, client.exceptions.BucketAlreadyOwnedByYou):
+        except (
+            client.exceptions.BucketAlreadyExists,
+            client.exceptions.BucketAlreadyOwnedByYou,
+        ):
             # Race condition: may be another thread/worker create this bucket already
             pass
-

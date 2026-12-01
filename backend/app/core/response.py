@@ -188,7 +188,7 @@ class APIResponse(JSONResponse):
             status_code=error_code.status_code,
         )
 
-    def set_cookie( # type: ignore[override]
+    def set_cookie(  # type: ignore[override]
         self,
         key: str,
         value: str = "",
@@ -218,7 +218,7 @@ class APIResponse(JSONResponse):
         )
         return self
 
-    def delete_cookie( # type: ignore[override]
+    def delete_cookie(  # type: ignore[override]
         self,
         key: str,
         path: str = "/",

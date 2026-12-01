@@ -2,6 +2,7 @@ from celery import Celery
 from app.core.logging import configure_logging
 from app.core.config import Settings, settings
 
+
 def create_worker(config: Settings) -> Celery:
     """
     Create the celery worker and set this worker to default
@@ -23,5 +24,6 @@ def create_worker(config: Settings) -> Celery:
     )
     worker.set_default()
     return worker
+
 
 celery_worker = create_worker(settings)

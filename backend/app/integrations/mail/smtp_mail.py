@@ -5,7 +5,6 @@ from .base import BaseMailClient
 
 
 class SmtpMailClient(BaseMailClient):
-
     def __init__(
         self,
         host: str,

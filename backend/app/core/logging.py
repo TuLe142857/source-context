@@ -26,11 +26,11 @@ class JSONLogFormatter(logging.Formatter):
 
 def configure_logging(
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
-    fmt: Literal["plain", "json"]
+    fmt: Literal["plain", "json"],
 ) -> None:
     """
     Configure logging for the backend application.
-    
+
     Args:
         level: DEBUG | INFO | WARNING | ERROR | CRITICAL
         fmt: json | plain
@@ -43,7 +43,9 @@ def configure_logging(
         handler.setFormatter(JSONLogFormatter())
     elif fmt == "plain":
         handler.setFormatter(
-            logging.Formatter("%(asctime)s.%(msecs)03d| %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d | %(message)s")
+            logging.Formatter(
+                "%(asctime)s.%(msecs)03d| %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d | %(message)s"
+            )
         )
 
     logging.basicConfig(
