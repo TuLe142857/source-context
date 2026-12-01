@@ -294,12 +294,7 @@ class GitHubSettings(_Base):
     @field_validator("app_private_key", mode="before")
     @classmethod
     def decode_base64_app_private_key(cls, v: SecretStr | str) -> SecretStr:
-        if isinstance(v, SecretStr):
-            raw = v.get_secret_value()
-        else:
-            raw = v
-        if not raw:
-            return v
+        raw = v.get_secret_value() if isinstance(v, SecretStr) else v
         try:
             decoded = base64.b64decode(raw).decode("utf-8")
             return SecretStr(decoded)
@@ -368,7 +363,7 @@ class Settings(_Base):
 
     @model_validator(mode="after")
     def _enforce_non_default_secret(self) -> Self:
-        def _check(var_name: str, value: SecretStr | str) -> None:
+        def _check(var_name: str, value: SecretStr | str | None) -> None:
             if isinstance(value, SecretStr):
                 value = value.get_secret_value()
             if value == "changethis":
@@ -381,7 +376,7 @@ class Settings(_Base):
                 else:
                     raise ValueError(message)
 
-        secrets: list[tuple[str, SecretStr | str]] = [
+        secrets: list[tuple[str, SecretStr | str | None]] = [
             ("SOURCE_CONTEXT_SECRET_KEY", self.security.secret_key),
             ("SOURCE_CONTEXT_POSTGRES_PASSWORD", self.postgres.password),
             ("SOURCE_CONTEXT_NEO4J_PASSWORD", self.neo4j.password),

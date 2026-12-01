@@ -30,8 +30,8 @@ from .worker import celery_worker  # noqa: F401
 logger = logging.getLogger(__name__)
 
 
-async def start_up(name: str, func: Callable[..., Awaitable[Any] | Any], *args) -> None:
-    logger.info(f"Starting up %s...", name)
+async def start_up(name: str, func: Callable[..., Awaitable[Any] | Any], *args: Any) -> None:
+    logger.info("Starting up %s...", name)
     start = time.perf_counter()
     if inspect.iscoroutinefunction(func):
         result = await func(*args)

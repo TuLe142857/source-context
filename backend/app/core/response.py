@@ -34,7 +34,7 @@ class PaginationMeta(BaseModel):
     ]
 
 
-class ResponsePaginationSchema[T](ResponseSuccessSchema[T]):
+class ResponsePaginationSchema[T](ResponseSuccessSchema[Sequence[T]]):
     """
     Custom response class to return list objects with pagination.
     """
@@ -188,7 +188,7 @@ class APIResponse(JSONResponse):
             status_code=error_code.status_code,
         )
 
-    def set_cookie(
+    def set_cookie( # type: ignore[override]
         self,
         key: str,
         value: str = "",
@@ -218,7 +218,7 @@ class APIResponse(JSONResponse):
         )
         return self
 
-    def delete_cookie(
+    def delete_cookie( # type: ignore[override]
         self,
         key: str,
         path: str = "/",
