@@ -43,7 +43,7 @@ def configure_logging(
         handler.setFormatter(JSONLogFormatter())
     elif fmt == "plain":
         handler.setFormatter(
-            logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+            logging.Formatter("%(asctime)s.%(msecs)03d| %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d | %(message)s")
         )
 
     logging.basicConfig(
