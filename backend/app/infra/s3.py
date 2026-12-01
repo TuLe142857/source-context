@@ -1,10 +1,12 @@
 import boto3
+from botocore.exceptions import ClientError
 
 from mypy_boto3_s3 import S3Client
 from app.core.config import settings
 from functools import lru_cache
+import logging
 
-
+logger = logging.getLogger(__name__)
 @lru_cache
 def get_s3_client() -> S3Client:
     """
@@ -21,8 +23,21 @@ def get_s3_client() -> S3Client:
     return s3_client
 
 
-def create_default_bucket_if_not_exists(s3_client: S3Client) -> None:
+def ensure_bucket(client: S3Client, bucket: str) -> None:
     try:
-        s3_client.create_bucket(Bucket=settings.s3.bucket)
-    except s3_client.exceptions.BucketAlreadyExists:
-        return
+        client.head_bucket(Bucket=bucket)
+    except ClientError as e:
+        # 404: Bucket does not exist.
+        # 403: Bucket exists, but access is forbidden
+        error_code = e.response["Error"]["Code"]
+        if error_code != "404":
+            raise
+
+        # Create bucket
+        try:
+            client.create_bucket(Bucket=bucket)
+            logger.info(f"Bucket {bucket} created.")
+        except (client.exceptions.BucketAlreadyExists, client.exceptions.BucketAlreadyOwnedByYou):
+            # Race condition: may be another thread/worker create this bucket already
+            pass
+
