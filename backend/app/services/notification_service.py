@@ -1,10 +1,5 @@
-from typing import Annotated
-
-from fastapi import Depends
-
-from app.core.config import get_settings
-from app.core.templating import TemplateRenderer, get_template_renderer
-from app.integrations.mail import BaseMailClient, get_mail_client
+from app.core.templating import TemplateRenderer
+from app.integrations.mail import BaseMailClient
 
 
 class NotificationService:
@@ -39,15 +34,3 @@ class NotificationService:
             subject="Verify your Source Context account",
             html=html,
         )
-
-
-def get_notification_service() -> NotificationService:
-    return NotificationService(
-        mail_client=get_mail_client(get_settings()),
-        renderer=get_template_renderer(),
-    )
-
-
-NotificationServiceDep = Annotated[
-    NotificationService, Depends(get_notification_service)
-]

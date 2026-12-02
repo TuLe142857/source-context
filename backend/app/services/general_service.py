@@ -1,10 +1,9 @@
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentAgent, DBSession
+from app.model.user import User
 from app.core import AppException, ErrorCode
 from app.model.branch import Branch
 from app.model.project import Project
@@ -22,7 +21,7 @@ from app.schemas.workspace import WorkspaceResponse
 
 
 class GeneralService:
-    def __init__(self, session: DBSession, current_agent: CurrentAgent) -> None:
+    def __init__(self, session: AsyncSession, current_agent: User) -> None:
         self.session = session
         self.current_agent = current_agent
 
@@ -170,12 +169,3 @@ class GeneralService:
             git_url=repo.git_url,
             profile_available=False,
         )
-
-
-def get_general_service(
-    current_agent: CurrentAgent, session: DBSession
-) -> GeneralService:
-    return GeneralService(session=session, current_agent=current_agent)
-
-
-GeneralServiceDep = Annotated[GeneralService, Depends(get_general_service)]

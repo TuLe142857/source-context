@@ -7,7 +7,7 @@ from app.core import (
     build_error_docs,
 )
 from app.schemas.indexing import IndexingJobResponse
-from app.services.indexing_service import IndexingServiceDep
+from app.api.deps import IndexingServiceDep
 
 router = APIRouter(prefix="/indexing", tags=["Indexing"])
 

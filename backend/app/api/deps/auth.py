@@ -1,65 +1,25 @@
-"""Shared FastAPI dependencies."""
+"""FastAPI authentication dependencies (JWT for users, PAT for MCP agents)."""
 
-from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from qdrant_client import QdrantClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from redis.asyncio import Redis
 
+from app.api.deps.infra import DBSession
 from app.core import AppException, ErrorCode
 from app.core.pat import hash_pat_token
-from app.infra.postgres import database
-from app.infra.redis import get_redis_async_client
-from app.infra.qdrant import get_qdrant_client
 from app.core.security import decode_access_token
 from app.model.pat import PAT
 from app.model.user import User
-from app.retrieval.retriever import CodeRetriever
-from app.services.vector_service import VectorService
 
 security_bearer = HTTPBearer(auto_error=False)
-
-
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Provides an asynchronous database session for FastAPI dependencies.
-
-    Yields:
-        AsyncGenerator[AsyncSession, None]: The async database session.
-    """
-    async with database.async_session_factory() as session:
-        yield session
-
-
-def get_vector_retriever(
-    qdrant_client: QdrantClient = Depends(get_qdrant_client),
-) -> CodeRetriever:
-    return CodeRetriever(client=qdrant_client)
-
-
-DBSession = Annotated[AsyncSession, Depends(get_db)]
-
-RedisDep = Annotated[Redis, Depends(get_redis_async_client)]
 
 AuthCredentials = Annotated[
     HTTPAuthorizationCredentials | None, Depends(security_bearer)
 ]
-
-CodeRetrieverDep = Annotated[CodeRetriever, Depends(get_vector_retriever)]
-
-
-def get_vector_service(
-    code_retriever: CodeRetrieverDep,
-    db: DBSession,
-) -> VectorService:
-    return VectorService(retriever=code_retriever, db_session=db)
-
-
-VectorServiceDep = Annotated[VectorService, Depends(get_vector_service)]
 
 
 class CurrentUserProvider:

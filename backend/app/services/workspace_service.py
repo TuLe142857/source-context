@@ -1,12 +1,10 @@
 """Service module for workspace operations."""
 
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser, DBSession
 from app.core import AppException, ErrorCode
 from app.model import Member, User, Workspace
 from app.schemas.workspace import MemberResponse
@@ -15,12 +13,12 @@ from app.schemas.workspace import MemberResponse
 class WorkspaceService:
     """Service for managing workspace CRUD and membership operations."""
 
-    def __init__(self, session: DBSession, current_user: CurrentUser) -> None:
+    def __init__(self, session: AsyncSession, current_user: User) -> None:
         """Initializes WorkspaceService with database session and authenticated user.
 
         Args:
-            session (DBSession): Async database session.
-            current_user (CurrentUser): Authenticated user context.
+            session (AsyncSession): Async database session.
+            current_user (User): Authenticated user context.
         """
         self.session = session
         self.current_user = current_user
@@ -306,21 +304,3 @@ class WorkspaceService:
 
         await self.session.delete(member)
         await self.session.commit()
-
-
-def get_workspace_service(
-    current_user: CurrentUser, session: DBSession
-) -> WorkspaceService:
-    """Dependency provider for WorkspaceService.
-
-    Args:
-        current_user (CurrentUser): Authenticated user.
-        session (DBSession): Async database session.
-
-    Returns:
-        WorkspaceService: Initialized WorkspaceService instance.
-    """
-    return WorkspaceService(session=session, current_user=current_user)
-
-
-WorkspaceServiceDep = Annotated[WorkspaceService, Depends(get_workspace_service)]

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser
+from app.api.deps import CurrentUser, GitHubAppServiceDep
 from app.core import (
     APIResponse,
     AppException,
@@ -21,7 +21,7 @@ from app.schemas.webhook import (
     GitHubStatusResponse,
     GitHubWebhookResponse,
 )
-from app.services.github_app_service import GitHubAppService, GitHubAppServiceDep
+from app.services.github_app_service import GitHubAppService
 
 logger = logging.getLogger(__name__)
 

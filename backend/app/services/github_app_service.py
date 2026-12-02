@@ -4,15 +4,13 @@ import hashlib
 import hmac
 import json
 import logging
-from typing import Annotated, Any
+from typing import Any
 from urllib.parse import unquote
 
-from fastapi import Depends
 from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import DBSession
 from app.core.config import settings
 from app.core.error_code import ErrorCode
 from app.core.exceptions import AppException
@@ -541,20 +539,3 @@ class GitHubAppService:
 
         await self.session.commit()
         return self.get_status(user)
-
-
-def get_github_app_service(
-    session: DBSession,
-) -> GitHubAppService:
-    """FastAPI dependency provider for GitHubAppService.
-
-    Args:
-        session (DBSession): Database session.
-
-    Returns:
-        GitHubAppService: Instantiated service.
-    """
-    return GitHubAppService(session=session)
-
-
-GitHubAppServiceDep = Annotated[GitHubAppService, Depends(get_github_app_service)]

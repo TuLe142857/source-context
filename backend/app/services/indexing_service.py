@@ -1,9 +1,8 @@
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser, DBSession
+from app.model.user import User
 from app.core import AppException, ErrorCode
 from app.enums import BranchIndexingStatus, IndexingJobStatus
 from app.model.branch import Branch
@@ -19,7 +18,7 @@ from app.util.git_util import get_latest_commit_hash
 
 
 class IndexingService:
-    def __init__(self, session: DBSession, current_user: CurrentUser) -> None:
+    def __init__(self, session: AsyncSession, current_user: User) -> None:
         self.session = session
         self.current_user = current_user
 
@@ -209,12 +208,3 @@ class IndexingService:
         res = await self.session.scalars(stmt)
         jobs = list(res.all())
         return [IndexingJobResponse.model_validate(j) for j in jobs]
-
-
-def get_indexing_service(
-    current_user: CurrentUser, session: DBSession
-) -> IndexingService:
-    return IndexingService(session=session, current_user=current_user)
-
-
-IndexingServiceDep = Annotated[IndexingService, Depends(get_indexing_service)]

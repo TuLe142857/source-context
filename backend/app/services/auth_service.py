@@ -1,13 +1,11 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from redis.asyncio import Redis
 from fastapi import BackgroundTasks
 from fastapi.concurrency import run_in_threadpool
 
-from app.api.dependencies import DBSession, RedisDep
 from app.core import AppException, ErrorCode
 from app.core.config import settings
 from app.core.security import (
@@ -27,7 +25,7 @@ from app.schemas.auth import (
     RegisterVerifyRequest,
 )
 from app.schemas.user import UserResponse
-from .notification_service import NotificationService, NotificationServiceDep
+from .notification_service import NotificationService
 
 
 REGISTER_OTP_TTL_SECONDS = 5 * 60
@@ -37,7 +35,7 @@ REGISTER_OTP_KEY_PREFIX = "otp:register:"
 class AuthService:
     def __init__(
         self,
-        session: DBSession,
+        session: AsyncSession,
         redis: Redis,
         notification_service: NotificationService,
     ) -> None:
@@ -200,16 +198,3 @@ class AuthService:
             expires_at=expire_time,
             token_name=payload.token_name or "mcp_client_token",
         )
-
-
-def get_auth_service(
-    session: DBSession,
-    redis: RedisDep,
-    notification_service: NotificationServiceDep,
-) -> AuthService:
-    return AuthService(
-        session=session, redis=redis, notification_service=notification_service
-    )
-
-
-AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]

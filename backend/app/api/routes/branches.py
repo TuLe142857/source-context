@@ -19,7 +19,7 @@ from app.schemas.repository import (
     RepositoryResponse,
     WorkspaceHierarchyResponse,
 )
-from app.services.branch_service import BranchServiceDep
+from app.api.deps import BranchServiceDep
 
 router = APIRouter(prefix="/branches", tags=["Branch"])
 
