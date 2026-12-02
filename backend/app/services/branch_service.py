@@ -1,4 +1,3 @@
-
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,9 +40,7 @@ from app.util.git_util import (
 
 
 class BranchService:
-    def __init__(
-        self, session: AsyncSession, current_user: User | None = None
-    ) -> None:
+    def __init__(self, session: AsyncSession, current_user: User | None = None) -> None:
         self.session = session
         self.current_user = current_user
 

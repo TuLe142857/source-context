@@ -133,6 +133,7 @@ class RedisSettings(_Base):
         # Without a user, the URL takes the form redis://:password@host:port/db.
         return f"redis://{self.user}:{password}@{self.host}:{self.port}/{db}"
 
+
 class S3Settings(_Base):
     model_config = SettingsConfigDict(env_prefix="SOURCE_CONTEXT_S3_")
 
@@ -147,6 +148,7 @@ class S3Settings(_Base):
 
     secret_key: SecretStr = Field()
     """ENV: ``SOURCE_CONTEXT_S3_SECRET_KEY``"""
+
 
 class QdrantSettings(_Base):
     model_config = SettingsConfigDict(env_prefix="SOURCE_CONTEXT_QDRANT_")
