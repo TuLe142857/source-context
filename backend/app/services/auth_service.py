@@ -1,13 +1,11 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from redis.asyncio import Redis
 from fastapi import BackgroundTasks
 from fastapi.concurrency import run_in_threadpool
 
-from app.api.dependencies import DBSession, RedisDep
 from app.core import AppException, ErrorCode
 from app.core.config import settings
 from app.core.security import (
@@ -27,7 +25,7 @@ from app.schemas.auth import (
     RegisterVerifyRequest,
 )
 from app.schemas.user import UserResponse
-from .mail_service import MailService, MailServiceDep
+from .notification_service import NotificationService
 
 
 REGISTER_OTP_TTL_SECONDS = 5 * 60
@@ -36,11 +34,14 @@ REGISTER_OTP_KEY_PREFIX = "otp:register:"
 
 class AuthService:
     def __init__(
-        self, session: DBSession, redis: Redis, mail_service: MailService
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        notification_service: NotificationService,
     ) -> None:
         self.session = session
         self.redis = redis
-        self.mail_service = mail_service
+        self.notification_service = notification_service
 
     async def register_user(
         self, payload: RegisterRequest, bg_tasks: BackgroundTasks | None = None
@@ -76,20 +77,18 @@ class AuthService:
             ex=REGISTER_OTP_TTL_SECONDS,
         )
 
-        mail_send_kwargs = {
+        send_otp_kwargs = {
             "to": payload.email,
-            "subject": "Verify your Source Context account",
-            "template_name": "registration_otp",
-            "context": {
-                "otp_code": otp,
-                "expire_minutes": REGISTER_OTP_TTL_SECONDS // 60,
-            },
+            "otp": otp,
+            "expire_minutes": REGISTER_OTP_TTL_SECONDS // 60,
         }
         if bg_tasks is not None:
-            bg_tasks.add_task(self.mail_service.send_template_email, **mail_send_kwargs)
+            bg_tasks.add_task(
+                self.notification_service.send_registration_otp, **send_otp_kwargs
+            )
         else:
             await run_in_threadpool(
-                self.mail_service.send_template_email, **mail_send_kwargs
+                self.notification_service.send_registration_otp, **send_otp_kwargs
             )
 
     async def verify_registration_otp(
@@ -132,7 +131,7 @@ class AuthService:
         await self.session.commit()
         await self.session.refresh(user)
 
-        expires_delta = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+        expires_delta = timedelta(minutes=settings.security.access_token_expire_minutes)
         token = create_access_token(subject=user.id, expires_delta=expires_delta)
 
         return TokenResponse(
@@ -163,7 +162,7 @@ class AuthService:
                 message="Inactive user account.",
             )
 
-        expires_delta = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+        expires_delta = timedelta(minutes=settings.security.access_token_expire_minutes)
         token = create_access_token(subject=user.id, expires_delta=expires_delta)
 
         return TokenResponse(
@@ -199,12 +198,3 @@ class AuthService:
             expires_at=expire_time,
             token_name=payload.token_name or "mcp_client_token",
         )
-
-
-def get_auth_service(
-    session: DBSession, redis: RedisDep, mail_service: MailServiceDep
-) -> AuthService:
-    return AuthService(session=session, redis=redis, mail_service=mail_service)
-
-
-AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]

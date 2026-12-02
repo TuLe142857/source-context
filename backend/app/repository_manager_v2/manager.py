@@ -123,13 +123,13 @@ class RepoManagerV2:
             GitHubAppAuthenticationError: If the private key cannot be located or read.
         """
         # 1. Check raw private key in settings
-        raw_key = self._settings.GITHUB_APP_PRIVATE_KEY.get_secret_value().strip()
+        raw_key = self._settings.github.app_private_key.get_secret_value().strip()
         if raw_key:
             return raw_key.replace("\\n", "\n")
 
         # 2. Check specified private key path in settings
-        if self._settings.GITHUB_APP_PRIVATE_KEY_PATH is not None:
-            key_path = Path(self._settings.GITHUB_APP_PRIVATE_KEY_PATH).expanduser()
+        if self._settings.github.app_private_key_path is not None:
+            key_path = Path(self._settings.github.app_private_key_path).expanduser()
             if not key_path.is_absolute():
                 # Check relative to project root or cwd
                 root_dir = Path(__file__).resolve().parents[3]
@@ -200,7 +200,7 @@ class RepoManagerV2:
         Raises:
             GitHubAppAuthenticationError: If token signing fails.
         """
-        app_id = str(self._settings.GITHUB_APP_ID).strip()
+        app_id = str(self._settings.github.app_id).strip()
         if not app_id:
             raise GitHubAppAuthenticationError("GitHub App ID is not configured.")
 

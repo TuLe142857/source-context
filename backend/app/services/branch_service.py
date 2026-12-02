@@ -1,10 +1,8 @@
-from typing import Annotated
-
-from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser, DBSession
+from app.model.user import User
 from app.core import AppException, ErrorCode
 from app.core.config import settings
 from app.enums import BranchIndexingStatus
@@ -42,9 +40,7 @@ from app.util.git_util import (
 
 
 class BranchService:
-    def __init__(
-        self, session: DBSession, current_user: CurrentUser | None = None
-    ) -> None:
+    def __init__(self, session: AsyncSession, current_user: User | None = None) -> None:
         self.session = session
         self.current_user = current_user
 
@@ -252,7 +248,7 @@ class BranchService:
             )
 
             if existing_branch is None:
-                local_path = f"{settings.repository_workspace_root}/ws_{workspace_id}/{repo_name}/{branch_name}"
+                local_path = f"{settings.git.repository_workspace_root}/ws_{workspace_id}/{repo_name}/{branch_name}"
                 target_branch = Branch(
                     repository_id=repo.id,
                     branch_name=branch_name,
@@ -567,10 +563,3 @@ class BranchService:
 
         await self.session.delete(link)
         await self.session.commit()
-
-
-def get_branch_service(current_user: CurrentUser, session: DBSession) -> BranchService:
-    return BranchService(session=session, current_user=current_user)
-
-
-BranchServiceDep = Annotated[BranchService, Depends(get_branch_service)]

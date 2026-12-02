@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser
+from app.api.deps import CurrentUser, GitHubAppServiceDep
 from app.core import (
     APIResponse,
     AppException,
@@ -21,7 +21,7 @@ from app.schemas.webhook import (
     GitHubStatusResponse,
     GitHubWebhookResponse,
 )
-from app.services.github_app_service import GitHubAppService, GitHubAppServiceDep
+from app.services.github_app_service import GitHubAppService
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ async def github_webhook(
     Raises:
         AppException: If signature verification fails when secret is configured.
     """
-    if settings.GITHUB_WEBHOOK_SECRET:
+    if settings.github.webhook_secret:
         signature = request.headers.get("X-Hub-Signature-256")
         payload_bytes = await request.body()
         if not service.verify_signature(payload_bytes, signature):

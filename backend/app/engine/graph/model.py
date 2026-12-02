@@ -8,7 +8,6 @@ from neomodel import (
     RelationshipTo,
     ArrayProperty,
     JSONProperty,
-    get_config,
     BooleanProperty,
     RelationshipManager,
     FloatProperty,
@@ -28,12 +27,9 @@ from app.engine.parser.uast import (
     AttributeAccessNode,
 )
 from app.embedding.utils import extract_node_signature
-from app.core.config import settings
+import app.infra.neo4j  # noqa: F401  (connects neomodel to the shared driver)
 
 from typing import Self, Any
-
-config = get_config()
-config.database_url = settings.NEO4J_URI
 
 
 class WorkspaceNodeModel(StructuredNode):

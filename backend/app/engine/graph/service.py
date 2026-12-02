@@ -8,12 +8,11 @@ from .model import (
     ApiEndpointNodeModel,
     ApiCallNodeModel,
 )
-from typing import cast, Annotated, Any
-from app.core.s3 import get_s3_client
+from typing import cast, Any
+from app.infra.s3 import get_s3_client
 from app.core.config import settings
 from app.core import AppException, ErrorCode
 from mypy_boto3_s3 import S3Client
-from fastapi import Depends
 from neomodel import db
 import logging
 
@@ -263,7 +262,7 @@ class GraphService:
 
         s3_client = get_s3_client()
         response = s3_client.get_object(
-            Bucket=settings.S3_DEFAULT_BUCKET, Key=file_node.source_code_key
+            Bucket=settings.s3.bucket, Key=file_node.source_code_key
         )
         return response["Body"].read()
 
@@ -680,12 +679,3 @@ def _line(row: int | None) -> int | None:
     """0-based UAST row -> 1-based line."""
 
     return row + 1 if row is not None else None
-
-
-def get_graph_service(
-    s3_client: Annotated[S3Client, Depends(get_s3_client)],
-) -> GraphService:
-    return GraphService(s3_client)
-
-
-GraphServiceDep = Annotated[GraphService, Depends(get_graph_service)]

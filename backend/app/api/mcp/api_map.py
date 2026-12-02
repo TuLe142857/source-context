@@ -3,9 +3,8 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.api.dependencies import CurrentAgent
+from app.api.deps import CurrentAgent, GraphServiceDep
 from app.core import APIResponse, ErrorCode, ResponseSuccessSchema, build_error_docs
-from app.engine.graph.service import GraphServiceDep
 
 router = APIRouter(prefix="/api-map", tags=["API Map"])
 

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.dependencies import CurrentUser, DBSession
+from app.api.deps import CurrentUser, DBSession
 from app.core import APIResponse, ErrorCode, ResponseSuccessSchema, build_error_docs
 from app.schemas.repo_profile import (
     RepoProfileExtractRequest,

@@ -4,19 +4,17 @@ import hashlib
 import hmac
 import json
 import logging
-from typing import Annotated, Any
+from typing import Any
 from urllib.parse import unquote
 
-from fastapi import Depends
 from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import DBSession
 from app.core.config import settings
 from app.core.error_code import ErrorCode
 from app.core.exceptions import AppException
-from app.core.redis import get_redis_async_client
+from app.infra.redis import get_redis_async_client
 from app.enums import BranchIndexingStatus, IndexingJobStatus
 from app.model.branch import Branch
 from app.model.indexing_job import IndexingJob
@@ -55,9 +53,9 @@ class GitHubAppService:
         Returns:
             bool: True if signature matches, False otherwise.
         """
-        if not signature or not settings.GITHUB_WEBHOOK_SECRET:
+        if not signature or not settings.github.webhook_secret:
             return False
-        secret = settings.GITHUB_WEBHOOK_SECRET.encode("utf-8")
+        secret = settings.github.webhook_secret.get_secret_value().encode("utf-8")
         computed = "sha256=" + hmac.new(secret, payload, hashlib.sha256).hexdigest()
         return hmac.compare_digest(computed, signature)
 
@@ -389,7 +387,7 @@ class GitHubAppService:
                 "Missing or unresolved state for installation %s; redirecting to frontend with pending_installation_id",
                 installation_id,
             )
-            return f"{settings.FRONTEND_URL}/workspaces?pending_installation_id={installation_id}"
+            return f"{settings.frontend_url}/workspaces?pending_installation_id={installation_id}"
 
         # Clear installation_id from any other user that previously used it
         clear_stmt = select(User).where(
@@ -436,8 +434,8 @@ class GitHubAppService:
         await self.session.commit()
 
         if workspace_id:
-            return f"{settings.FRONTEND_URL}/workspaces/{workspace_id}?github_connected=true"
-        return f"{settings.FRONTEND_URL}/workspaces?github_connected=true"
+            return f"{settings.frontend_url}/workspaces/{workspace_id}?github_connected=true"
+        return f"{settings.frontend_url}/workspaces?github_connected=true"
 
     def get_status(self, user: User) -> GitHubStatusResponse:
         """Retrieves GitHub App installation status for the specified user.
@@ -541,20 +539,3 @@ class GitHubAppService:
 
         await self.session.commit()
         return self.get_status(user)
-
-
-def get_github_app_service(
-    session: DBSession,
-) -> GitHubAppService:
-    """FastAPI dependency provider for GitHubAppService.
-
-    Args:
-        session (DBSession): Database session.
-
-    Returns:
-        GitHubAppService: Instantiated service.
-    """
-    return GitHubAppService(session=session)
-
-
-GitHubAppServiceDep = Annotated[GitHubAppService, Depends(get_github_app_service)]

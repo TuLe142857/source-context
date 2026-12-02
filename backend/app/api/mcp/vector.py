@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.dependencies import VectorServiceDep
+from app.api.deps import VectorServiceDep
 from app.core import (
     APIResponse,
     ErrorCode,

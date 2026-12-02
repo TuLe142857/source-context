@@ -15,7 +15,7 @@ from .model import (
     get_model_cls_for_uast_node,
 )
 
-from app.core.s3 import get_s3_client
+from app.infra.s3 import get_s3_client
 from app.core.config import settings
 import uuid
 
@@ -57,7 +57,7 @@ def save_file_node(
         s3_client = get_s3_client()
         s3_client.upload_fileobj(
             Fileobj=source_byte_io,
-            Bucket=settings.S3_DEFAULT_BUCKET,
+            Bucket=settings.s3.bucket,
             Key=source_code_key,
         )
     else:
