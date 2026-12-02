@@ -3,16 +3,16 @@ import logging
 from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import select
-from app.engine.graph.service import GraphServiceDep
 from app.core import APIResponse, ResponseSuccessSchema, build_error_docs, ErrorCode
-from app.api.dependencies import CurrentAgent
+from app.api.deps import CurrentAgent
 
-from app.api.dependencies import CodeRetrieverDep, DBSession
+from app.api.deps import CodeRetrieverDep, DBSession, GraphServiceDep
 from app.core import (
     AppException,
 )
 from app.engine.graph.model import FileNodeModel, UASTNodeModel
 from app.engine.graph.service import GraphService
+from app.integrations.embedding import EmbeddingError
 from app.model.branch import Branch
 from app.model.project import Project
 from app.retrieval.retriever import CodeRetriever
@@ -163,7 +163,7 @@ async def _resolve_target_symbol(
             top_k=3,
             workspace_id=workspace_id,
         )
-    except (ConnectionError, RuntimeError, ValueError) as exc:
+    except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
         logger.warning(
             "Vector retrieval fallback failed for symbol '%s': %s", symbol, exc
         )
@@ -302,7 +302,7 @@ async def resolve_file_structure(
             top_k=3,
             workspace_id=workspace_id,
         )
-    except (ConnectionError, RuntimeError, ValueError) as exc:
+    except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
         logger.warning("Vector retrieval fallback failed for '%s': %s", query, exc)
         hits = []
 

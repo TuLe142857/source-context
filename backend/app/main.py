@@ -10,65 +10,56 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router, mcp_router
 from app.api.routes.health import router as health_router
-from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
-from app.core.postgres import Base, database
-from app.core.s3 import get_s3_client, create_default_bucket_if_not_exists
-from neo4j import AsyncGraphDatabase
-from neo4j.exceptions import Neo4jError
+from app.infra.postgres import database
+from app.infra.qdrant import get_qdrant_client
+from app.infra.redis import get_redis_async_client
+from app.infra.s3 import get_s3_client, ensure_bucket
+from app.model.base import init_db
 
-from .worker import create_worker
 
-celery_worker = create_worker()
+import inspect
+from typing import Callable, Awaitable, Any
+import time
+from app.core.config import settings
+from app.engine.graph.init_db import ensure_neo4j_schema
+
+from .worker import celery_worker  # noqa: F401
+
 
 logger = logging.getLogger(__name__)
 
 
+async def start_up(
+    name: str, func: Callable[..., Awaitable[Any] | Any], *args: Any
+) -> None:
+    logger.info("Starting up %s...", name)
+    start = time.perf_counter()
+    if inspect.iscoroutinefunction(func):
+        result = await func(*args)
+    else:
+        result = await run_in_threadpool(func, *args)
+    if inspect.isawaitable(result):
+        await result
+    logger.info(
+        "Starting up %s: OK (%.1f ms)", name, (time.perf_counter() - start) * 1000
+    )
+
+
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Manages application lifecycle including database connection and table creation."""
+async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
+    logger.info("Application pre starting")
+    start = time.perf_counter()
 
-    settings = get_settings()
+    # Check infrastructure
+    await start_up("Postgres", init_db, database.engine)
+    await start_up("Neo4j", ensure_neo4j_schema)
+    await start_up("S3", ensure_bucket, get_s3_client(), settings.s3.bucket)
+    await start_up("Qdrant", lambda: get_qdrant_client().get_collections())
+    await start_up("Redis", lambda: get_redis_async_client().ping())
 
-    # POSTGRES
-    try:
-        async with database.engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        logger.info("Database connected and schema initialized successfully.")
-    except Exception as exc:
-        logger.warning("Could not connect to Database at startup: %s", exc)
-
-    # NEO4J
-    try:
-        async with AsyncGraphDatabase.driver(
-            f"bolt://{settings.NEO4J_HOST}:{settings.NEO4J_PORT}",
-            auth=(settings.NEO4J_USER, settings.NEO4J_PASSWORD.get_secret_value()),
-        ) as driver:
-            await driver.verify_connectivity()
-            logger.info("Neo4j connect successfully.")
-
-        from app.engine.graph.init_db import ensure_neo4j_schema
-
-        await run_in_threadpool(ensure_neo4j_schema)
-    except Neo4jError as exc:
-        logger.warning("Could not connect to Neo4j: %s", exc)
-
-    # S3
-    s3_client = get_s3_client()
-    try:
-        await run_in_threadpool(s3_client.list_buckets)
-        logger.info("S3 client connected successfully.")
-
-        await run_in_threadpool(create_default_bucket_if_not_exists, s3_client)
-        logger.info(
-            f"S3 client create default bucket {settings.S3_DEFAULT_BUCKET} successfully."
-        )
-    except (
-        s3_client.exceptions.BucketAlreadyExists,
-        s3_client.exceptions.BucketAlreadyOwnedByYou,
-    ):
-        logger.info("Bucket Already Exists. No need to create")
+    logger.info("Application started (%.1f ms)", (time.perf_counter() - start) * 1000)
 
     yield
 
@@ -76,23 +67,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Database disconnected.")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app() -> FastAPI:
     """Create and configure a FastAPI application instance."""
-    app_settings = settings if settings is not None else get_settings()
 
-    configure_logging()
+    configure_logging(settings.log_level, settings.log_format)
 
     application = FastAPI(
-        title=app_settings.app_name,
-        version=app_settings.app_version,
+        title=settings.app_name,
+        version=settings.app_version,
         description="Source code indexing and retrieval API for the Source Context MCP platform.",
-        debug=app_settings.debug,
+        debug=settings.debug,
         lifespan=lifespan,
         docs_url="/docs",
         redoc_url="/redoc",
     )
-
-    application.state.settings = app_settings
 
     application.add_middleware(
         CORSMiddleware,
@@ -106,9 +94,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(health_router)
     application.include_router(api_router)
     application.include_router(mcp_router)
-    logger.info(
-        "Backend application configured: environment=%s", app_settings.environment
-    )
 
     return application
 

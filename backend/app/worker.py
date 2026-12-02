@@ -1,21 +1,17 @@
-from celery import Celery  # type: ignore[import-untyped]
-from app.core.config import get_settings
+from celery import Celery
 from app.core.logging import configure_logging
+from app.core.config import Settings, settings
 
 
-configure_logging()
-
-
-def create_worker() -> Celery:
+def create_worker(config: Settings) -> Celery:
     """
     Create the celery worker and set this worker to default
     Returns:
-
     """
-    settings = get_settings()
+    configure_logging(config.log_level, config.log_format)
     worker = Celery(
-        broker=settings.CELERY_BROKER_URL,
-        backend=settings.CELERY_BROKER_URL,
+        broker=config.celery_broker_url,
+        backend=config.celery_backend_url,
         include=["app.tasks"],
     )
     worker.conf.update(
@@ -30,4 +26,4 @@ def create_worker() -> Celery:
     return worker
 
 
-celery_worker = create_worker()
+celery_worker = create_worker(settings)

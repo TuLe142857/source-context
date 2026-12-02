@@ -17,7 +17,7 @@ from app.schemas.general import (
 from app.schemas.project import ProjectResponse
 from app.schemas.repository import SimpleRepositoryResponse
 from app.schemas.workspace import WorkspaceResponse
-from app.services.general_service import GeneralServiceDep
+from app.api.deps import GeneralServiceDep
 
 router = APIRouter(prefix="/general", tags=["General"])
 

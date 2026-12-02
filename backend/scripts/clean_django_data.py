@@ -23,8 +23,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
-from app.core.postgres import database
-from app.core.qdrant import get_qdrant_client
+from app.infra.postgres import database
+from app.infra.qdrant import get_qdrant_client
 from app.enums import BranchIndexingStatus
 from app.model.branch import Branch
 from app.model.indexing_job import IndexingJob
@@ -149,7 +149,7 @@ def clean_qdrant(branch_ids: list[int]) -> int:
         from qdrant_client.http import models as qmodels
 
         client = get_qdrant_client()
-        collection_name = settings.QDRANT_COLLECTION_NAME or "code_chunks"
+        collection_name = settings.qdrant.collection_name or "code_chunks"
 
         collections = [c.name for c in client.get_collections().collections]
         if collection_name not in collections:

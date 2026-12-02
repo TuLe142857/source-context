@@ -1,6 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks
 
-from app.api.dependencies import CurrentUser
+from app.api.deps import AuthServiceDep, CurrentUser
 from app.core import (
     APIResponse,
     ErrorCode,
@@ -16,7 +16,6 @@ from app.schemas.auth import (
     RegisterVerifyRequest,
 )
 from app.schemas.user import UserResponse
-from app.services.auth_service import AuthServiceDep
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 

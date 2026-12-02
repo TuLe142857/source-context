@@ -1,10 +1,9 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser, DBSession
+from app.model.user import User
 from app.core import AppException, ErrorCode
 from app.core.pat import generate_raw_pat_token
 from app.model.pat import PAT
@@ -12,7 +11,7 @@ from app.schemas.pat import PATCreateResponse, PATResponse
 
 
 class PatService:
-    def __init__(self, session: DBSession, current_user: CurrentUser) -> None:
+    def __init__(self, session: AsyncSession, current_user: User) -> None:
         self.session = session
         self.current_user = current_user
 
@@ -70,10 +69,3 @@ class PatService:
 
         pat.is_revoked = True
         await self.session.commit()
-
-
-def get_pat_service(current_user: CurrentUser, session: DBSession) -> PatService:
-    return PatService(session=session, current_user=current_user)
-
-
-PatServiceDep = Annotated[PatService, Depends(get_pat_service)]

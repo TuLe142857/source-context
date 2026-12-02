@@ -45,17 +45,17 @@ class RepositoryManager:
         """Build Repository Manager from application settings."""
 
         git_client = GitClient(
-            timeout_seconds=(settings.git_command_timeout_seconds),
+            timeout_seconds=(settings.git.git_command_timeout_seconds),
         )
 
         scanner = RepositoryScanner(
             RepositoryScannerConfig(
-                max_file_size_bytes=(settings.scanner_max_file_size_bytes),
+                max_file_size_bytes=(settings.git.scanner_max_file_size_bytes),
             ),
         )
 
         workspace = RepositoryWorkspace(
-            settings.repository_workspace_root,
+            settings.git.repository_workspace_root,
         )
 
         github_provider = GitHubPublicRepositoryProvider(

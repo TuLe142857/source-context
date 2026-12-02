@@ -12,7 +12,7 @@ from app.schemas.workspace import (
     MemberResponse,
     WorkspaceResponse,
 )
-from app.services.workspace_service import WorkspaceServiceDep
+from app.api.deps import WorkspaceServiceDep
 
 router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
 

@@ -1,11 +1,6 @@
-"""Health-check API routes."""
+from fastapi import APIRouter
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, status
-
-from app.api.dependencies import get_app_settings
-from app.core.config import Settings
+from app.core.config import settings
 from app.schemas.common import HealthResponse
 
 router = APIRouter(tags=["Health"])
@@ -14,12 +9,9 @@ router = APIRouter(tags=["Health"])
 @router.get(
     "/health",
     response_model=HealthResponse,
-    status_code=status.HTTP_200_OK,
     summary="Check backend health",
 )
-def read_health(
-    settings: Annotated[Settings, Depends(get_app_settings)],
-) -> HealthResponse:
+def read_health() -> HealthResponse:
     """Return the current backend service status."""
 
     return HealthResponse(

@@ -7,7 +7,7 @@ from app.core import (
     build_error_docs,
 )
 from app.schemas.pat import PATCreateRequest, PATCreateResponse, PATResponse
-from app.services.pat_service import PatServiceDep
+from app.api.deps import PatServiceDep
 
 router = APIRouter(prefix="/user/tokens", tags=["Personal Access Tokens (API Keys)"])
 
