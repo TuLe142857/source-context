@@ -112,25 +112,6 @@ class Neo4jSettings(_Base):
         )
 
 
-class QdrantSettings(_Base):
-    model_config = SettingsConfigDict(env_prefix="SOURCE_CONTEXT_QDRANT_")
-
-    host: str = Field()
-    """ENV: ``SOURCE_CONTEXT_QDRANT_HOST``"""
-
-    port: int = Field()
-    """ENV: ``SOURCE_CONTEXT_QDRANT_PORT``"""
-
-    grpc_port: int = Field()
-    """ENV: ``SOURCE_CONTEXT_QDRANT_GRPC_PORT``"""
-
-    api_key: SecretStr | None = Field(default=None)
-    """ENV: ``SOURCE_CONTEXT_QDRANT_API_KEY``"""
-
-    collection_name: str = Field()
-    """ENV: ``SOURCE_CONTEXT_QDRANT_COLLECTION_NAME``"""
-
-
 class RedisSettings(_Base):
     model_config = SettingsConfigDict(env_prefix="SOURCE_CONTEXT_REDIS_")
 
@@ -152,14 +133,13 @@ class RedisSettings(_Base):
         # Without a user, the URL takes the form redis://:password@host:port/db.
         return f"redis://{self.user}:{password}@{self.host}:{self.port}/{db}"
 
-
 class S3Settings(_Base):
     model_config = SettingsConfigDict(env_prefix="SOURCE_CONTEXT_S3_")
 
     bucket: str = Field()
     """ENV: ``SOURCE_CONTEXT_S3_BUCKET``"""
 
-    endpoint: str = Field(default="http://minio:9000")
+    endpoint: str = Field()
     """ENV: ``SOURCE_CONTEXT_S3_ENDPOINT``"""
 
     access_key: str = Field()
@@ -167,6 +147,24 @@ class S3Settings(_Base):
 
     secret_key: SecretStr = Field()
     """ENV: ``SOURCE_CONTEXT_S3_SECRET_KEY``"""
+
+class QdrantSettings(_Base):
+    model_config = SettingsConfigDict(env_prefix="SOURCE_CONTEXT_QDRANT_")
+
+    host: str = Field()
+    """ENV: ``SOURCE_CONTEXT_QDRANT_HOST``"""
+
+    port: int = Field()
+    """ENV: ``SOURCE_CONTEXT_QDRANT_PORT``"""
+
+    grpc_port: int = Field()
+    """ENV: ``SOURCE_CONTEXT_QDRANT_GRPC_PORT``"""
+
+    api_key: SecretStr | None = Field(default=None)
+    """ENV: ``SOURCE_CONTEXT_QDRANT_API_KEY``"""
+
+    collection_name: str = Field()
+    """ENV: ``SOURCE_CONTEXT_QDRANT_COLLECTION_NAME``"""
 
 
 class LLMSettings(_Base):
