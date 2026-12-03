@@ -34,7 +34,7 @@ services:
       dockerfile: ./backend/Dockerfile
       context: .
       target: dev
-    command: watchfiles "celery -A app.worker.celery_worker worker --loglevel=info" app
+    command: watchfiles "celery -A app.worker.celery_worker worker --concurrency 4 --loglevel=debug" app
     volumes:
       - ./backend:/app/backend
       - ./pyproject.toml:/app/pyproject.toml

@@ -2,6 +2,8 @@
 # Requires: NVIDIA driver & NVIDIA Container Toolkit
 services:
   ollama:
+    environment:
+      OLLAMA_NUM_PARALLEL: 2
     deploy:
       resources:
         reservations:

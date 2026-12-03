@@ -134,7 +134,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - workspace_repos:/workspace-repositories
       - ./source-context.2026-10-16.private-key.pem:/app/source-context.2026-10-16.private-key.pem:ro
-    command: celery -A app.worker.celery_worker worker --loglevel=info
+    command: celery -A app.worker.celery_worker worker --concurrency 4 --loglevel=info
 
 
   # ================================================================================================
