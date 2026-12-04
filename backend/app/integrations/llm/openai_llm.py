@@ -2,6 +2,7 @@ from typing import cast
 
 from openai import Client, omit
 from openai.types.chat import ChatCompletionMessageParam
+from openai.types.chat.chat_completion import ChatCompletion
 
 from .base import BaseLLMClient, ChatMessage
 
@@ -36,11 +37,12 @@ class OpenAILLMClient(BaseLLMClient):
     ) -> str | None:
         # Unset params are omitted from the request (not sent as null): some
         # OpenAI-compatible servers reject parameters they do not know.
-        res = self._client.chat.completions.create(
+        res: ChatCompletion = self._client.chat.completions.create(
             model=self.model,
             messages=cast(list[ChatCompletionMessageParam], messages),
-            max_tokens=omit if max_tokens is None else max_tokens,
+            max_completion_tokens=omit if max_tokens is None else max_tokens,
             temperature=omit if temperature is None else temperature,
+            reasoning_effort="none"
         )
         if not res.choices:
             return None
