@@ -7,6 +7,7 @@ from app.embedding.utils import EnrichedNodeData, chunk_list
 from app.engine.parser.uast import UASTNode
 from app.integrations.embedding import BaseEmbedder
 from app.embedding.code_enricher import CodeEnricher
+from app.embedding.cache import VectorCache
 
 # Setup logger for pipeline execution
 logger = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ def embedding_uast_batch(
     vector_store: QdrantVectorStore,
     batch_size: int = 50,
     max_nodes: int | None = None,
+    vector_cache: VectorCache | None = None,
 ) -> list[list[EnrichedNodeData]]:
     """Enriches UAST nodes, embeds them and upserts the vectors to Qdrant in batches.
 
@@ -33,6 +35,8 @@ def embedding_uast_batch(
         vector_store (QdrantVectorStore): Store the embedded nodes are upserted to.
         batch_size (int, optional): Number of nodes embedded and upserted together. Defaults to 50.
         max_nodes (int | None, optional): Only process the first max_nodes nodes. No limit if None or not positive.
+        vector_cache (VectorCache | None, optional): Cache of the document vectors, matching the embedder.
+            Only texts missing from it are sent to the embedder. Defaults to None, which disables the cache.
 
     Returns:
         list[list[EnrichedNodeData]]: Embedded node batches, all stored in Qdrant.
@@ -96,12 +100,15 @@ def embedding_uast_batch(
                 )
             )
 
-        # 2. Embed
-        vectors = embedder.embed_documents(
-            [
-                item.formatted_embed_text or item.summary or item.signature
-                for item in enriched_batch
-            ]
+        # 2. Embed, reusing cached vectors when possible
+        embed_texts = [
+            item.formatted_embed_text or item.summary or item.signature
+            for item in enriched_batch
+        ]
+        vectors = (
+            vector_cache.embed_documents(embedder, embed_texts)
+            if vector_cache is not None
+            else embedder.embed_documents(embed_texts)
         )
         for item, vector in zip(enriched_batch, vectors, strict=True):
             item.embedding = list(vector)

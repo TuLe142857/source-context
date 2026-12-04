@@ -8,6 +8,7 @@ from celery import shared_task  # type: ignore[import-untyped]
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.embedding.cache import get_vector_cache
 from app.embedding.code_enricher import get_code_enricher
 from app.integrations.embedding import get_embeder
 from app.infra.qdrant import QdrantVectorStore
@@ -535,15 +536,17 @@ async def build_vector_embeddings_stage(
         logger.info("No summarizable nodes found for project_id=%d", project_id)
         return {"status": "vector_embedded", "qdrant_points": 0}
 
+    embedder = get_embeder()
     embedded_batches: list[list[EnrichedNodeData]] = await asyncio.to_thread(
         embedding_uast_batch,
         workspace_id=workspace_id,
         branch_id=branch_id,
         candidate_tuples=candidate_tuples,
-        embedder=get_embeder(),
+        embedder=embedder,
         enricher=get_code_enricher(),
         vector_store=QdrantVectorStore(),
         batch_size=50,
+        vector_cache=get_vector_cache(embedder),
     )
 
     flattened_items = [
