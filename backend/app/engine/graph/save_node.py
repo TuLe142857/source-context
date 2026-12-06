@@ -17,14 +17,20 @@ from .model import (
 
 from app.infra.s3 import get_s3_client
 from app.core.config import settings
-import uuid
+import hashlib
+
+SOURCE_CODE_CONTENT_TYPE = "text/plain; charset=utf-8"
+
+
+def _build_source_code_key(source_bytes: bytes) -> str:
+    """Return the S3 key ``source_code_file/sha256/<hex>`` of the source bytes."""
+    return f"source_code_file/sha256/{hashlib.sha256(source_bytes).hexdigest()}"
 
 
 def save_file_node(
     uast_root: UASTNode,
     project_id: int,
     source_bytes: bytes | None = None,
-    file_ext: str | None = None,
 ) -> FileNodeModel:
     """
 
@@ -32,7 +38,9 @@ def save_file_node(
         uast_root: UAST container node for one source file (`kind == "file"`).
         project_id:
         source_bytes: source file as bytes or none. Only upload file if bytes is not None or empty.
-        file_ext: file extension, use to generate s3 key with file extension. Extension must include dot
+            The S3 key is the SHA-256 of the bytes, so identical files share one object.
+            The object is uploaded every time, even if it exists, to refresh its
+            ``LastModified``: garbage collection keeps recently modified objects.
     Returns:
         The persisted `FileNodeModel` for this file.
 
@@ -49,9 +57,7 @@ def save_file_node(
         )
 
     if (source_bytes is not None) and (len(source_bytes) > 0):
-        source_code_key = (
-            f"source_code_file/{str(uuid.uuid4())}{file_ext if file_ext else ''}"
-        )
+        source_code_key = _build_source_code_key(source_bytes)
 
         source_byte_io = io.BytesIO(source_bytes)
         s3_client = get_s3_client()
@@ -59,6 +65,7 @@ def save_file_node(
             Fileobj=source_byte_io,
             Bucket=settings.s3.bucket,
             Key=source_code_key,
+            ExtraArgs={"ContentType": SOURCE_CODE_CONTENT_TYPE},
         )
     else:
         source_code_key = None

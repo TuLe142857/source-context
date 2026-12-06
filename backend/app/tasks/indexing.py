@@ -391,7 +391,7 @@ async def parse_tree_sitter_ast_stage(
             logger.info("Parsing file %s completed", file.name)
 
             logger.info("Start saving nodes in file file %s to neo4j", file.name)
-            save_file_node(uast_root_node, project_id, file_content_bytes, file.suffix)
+            save_file_node(uast_root_node, project_id, file_content_bytes)
             logger.info("Saving nodes in file %s to neo4j success", file.name)
 
         except UnsupportedLanguageError:
