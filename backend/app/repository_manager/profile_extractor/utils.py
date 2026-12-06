@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-from app.repository_manager_v2.profile_extractor.catalog.common import (
+from app.repository_manager.profile_extractor.catalog.common import (
     DIRECTORY_ROLES,
     IGNORE_DIRS,
 )

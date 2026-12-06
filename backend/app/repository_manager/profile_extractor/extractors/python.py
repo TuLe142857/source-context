@@ -5,12 +5,12 @@ from pathlib import Path
 import re
 import tomllib
 
-from app.repository_manager_v2.profile_extractor.catalog.python import PYTHON_CATALOG
-from app.repository_manager_v2.profile_extractor.extractors.base import (
+from app.repository_manager.profile_extractor.catalog.python import PYTHON_CATALOG
+from app.repository_manager.profile_extractor.extractors.base import (
     BaseSubprojectExtractor,
 )
-from app.repository_manager_v2.profile_extractor.models import SubrepoProfileResult
-from app.repository_manager_v2.profile_extractor.utils import scan_shallow_directory_map
+from app.repository_manager.profile_extractor.models import SubrepoProfileResult
+from app.repository_manager.profile_extractor.utils import scan_shallow_directory_map
 
 logger = logging.getLogger(__name__)
 

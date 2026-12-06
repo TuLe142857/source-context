@@ -29,11 +29,11 @@ from app.model.repository import Repository
 from app.engine.parser import UnsupportedLanguageError
 from app.engine.parser.languages import get_language_registry
 from app.engine.parser.uast import UASTNode
-from app.repository_manager_v2 import (
-    RepoManagerV2,
+from app.repository_manager import (
+    RepositoryManager,
     post_download_metadata_hook,
 )
-from app.repository_manager_v2.profile_extractor import extract_subproject_profile
+from app.repository_manager.profile_extractor import extract_subproject_profile
 from app.engine.scip import scip_pb2
 from app.engine.scip.sandbox import get_scip_sandbox_registry
 
@@ -45,7 +45,7 @@ async def download_branch_source_stage(
     db: AsyncSession,
     workspace_id: int | None = None,
 ) -> tuple[Path, str]:
-    """Stage 1: Clones/updates the source code for a specific branch using RepoManagerV2.
+    """Stage 1: Clones/updates the source code for a specific branch using RepositoryManager.
 
     Supports private repositories by resolving the owner's GitHub App installation ID.
 
@@ -95,7 +95,7 @@ async def download_branch_source_stage(
         destination,
     )
 
-    repo_manager = RepoManagerV2(
+    repo_manager = RepositoryManager(
         app_settings=settings,
         timeout_seconds=settings.git.git_command_timeout_seconds,
     )

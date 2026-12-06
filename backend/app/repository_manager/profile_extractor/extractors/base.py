@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from app.repository_manager_v2.profile_extractor.models import SubrepoProfileResult
+from app.repository_manager.profile_extractor.models import SubrepoProfileResult
 
 
 class BaseSubprojectExtractor(ABC):

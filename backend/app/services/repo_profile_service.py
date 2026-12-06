@@ -13,10 +13,10 @@ from app.model.project import Project
 from app.model.repo_profile import RepoProfile
 from app.model.subrepo_profile import SubrepoProfile
 from app.model.repository import Repository
+from app.repository_manager import RepositoryManager
 from app.repository_manager.github_url import GitHubUrlParser
+from app.repository_manager.profile_extractor import RepoProfileService
 from app.repository_manager.resolver import resolve_repository_installation_id
-from app.repository_manager_v2 import RepoManagerV2
-from app.repository_manager_v2.profile_extractor import RepoProfileService
 
 logger = logging.getLogger(__name__)
 
@@ -24,13 +24,13 @@ logger = logging.getLogger(__name__)
 class RepoProfileDatabaseService:
     """Service handling repository profile extraction and persistence in PostgreSQL."""
 
-    def __init__(self, repo_manager: RepoManagerV2 | None = None) -> None:
+    def __init__(self, repo_manager: RepositoryManager | None = None) -> None:
         """Initializes the database profile service.
 
         Args:
-            repo_manager (RepoManagerV2 | None, optional): Manager for GitHub operations.
+            repo_manager (RepositoryManager | None, optional): Manager for GitHub operations.
         """
-        self._repo_manager = repo_manager or RepoManagerV2()
+        self._repo_manager = repo_manager or RepositoryManager()
         self._extractor_service = RepoProfileService()
 
     async def get_profile(

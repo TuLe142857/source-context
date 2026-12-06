@@ -1,4 +1,4 @@
-"""Repository Manager V2 with GitHub App private repository support.
+"""Repository Manager with GitHub App private repository support.
 
 This module provides services and utilities to authenticate via GitHub App installation tokens,
 inspect authorized repositories, fetch branch metadata, clone or download private/public repositories,
@@ -22,15 +22,15 @@ import requests
 
 from app.core.config import Settings, settings
 from app.domain.repository import GitRepositoryMetadata
-from app.repository_manager_v2.exceptions import (
+from app.repository_manager.exceptions import (
     GitCommandError,
     GitCommandTimeoutError,
     GitExecutableNotFoundError,
     GitHubAppApiError,
     GitHubAppAuthenticationError,
 )
-from app.repository_manager_v2.profile_extractor.models import RepoProfileResult
-from app.repository_manager_v2.profile_extractor.service import RepoProfileService
+from app.repository_manager.profile_extractor.models import RepoProfileResult
+from app.repository_manager.profile_extractor.service import RepoProfileService
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +94,7 @@ def post_download_metadata_hook(
     return metadata
 
 
-class RepoManagerV2:
+class RepositoryManager:
     """Repository service orchestrator supporting GitHub App authentication and private repos."""
 
     def __init__(
@@ -102,7 +102,7 @@ class RepoManagerV2:
         app_settings: Settings | None = None,
         timeout_seconds: int = 120,
     ) -> None:
-        """Initialize the RepoManagerV2 service.
+        """Initialize the RepositoryManager service.
 
         Args:
             app_settings (Settings | None, optional): Application settings. Defaults to None.
@@ -903,9 +903,6 @@ class RepoManagerV2:
         return result
 
 
-# Standalone alias for consistency
-RepositoryManagerV2 = RepoManagerV2
-
 # ==============================================================================
 # CONVENIENCE STANDALONE FUNCTIONS (KHỚP THEO QUY TRÌNH HƯỚNG DẪN CỦA USER)
 # ==============================================================================
@@ -920,7 +917,7 @@ def get_installation_token(installation_id: int) -> str:
     Returns:
         str: Token truy cập có thời hạn 1 giờ (dạng ghs_...).
     """
-    manager = RepoManagerV2()
+    manager = RepositoryManager()
     return manager.get_installation_token(installation_id)
 
 
@@ -933,7 +930,7 @@ def list_authorized_repos(token: str) -> list[dict[str, Any]]:
     Returns:
         list[dict[str, Any]]: Danh sách các repository.
     """
-    manager = RepoManagerV2()
+    manager = RepositoryManager()
     return manager.list_authorized_repos(token)
 
 
@@ -948,7 +945,7 @@ def get_repo_details(owner: str, repo: str, token: str) -> dict[str, Any]:
     Returns:
         dict[str, Any]: Chi tiết thông tin repository.
     """
-    manager = RepoManagerV2()
+    manager = RepositoryManager()
     return manager.get_repo_details(owner, repo, token)
 
 
@@ -973,7 +970,7 @@ def clone_private_repo(
     Returns:
         GitRepositoryMetadata: Thông tin commit và đường dẫn của repo vừa clone.
     """
-    manager = RepoManagerV2()
+    manager = RepositoryManager()
     return manager.clone_private_repo(
         owner=owner,
         repo=repo,
@@ -999,7 +996,7 @@ def download_repo_tarball(
     Returns:
         Path: Đường dẫn file đã lưu.
     """
-    manager = RepoManagerV2()
+    manager = RepositoryManager()
     return manager.download_repo_tarball(
         owner=owner,
         repo=repo,
@@ -1028,7 +1025,7 @@ def get_repo_profile(
     Returns:
         RepoProfileResult: Hồ sơ kỹ thuật của repository.
     """
-    manager = RepoManagerV2()
+    manager = RepositoryManager()
     return manager.get_repo_profile(
         owner=owner,
         repo=repo,

@@ -1,4 +1,4 @@
-"""Exceptions raised by repository management components."""
+"""Exceptions raised by repository management and profile extraction components."""
 
 from collections.abc import Sequence
 from pathlib import Path
