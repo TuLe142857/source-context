@@ -50,11 +50,13 @@ Flow per service (``dc`` = ``docker compose -f ... --env-file ... --profile ...`
 Backup result: a ``backup_YYYYmmdd_HHMMSS`` folder with the files above and ``meta.json``.
 
 Examples (run from the project root):
-    python backup/backup_v2.py backup --env-file .env.dev -f docker-compose.yml -f docker-compose.dev.yml
-    python backup/backup_v2.py backup --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \\
+    python backup/backup.py backup --env-file .env.dev -f docker-compose.yml -f docker-compose.dev.yml
+    python backup/backup.py backup --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \\
         --profile infra -s postgres redis
-    python backup/backup_v2.py restore backup/backup_20261206_150000 --env-file .env.dev \\
-        -f docker-compose.yml -f docker-compose.dev.yml -s neo4j
+    python backup/backup.py restore backup/backup_20261206_150000 -s neo4j
+
+Restore reads the compose files, env files, profiles and project name from the backup's ``meta.json``,
+so it always targets the same compose setup the backup was taken from.
 """
 
 import argparse
@@ -368,6 +370,15 @@ def project_path(path: str) -> str:
         return path
 
 
+def select_services(compose: Compose, requested: list[str]) -> list[str]:
+    """Keep the requested services that exist in the compose configuration."""
+    available = compose.config()["services"]
+    skipped = [service for service in requested if service not in available]
+    if skipped:
+        print(f"Not in the compose configuration, skipped: {', '.join(skipped)}", file=sys.stderr)
+    return [service for service in requested if service in available]
+
+
 def backup(compose: Compose, services: list[str], output_root: Path) -> int:
     """Back up each service into ``backup_<timestamp>/`` and write ``meta.json`` last."""
     started = datetime.now()
@@ -402,16 +413,26 @@ def backup(compose: Compose, services: list[str], output_root: Path) -> int:
     return 1 if failed else 0
 
 
-def restore(compose: Compose, services: list[str], backup_dir: Path, yes: bool) -> int:
-    """Verify checksums, then restore each service recorded in ``meta.json``."""
+def restore(backup_dir: Path, services: list[str], yes: bool) -> int:
+    """Verify checksums, then restore each service recorded in ``meta.json``.
+
+    The ``Compose`` setup (files, env files, profiles, project name) comes from ``meta.json``.
+    """
     meta = json.loads((backup_dir / "meta.json").read_text(encoding="utf-8"))
+    compose = Compose(
+        # Paths in meta.json are relative to the project root (or absolute when outside it).
+        compose_files=[str(PROJECT_DIR / file) for file in meta["composes"]],
+        env_files=[str(PROJECT_DIR / file) for file in meta["env_files"]],
+        profiles=meta["profiles"],
+        project_name=meta["project_name"],
+    )
     missing = [service for service in services if service not in meta["services"]]
     if missing:
         print(f"Not in the backup, skipped: {', '.join(missing)}", file=sys.stderr)
-    services = [service for service in services if service in meta["services"]]
+    services = select_services(compose, [service for service in services if service in meta["services"]])
 
-    print(f"Source: {backup_dir} (project {meta.get('project_name')}, created {meta.get('created_at')})")
-    print(f"Target: project {compose.project_name()}")
+    print(f"Source : {backup_dir} (created {meta['created_at']})")
+    print(f"Compose: project {meta['project_name']}, files {meta['composes']}, env files {meta['env_files']}")
     print(f"This will OVERWRITE the current data of: {', '.join(services)}")
     if not yes and input("Type 'yes' to continue: ").strip() != "yes":
         print("Cancelled.")
@@ -451,11 +472,13 @@ def parse_args() -> argparse.Namespace:
     restore_parser.add_argument("backup_dir", type=Path, help="The backup_* folder to restore")
     restore_parser.add_argument("-y", "--yes", action="store_true", help="Do not ask for confirmation")
 
+    # Only backup takes the compose setup; restore reads it from meta.json.
+    backup_parser.add_argument("-f", "--file", dest="files", action="append", help="Compose file, repeatable")
+    backup_parser.add_argument("--env-file", dest="env_files", action="append", default=[], help="Env file, repeatable")
+    backup_parser.add_argument("--profile", dest="profiles", action="append", default=[], help="Profile, repeatable")
+    backup_parser.add_argument("-p", "--project-name", help="Compose project name")
+
     for sub in (backup_parser, restore_parser):
-        sub.add_argument("-f", "--file", dest="files", action="append", help="Compose file, repeatable")
-        sub.add_argument("--env-file", dest="env_files", action="append", default=[], help="Env file, repeatable")
-        sub.add_argument("--profile", dest="profiles", action="append", default=[], help="Profile, repeatable")
-        sub.add_argument("-p", "--project-name", help="Compose project name")
         sub.add_argument(
             "-s", "--services", nargs="+", choices=list(SERVICES), default=list(SERVICES), help="Default: all"
         )
@@ -466,25 +489,18 @@ def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", line_buffering=True)  # print non-ASCII correctly on Windows
     args = parse_args()
-
-    # Use absolute paths so the script works from any folder.
-    files = [str(Path(file).resolve()) for file in args.files or [PROJECT_DIR / "docker-compose.yml"]]
-    env_files = [str(Path(file).resolve()) for file in args.env_files]
-    compose = Compose(files, env_files, args.profiles, args.project_name)
-
     try:
-        available = compose.config()["services"]
-    except RuntimeError as error:
-        print(f"Error: {error}", file=sys.stderr)
-        return 1
-    services = [service for service in args.services if service in available]
-    skipped = [service for service in args.services if service not in available]
-    if skipped:
-        print(f"Not in the compose configuration, skipped: {', '.join(skipped)}", file=sys.stderr)
+        if args.command == "restore":
+            return restore(args.backup_dir.resolve(), args.services, args.yes)
 
-    if args.command == "backup":
-        return backup(compose, services, args.output.resolve())
-    return restore(compose, services, args.backup_dir.resolve(), args.yes)
+        # Use absolute paths so the script works from any folder.
+        files = [str(Path(file).resolve()) for file in args.files or [PROJECT_DIR / "docker-compose.yml"]]
+        env_files = [str(Path(file).resolve()) for file in args.env_files]
+        compose = Compose(files, env_files, args.profiles, args.project_name)
+        return backup(compose, select_services(compose, args.services), args.output.resolve())
+    except (RuntimeError, OSError, KeyError) as error:
+        print(f"Error: {error!r}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
