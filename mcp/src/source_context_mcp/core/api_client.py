@@ -58,25 +58,24 @@ class ApiResponse[T]:
         )
 
 
+TOKEN_NOT_CONFIGURED_MESSAGE = "Token is not configured. Run: source-context-mcp config set token"
+
+
 class ApiClient:
-    def __init__(self, base_url: str, token: str, max_retry: int = 1):
+    def __init__(self, base_url: str, token: str | None, max_retry: int = 1):
         """
         Args:
             base_url: server url
-            token: personal access token
+            token: personal access token, or ``None`` when not configured (requests are sent without
+                ``Authorization``; an unauthorized response then reports that the token is missing)
         """
         self.server_url = base_url
         self.token = token
         self.max_retry = max_retry
-        self.async_client = httpx.AsyncClient(
-            base_url=self.server_url,
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "Accept": "application/json",
-            }
-            if len(token) > 0
-            else None,
-        )
+        headers = {"Accept": "application/json"}
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token}"
+        self.async_client = httpx.AsyncClient(base_url=self.server_url, headers=headers)
 
     async def close(self):
         if self.async_client is not None:

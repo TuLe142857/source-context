@@ -10,14 +10,15 @@ from source_context_mcp.core import ApiClientDep, AppContext
 def register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(
-        description="Get the default workspace_id and repository_id the user configured for a local directory. "
+        description="Get the workspace_id and repository_id that the user mapped a local directory to "
+        "(with `source-context-mcp map set`). "
         "Call this at the start, with the absolute path of your project root, before list_workspaces / "
         "list_repositories: if it returns the IDs you need, use them directly and skip the listing tools. "
-        "The path is looked up exactly as given (no parent-directory matching). 'matched' is false when no setting "
-        "exists for the path. A null value means it is not configured: use the listing tools for that value. "
+        "The path is looked up exactly as given (no parent-directory matching). 'matched' is false when no mapping "
+        "exists for the path. A null value means it is not mapped: use the listing tools for that value. "
         "The branch is not returned: determine it from the local git checkout yourself."
     )
-    async def get_path_settings(
+    async def get_path_mapping(
         ctx: Context[AppContext],
         path: Annotated[
             str,
@@ -25,7 +26,7 @@ def register_tools(mcp: MCPServer) -> None:
         ],
     ) -> dict[str, Any]:
         settings = ctx.request_context.lifespan_context.settings
-        entry = settings.path_settings.get(path)
+        entry = settings.get_path_mapping(path)
         return {
             "path": path,
             "matched": entry is not None,
@@ -35,7 +36,7 @@ def register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(
         description="List all workspaces accessible to the current user. If you only need the workspace of the "
-        "current project, call get_path_settings first; use this only when it returns a null workspace_id."
+        "current project, call get_path_mapping first; use this only when it returns a null workspace_id."
     )
     async def list_workspaces(client: ApiClientDep) -> Any:
         res = await client.get("/general/workspaces", response_model=list)
@@ -43,7 +44,7 @@ def register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(
         description="List all repositories in a workspace. If you only need the repository of the current project, "
-        "call get_path_settings first; use this only when it returns a null repository_id."
+        "call get_path_mapping first; use this only when it returns a null repository_id."
     )
     async def list_repositories(
         client: ApiClientDep,
@@ -85,7 +86,7 @@ def register_tools(mcp: MCPServer) -> None:
         "call. Returns summary, primary language, frameworks, tech stack, sub-projects (e.g. backend/frontend), "
         "key entrypoints, and directory structure map. "
         "Call this at the start of exploring or analyzing a repository, once you have its repository_id (from "
-        "get_path_settings, or list_repositories if not configured), before listing files or reading directories. "
+        "get_path_mapping, or list_repositories if not mapped), before listing files or reading directories. "
         "It gives the architectural blueprint and entrypoints, reducing exploratory tool calls and tokens."
     )
     async def get_repository_overview(

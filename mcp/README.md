@@ -55,68 +55,66 @@ Log in to your REST API server and generate a PAT (Personal Access Token) from y
 authenticates the MCP server's requests to the API on your behalf - treat it like a password.
 
 ## Step 2: Configure the MCP Server
-You have two ways to set the configuration:
-
-**Option A — CLI command:**  
+**Option A (recommended) — CLI commands:**
 ```shell
-uvx source-context-mcp config \
-  --token <your token> \
-  --server-url <server_url>
+uvx source-context-mcp config set server-url http://localhost:8000/mcp/v1
+uvx source-context-mcp config set token        # prompts for the token (hidden)
+uvx source-context-mcp config show             # check the saved values (the token is masked)
 ```
-Security note: this command may save your token in your shell's command history. 
-Prefer Option B below if that's a concern for you.
+`config set token <value>` also works, but saves the token in your shell history.
 
-**Option B (recommended) — edit the config file directly:**  
-Edit `~/.source_context_mcp/config.json` (Linux/macOS) or `C:\Users\{username}\.source_context_mcp\config.json` (Windows):
+**Option B — edit the config file directly:**
+Edit `~/.source_context_mcp/config.json` (Linux/macOS) or `C:\Users\{username}\.source_context_mcp\config.json`
+(Windows). `uvx source-context-mcp config file` prints its path.
 ```json
 {
-  "SERVER_URL": "http://localhost:8000/mcp/v1",
-  "PAT": "your token"
+  "server_url": "http://localhost:8000/mcp/v1",
+  "token": "your token"
 }
 ```
-Run `uvx source-context-mcp config-dir` to print this directory, and `uvx source-context-mcp show-config` to check
-the saved values (the token is masked).
 
 > **Upgrading from an older version:** the config file used to be `config.toml`. It is no longer read - move your
-> `SERVER_URL` and `PAT` into `config.json`. The old `PATH_WORKSPACE` / `PATH_REPO` tables are replaced by
-> `path_settings` (below).
+> settings into `config.json`, renamed to lowercase: `SERVER_URL` → `server_url`, `PAT` → `token`. The old
+> `PATH_WORKSPACE` / `PATH_REPO` tables are replaced by `path_mappings` (below). The `config --server-url/--token`,
+> `show-config` and `config-dir` commands are replaced by `config set`, `config show` and `config file`.
 
-### Optional: default workspace/repository per local directory
+### Optional: map local directories to a workspace/repository <a name="path-mappings"></a>
 Tell the agent which workspace and repository a folder on your machine belongs to, so it can resolve them with a
-single `get_path_settings(path)` call instead of `list_workspaces` → `list_repositories`. The branch is left to the
+single `get_path_mapping(path)` call instead of `list_workspaces` → `list_repositories`. The branch is left to the
 agent, which reads it from your local git checkout.
 
-With the CLI (run inside the project directory, or pass the directory as an argument):
+With the CLI (`PATH` defaults to the current directory):
 ```shell
-uvx source-context-mcp path --workspace-id 1 --repo-id 3   # set (options left out keep their value)
-uvx source-context-mcp path                                # show the setting of the current directory
-uvx source-context-mcp path --remove                       # remove it
+uvx source-context-mcp map set --workspace-id 1 --repository-id 3   # options left out keep their value
+uvx source-context-mcp map show                                     # what get_path_mapping returns for this directory
+uvx source-context-mcp map list                                     # all mappings
+uvx source-context-mcp map remove                                   # remove the mapping of this directory
 ```
 
 Or edit the config file:
 ```json
 {
-  "SERVER_URL": "http://localhost:8000/mcp/v1",
-  "PAT": "your token",
-  "path_settings": {
+  "server_url": "http://localhost:8000/mcp/v1",
+  "token": "your token",
+  "path_mappings": {
     "/home/me/Repos/my-repo": { "workspace_id": 1, "repository_id": 3 },
     "C:\\Users\\me\\Repos\\work": { "workspace_id": 2 }
   }
 }
 ```
 
-- Each key of `path_settings` is a local directory path (host path).
+- Each key of `path_mappings` is a local directory path (host path).
 - On Windows, every `\` in the path must be written as `\\` (JSON escaping). A single `\` either breaks the
   file (e.g. `\U`) or silently changes the path (e.g. `\n` becomes a newline).
 - The path is compared exactly with the path the agent sends (no parent-directory matching, no path
-  normalization), so use the project root path as your agent reports it. The `path` command stores the absolute path
+  normalization), so use the project root path as your agent reports it. The `map` commands store the absolute path
   without a trailing slash and without resolving symlinks. If the same path appears twice, the last one wins.
 - A field left out of an entry is returned as `null`; the agent then falls back to the listing tools for that value.
 
 ## Step 3: Add MCP server to your coding agent
 This package is published to PyPI, so it can be run via `uvx source-context-mcp run`. It uses `typer` to wrap the MCP
-server as a CLI (Command-Line Interface), so besides `run` it also exposes utility commands like `config`, `show-config`,
-and `config-dir` - see [Available CLI Commands](#available-cli-commands) below.
+server as a CLI (Command-Line Interface), so besides `run` it also exposes the `config` and `map` commands - see
+[Available CLI Commands](#available-cli-commands) below.
 
 ### Antigravity (IDE & CLI)
 Global scope - Edit `~/.gemini/config/mcp_config.json` (Linux/macOS) or
@@ -179,16 +177,23 @@ transport. Most agents accept a generic JSON block like this:
 The package installs a `source-context-mcp` CLI (built with `typer`). Run `uvx source-context-mcp --help` at any time
 to see this list from the tool itself.
 
-| Command       | Description                                                                        | Options                                                                                                      |
-|---------------|------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| `run`         | Run the MCP server over the `stdio` transport.                                     | `--server-url <url>`, `--token <token>` - override the saved config for this run only |
-| `config`      | Save configuration (server URL, token) to the config file.                         | `--server-url <url>`, `--token <token>`                                               |
-| `path`        | Show, set or remove the default workspace/repository of a directory (default: current directory). | `[PATH]`, `--workspace-id <id>`, `--repo-id <id>`, `--remove`               |
-| `show-config` | Print the current configuration. Secret values (e.g. the token) are masked as `*`. |                                                                                                              |
-| `config-dir`  | Print the path to the configuration directory.                                     |                                                                                                              |
+| Command                                                          | Description                                                                                 |
+|------------------------------------------------------------------|---------------------------------------------------------------------------------------------|
+| `run [--server-url <url>] [--token <token>]`                     | Run the MCP server over `stdio`. The options override the saved config for this run only.   |
+| `config set <key> [value]`                                       | Save a setting. `key`: `server-url` or `token`. Without `value`, prompts (hidden for token). |
+| `config get <key>`                                               | Print a setting (the token is masked).                                                      |
+| `config unset <key>`                                             | Reset a setting to its default.                                                             |
+| `config show`                                                    | Print all settings as JSON (the token is masked).                                           |
+| `config file`                                                    | Print the path of the config file.                                                          |
+| `map set [PATH] [--workspace-id <id>] [--repository-id <id>]`    | Map a directory to a workspace/repository. Options left out keep their value.               |
+| `map show [PATH]`                                                | Print the mapping of a directory, as `get_path_mapping` sees it.                            |
+| `map list`                                                       | Print all mappings.                                                                         |
+| `map remove [PATH]`                                              | Remove the mapping of a directory.                                                          |
+
+`PATH` defaults to the current directory.
 
 Global option (on the base `source-context-mcp` command):
-- `--version` / `-v` - print the installed package version and exit.
+- `--version` - print the installed package version and exit.
 
 # Available MCP Capabilities <a name="available-mcp-capabilities"></a>
 
@@ -196,8 +201,8 @@ Global option (on the base `source-context-mcp` command):
 Tools are like functions that this MCP server exposes to your coding agent. This server provides the following tools:
 
 ### General
-- `get_path_settings(path)` - Get the `workspace_id` and `repository_id` configured for a local directory in
-`path_settings` (see [Step 2](#setup-mcp-server)). Agents call it first to skip the listing tools below.
+- `get_path_mapping(path)` - Get the `workspace_id` and `repository_id` a local directory is mapped to (see
+[path mappings](#path-mappings)). Agents call it first to skip the listing tools below.
 - `list_workspaces()` - List all workspaces accessible to the current user.
 - `list_repositories(workspace_id)` - List all repositories in a workspace.
 - `list_branches(workspace_id, repository_id)` - List all branches in a repository.

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from mcp.server import MCPServer
 
-from source_context_mcp.core import ApiClient, AppContext, get_settings_with_overrides
+from source_context_mcp.core import ApiClient, AppContext, get_settings
 from source_context_mcp.core.metadata import get_package_version
 from source_context_mcp.prompts import register_prompts
 from source_context_mcp.resources import register_resources
@@ -21,7 +21,7 @@ SERVER_INSTRUCTIONS = (
     "SourceContextMCP provides intelligent, pre-indexed access to codebases, call graphs, AST structures, "
     "and AI vector semantic search.\n\n"
     "Core Guidelines:\n"
-    "0. Resolve Scope First: at the start, call get_path_settings(path=<absolute project root>) and use the "
+    "0. Resolve Scope First: at the start, call get_path_mapping(path=<absolute project root>) and use the "
     "returned workspace_id / repository_id directly. Call list_workspaces / list_repositories only for the values "
     "it returns as null. Get the branch from the local git checkout (e.g. `git branch --show-current`) and pass it "
     "as branch_name; it defaults to 'master' otherwise. Then call get_repository_overview before exploring.\n"
@@ -46,13 +46,16 @@ SERVER_INSTRUCTIONS = (
 def make_life_span(server_url_override: str | None = None, token_override: str | None = None):
     @asynccontextmanager
     async def server_lifespan(app: MCPServer) -> AsyncIterator[AppContext]:
-        settings = get_settings_with_overrides(
+        settings = get_settings(
             server_url_override=server_url_override,
             token_override=token_override,
         )
 
         yield AppContext(
-            api_client=ApiClient(base_url=settings.server_url, token=settings.token.get_secret_value()),
+            api_client=ApiClient(
+                base_url=settings.server_url,
+                token=settings.token.get_secret_value() if settings.token is not None else None,
+            ),
             settings=settings,
         )
 

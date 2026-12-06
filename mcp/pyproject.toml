@@ -23,7 +23,7 @@ dependencies = [
 Repository = "https://github.com/TuLe142857/source-context"
 
 [project.scripts]
-source-context-mcp = "source_context_mcp:run"
+source-context-mcp = "source_context_mcp.cli:cli"
 
 [build-system]
 requires = ["uv_build>=0.11.21,<0.12.0"]

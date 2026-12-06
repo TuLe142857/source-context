@@ -1,22 +1,23 @@
 import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, SecretStr, field_validator
 from pydantic_settings import BaseSettings, JsonConfigSettingsSource, PydanticBaseSettingsSource, SettingsConfigDict
 
 CONFIG_DIR = Path.home() / ".source_context_mcp"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
 
-class PathSetting(BaseModel):
-    """Default workspace/repository for a local directory (the key in ``Settings.path_settings``)."""
+class PathMapping(BaseModel):
+    """Workspace/repository a local directory maps to (a value of ``Settings.path_mappings``)."""
 
     workspace_id: int | None = None
-    """Default workspace ID."""
+    """Workspace ID."""
 
     repository_id: int | None = None
-    """Default repository ID."""
+    """Repository ID."""
 
 
 class Settings(BaseSettings):
@@ -28,13 +29,24 @@ class Settings(BaseSettings):
     server_url: str = "http://localhost:8000/mcp/v1"
     """Server URL. Include prefix. Default: http://localhost:8000/mcp/v1"""
 
-    token: SecretStr = SecretStr("Default")
-    """Personal Access Token (PAT) generated on the REST API server"""
+    token: SecretStr | None = None
+    """Personal Access Token (PAT) generated on the REST API server. ``None`` when not configured."""
 
-    path_settings: dict[str, PathSetting] = {}
-    """
-    Map [host path, PathSetting]. The host path is matched exactly against the path the agent sends.
-    """
+    path_mappings: dict[str, PathMapping] = {}
+    """Map [host path, PathMapping]. The host path is matched exactly against the path the agent sends."""
+
+    @field_validator("token", mode="before")
+    @classmethod
+    def _empty_token_is_none(cls, value: Any) -> Any:
+        """Treat an empty or blank token (e.g. ``"token": ""`` or ``run --token ""``) as not configured."""
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if isinstance(raw, str) and not raw.strip():
+            return None
+        return value
+
+    def get_path_mapping(self, path: str) -> PathMapping | None:
+        """Return the mapping of ``path`` (exact match), or ``None`` if it is not mapped."""
+        return self.path_mappings.get(path)
 
     @classmethod
     def settings_customise_sources(
@@ -52,36 +64,25 @@ class Settings(BaseSettings):
 
 
 @lru_cache
-def get_settings() -> Settings:
-    """
-    Get default settings.
-        - See ``get_settings_with_overrides`` to see how to get settings with overrides values.
-    Returns:
-
-    """
-    return Settings()
-
-
-def get_settings_with_overrides(
+def get_settings(
     server_url_override: str | None = None,
-    token_override: SecretStr | str | None = None,
+    token_override: str | None = None,
 ) -> Settings:
     """
-    Get settings with overrides values. Any None value will be ignored.
-        - This method does not change value of ``get_settings``
-        - This method does not change default settings in config file.
+    Load settings from the config file. Non-None overrides replace the saved values in memory only
+    (the config file is not changed).
+
+    Cached per arguments: the returned instance is shared, so change it with ``model_copy(update=...)``.
+    ``write_settings`` clears the cache.
     """
-
-    fields_overrides = {}
+    overrides: dict[str, Any] = {}
     if server_url_override is not None:
-        fields_overrides["server_url"] = server_url_override
+        overrides["server_url"] = server_url_override
     if token_override is not None:
-        fields_overrides["token"] = (
-            token_override if isinstance(token_override, SecretStr) else SecretStr(token_override)
-        )
+        overrides["token"] = token_override
 
-    # Any unprovided fields will be read from config file
-    return Settings(**fields_overrides)
+    # Fields not overridden are read from the config file
+    return Settings(**overrides)
 
 
 def write_settings(settings: Settings):
