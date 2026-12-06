@@ -9,33 +9,42 @@ from source_context_mcp.core import ApiClientDep, AppContext
 
 def register_tools(mcp: MCPServer) -> None:
 
-    @mcp.tool(description="List all workspaces accessible to the current user.")
+    @mcp.tool(
+        description="Get the default workspace_id and repository_id the user configured for a local directory. "
+        "Call this at the start, with the absolute path of your project root, before list_workspaces / "
+        "list_repositories: if it returns the IDs you need, use them directly and skip the listing tools. "
+        "The path is looked up exactly as given (no parent-directory matching). 'matched' is false when no setting "
+        "exists for the path. A null value means it is not configured: use the listing tools for that value. "
+        "The branch is not returned: determine it from the local git checkout yourself."
+    )
+    async def get_path_settings(
+        ctx: Context[AppContext],
+        path: Annotated[
+            str,
+            Field(description="Absolute path of the project root, e.g. '/home/me/Repos/my-repo'."),
+        ],
+    ) -> dict[str, Any]:
+        settings = ctx.request_context.lifespan_context.settings
+        entry = settings.path_settings.get(path)
+        return {
+            "path": path,
+            "matched": entry is not None,
+            "workspace_id": entry.workspace_id if entry is not None else None,
+            "repository_id": entry.repository_id if entry is not None else None,
+        }
+
+    @mcp.tool(
+        description="List all workspaces accessible to the current user. If you only need the workspace of the "
+        "current project, call get_path_settings first; use this only when it returns a null workspace_id."
+    )
     async def list_workspaces(client: ApiClientDep) -> Any:
         res = await client.get("/general/workspaces", response_model=list)
         return res.result()
 
-    @mcp.tool(description="Get default workspace and repository settings configured for a local path.")
-    async def get_path_settings(
-        ctx: Context[AppContext],
-        path: Annotated[str, Field(description="Local directory path to look up default settings for.")],
-    ) -> dict[str, Any]:
-        app_context: AppContext = ctx.request_context.lifespan_context
-        settings = app_context.settings
-        return {
-            "path": path,
-            "default_workspace_id": settings.PATH_WORKSPACE.get(path, None),
-            "default_repo_id": settings.PATH_REPO.get(path, None),
-        }
-
     @mcp.tool(
-        description="Get the server-configured default workspace ID, used when the current path has no path-specific "
-        "default."
+        description="List all repositories in a workspace. If you only need the repository of the current project, "
+        "call get_path_settings first; use this only when it returns a null repository_id."
     )
-    async def default_workspace(ctx: Context[AppContext]) -> Any:
-        app_context: AppContext = ctx.request_context.lifespan_context
-        return app_context.settings.DEFAULT_WORKSPACE_ID
-
-    @mcp.tool(description="List all repositories in a workspace.")
     async def list_repositories(
         client: ApiClientDep,
         workspace_id: Annotated[int, Field(description="Workspace ID.", ge=1)],
@@ -75,9 +84,9 @@ def register_tools(mcp: MCPServer) -> None:
         description="Get a comprehensive technical overview and architecture summary of a repository in ONE single "
         "call. Returns summary, primary language, frameworks, tech stack, sub-projects (e.g. backend/frontend), "
         "key entrypoints, and directory structure map. "
-        "CRITICAL: ALWAYS call this tool FIRST when beginning to explore or analyze any repository, before "
-        "attempting to list files or read directories. This single call gives you the complete architectural "
-        "blueprint and entrypoints, drastically reducing exploratory tool calls and token consumption."
+        "Call this at the start of exploring or analyzing a repository, once you have its repository_id (from "
+        "get_path_settings, or list_repositories if not configured), before listing files or reading directories. "
+        "It gives the architectural blueprint and entrypoints, reducing exploratory tool calls and tokens."
     )
     async def get_repository_overview(
         client: ApiClientDep,

@@ -40,7 +40,7 @@ flowchart
 - uv: a Python package manager, used to run this MCP locally via the `uvx` command (similar in spirit to `npx` for
 Node.js packages).
 - Python version: 3.12+
-- A running REST API server with authentication enabled — see [Setup MCP Server](#setup-mcp-server) below for setup.
+- A running REST API server with authentication enabled — see [Setup API Server](#setup-api-server) below.
 
 # Setup API Server <a name="setup-api-server"></a>
 See: https://github.com/TuLe142857/source-context
@@ -67,11 +67,51 @@ Security note: this command may save your token in your shell's command history.
 Prefer Option B below if that's a concern for you.
 
 **Option B (recommended) — edit the config file directly:**  
-Edit `~/.source_context_mcp/config.toml` (Linux/macOS) or `C:\Users\{username}\.source_context_mcp\config.toml` (Windows):
-```toml
-SERVER_URL = "http://localhost:8000/mcp/v1"
-PAT = "your token"
+Edit `~/.source_context_mcp/config.json` (Linux/macOS) or `C:\Users\{username}\.source_context_mcp\config.json` (Windows):
+```json
+{
+  "SERVER_URL": "http://localhost:8000/mcp/v1",
+  "PAT": "your token"
+}
 ```
+Run `uvx source-context-mcp config-dir` to print this directory, and `uvx source-context-mcp show-config` to check
+the saved values (the token is masked).
+
+> **Upgrading from an older version:** the config file used to be `config.toml`. It is no longer read - move your
+> `SERVER_URL` and `PAT` into `config.json`. The old `PATH_WORKSPACE` / `PATH_REPO` tables are replaced by
+> `path_settings` (below).
+
+### Optional: default workspace/repository per local directory
+Tell the agent which workspace and repository a folder on your machine belongs to, so it can resolve them with a
+single `get_path_settings(path)` call instead of `list_workspaces` → `list_repositories`. The branch is left to the
+agent, which reads it from your local git checkout.
+
+With the CLI (run inside the project directory, or pass the directory as an argument):
+```shell
+uvx source-context-mcp path --workspace-id 1 --repo-id 3   # set (options left out keep their value)
+uvx source-context-mcp path                                # show the setting of the current directory
+uvx source-context-mcp path --remove                       # remove it
+```
+
+Or edit the config file:
+```json
+{
+  "SERVER_URL": "http://localhost:8000/mcp/v1",
+  "PAT": "your token",
+  "path_settings": {
+    "/home/me/Repos/my-repo": { "workspace_id": 1, "repository_id": 3 },
+    "C:\\Users\\me\\Repos\\work": { "workspace_id": 2 }
+  }
+}
+```
+
+- Each key of `path_settings` is a local directory path (host path).
+- On Windows, every `\` in the path must be written as `\\` (JSON escaping). A single `\` either breaks the
+  file (e.g. `\U`) or silently changes the path (e.g. `\n` becomes a newline).
+- The path is compared exactly with the path the agent sends (no parent-directory matching, no path
+  normalization), so use the project root path as your agent reports it. The `path` command stores the absolute path
+  without a trailing slash and without resolving symlinks. If the same path appears twice, the last one wins.
+- A field left out of an entry is returned as `null`; the agent then falls back to the listing tools for that value.
 
 ## Step 3: Add MCP server to your coding agent
 This package is published to PyPI, so it can be run via `uvx source-context-mcp run`. It uses `typer` to wrap the MCP
@@ -141,8 +181,9 @@ to see this list from the tool itself.
 
 | Command       | Description                                                                        | Options                                                                                                      |
 |---------------|------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| `run`         | Run the MCP server over the `stdio` transport.                                     | `--server-url <url>`, `--token <token>`, `--workspace-id <id>` - override the saved config for this run only |
-| `config`      | Save configuration (server URL, token, default workspace ID) to the config file.   | `--server-url <url>`, `--token <token>`, `--workspace-id <id>`                                               |
+| `run`         | Run the MCP server over the `stdio` transport.                                     | `--server-url <url>`, `--token <token>` - override the saved config for this run only |
+| `config`      | Save configuration (server URL, token) to the config file.                         | `--server-url <url>`, `--token <token>`                                               |
+| `path`        | Show, set or remove the default workspace/repository of a directory (default: current directory). | `[PATH]`, `--workspace-id <id>`, `--repo-id <id>`, `--remove`               |
 | `show-config` | Print the current configuration. Secret values (e.g. the token) are masked as `*`. |                                                                                                              |
 | `config-dir`  | Print the path to the configuration directory.                                     |                                                                                                              |
 
@@ -155,26 +196,44 @@ Global option (on the base `source-context-mcp` command):
 Tools are like functions that this MCP server exposes to your coding agent. This server provides the following tools:
 
 ### General
+- `get_path_settings(path)` - Get the `workspace_id` and `repository_id` configured for a local directory in
+`path_settings` (see [Step 2](#setup-mcp-server)). Agents call it first to skip the listing tools below.
 - `list_workspaces()` - List all workspaces accessible to the current user.
-- `get_path_settings(path)` - Get the default workspace and repository settings configured for a local path.
-- `default_workspace()` - Get the server-configured default workspace ID, used when the current path has no path-specific default.
 - `list_repositories(workspace_id)` - List all repositories in a workspace.
 - `list_branches(workspace_id, repository_id)` - List all branches in a repository.
 - `list_projects(workspace_id, repository_id, branch_name)` - List all projects on a branch.
+- `get_repository_overview(repository_id, workspace_id?, include_readme?)` - One-call overview of a repository:
+summary, languages, frameworks, sub-projects, entrypoints and directory map.
 
 ### Graph (code structure & relationships)
+Tools marked with `file` / `symbol` accept a file path/name or a symbol name instead of an ID; pass
+`repository_id` (and optionally `workspace_id`) to narrow the lookup.
 - `list_files_in_project(project_id)` - List all files in a project.
-- `get_file_structure(file_id)` - Get a file's structure: classes and methods.
-- `get_file_content(file_id)` - Read a file's full content.
+- `get_file_structure(file? | file_id?, repository_id?, workspace_id?)` - Outline of a file: classes, functions,
+signatures, line ranges, docstrings.
+- `get_file_content(file? | file_id?, line_start?, line_end?, repository_id?, workspace_id?)` - Raw source of a file,
+or a line range of it.
 - `get_node_info(node_id)` - Get node metadata: id, name, file_id, position in file.
 - `get_node_content(node_id)` - Get a node's source content.
-- `find_node_usages(node_id)` - Find all nodes that call or reference the specified node.
-- `find_node_callees(node_id)` - Find all nodes that the specified node calls or references.
-- `find_node_by_name(name, node_type)` - *Not implemented yet.*
+- `find_node_usages(symbol? | node_id?, file?, repository_id?, workspace_id?)` - Callers and references of a symbol,
+with file paths and call-site lines.
+- `find_node_callees(symbol? | node_id?, file?, repository_id?, workspace_id?)` - What a symbol calls, with file paths
+and call-site lines.
+- `analyze_impact(symbol? | node_id?, file?, repository_id?, workspace_id?)` - Blast radius of changing a symbol in one
+call: definition, callers, callees and affected files.
+- `find_unused_nodes_in_project(project_id)` - Functions, methods and classes not referenced anywhere in a project.
+- `find_unused_nodes_in_file(file_id)` - Top-level symbols of a file with no incoming references (tests excluded).
 
 ### Vector (semantic search)
-- `search_in_workspace(query, workspace_id, top_k)` - Semantic search across all repositories and branches in a workspace.
-- `search_in_repo_and_branch(repository_id, branch_name, query, top_k)` - Semantic search scoped to a specific repository and branch.
+- `search_code_snippets(query, repository_id, branch_name?, top_k?)` - Semantic search in a repository branch,
+returning the matching code snippets.
+- `search_symbols_metadata(query, repository_id, branch_name?, top_k?)` - Same search, returning only `node_id`, name
+and file path (no code) - lighter, for feeding other tools.
+- `search_in_repo_and_branch(query, repository_id, branch_name?, top_k?)` - Alias of `search_code_snippets`.
+- `search_in_workspace(query, workspace_id, top_k?)` - Semantic search across all repositories and branches in a
+workspace.
+
+`branch_name` defaults to `master` when omitted.
 
 ### API map (endpoints & calls between services)
 - `list_api_endpoints_in_project(project_id)` - List API endpoints (e.g. REST routes) served by a project, with their handler node and number of callers.
@@ -192,6 +251,6 @@ server provides the following prompts:
 
 - `analyze_architecture(project)` - Analyze the software architecture of the given project: locate it, inspect its
 file/project structure, and trace dependencies to produce a structured architecture summary.
-- `prepare_for_change()` - Intended for use before refactoring, to look up usages of a function, class, or other
-object and assess the blast radius of a change. *(work in progress)*
-- `summarize_file()` - Summarize a file. *(work in progress)*
+- `prepare_for_change(target, project?, change_description?)` - Use before refactoring: look up usages of a
+function, class, or other object and assess the blast radius of a change. *(work in progress)*
+- `summarize_file(file, project?)` - Summarize a file. *(work in progress)*
