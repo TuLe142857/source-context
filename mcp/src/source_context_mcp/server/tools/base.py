@@ -4,7 +4,8 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from pydantic import Field
 
-from source_context_mcp.core import ApiClientDep, AppContext
+from source_context_mcp.server.context import AppContext
+from source_context_mcp.server.dependencies import ApiClientDep
 
 
 def register_tools(mcp: MCPServer) -> None:

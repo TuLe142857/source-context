@@ -244,8 +244,6 @@ workspace.
 - `list_api_endpoints_in_project(project_id)` - List API endpoints (e.g. REST routes) served by a project, with their handler node and number of callers.
 - `list_api_calls_in_project(project_id)` - List outgoing API calls made by a project, with the endpoints they resolve to (possibly in other projects).
 
-> Note: development builds (versions containing `dev`) also register an internal `debug` tool for inspecting the
-> server's configuration. It is not available in stable releases.
 
 ## Resources <a name="resources"></a>
 Not implemented yet.
