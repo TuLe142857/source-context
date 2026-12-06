@@ -26,8 +26,13 @@ from app.services.workspace_service import WorkspaceService
 def get_vector_service(
     code_retriever: CodeRetrieverDep,
     db: DBSession,
+    current_agent: CurrentAgent,
 ) -> VectorService:
-    return VectorService(retriever=code_retriever, db_session=db)
+    return VectorService(
+        retriever=code_retriever,
+        db_session=db,
+        current_agent=current_agent,
+    )
 
 
 VectorServiceDep = Annotated[VectorService, Depends(get_vector_service)]

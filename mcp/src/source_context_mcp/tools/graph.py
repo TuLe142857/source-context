@@ -246,15 +246,23 @@ def register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(
         description=(
-            "CONSOLIDATED IMPACT ANALYSIS (BLAST RADIUS): Answers 'if I change symbol X, what is affected?'. "
-            "In ONE single call, returns: (1) target definition and line coordinates, (2) all caller usages across "
-            "the codebase with exact file paths and line numbers, (3) all callees it invokes, and (4) list of all "
+            "CONSOLIDATED IMPACT ANALYSIS (BLAST RADIUS): Answers 'if I change symbol X, what is affected?' "
+            "strictly within the specified workspace. "
+            "In ONE single call, returns: (1) target definition and line coordinates, (2) all caller usages within "
+            "the workspace with exact file paths and line numbers, (3) all callees it invokes, and (4) list of all "
             "affected files. PREFER this tool over calling find_node_usages and find_node_callees separately. "
             "Do NOT re-read raw source files after calling this tool."
         )
     )
     async def analyze_impact(
         client: ApiClientDep,
+        workspace_id: Annotated[
+            int,
+            Field(
+                ge=1,
+                description="Workspace ID to scope impact analysis (required). Only searches within this workspace.",
+            ),
+        ],
         symbol: Annotated[
             str | None,
             Field(default=None, description="Symbol name to analyze (e.g. 'get_current_user', 'get_db', 'Settings')."),
@@ -269,14 +277,14 @@ def register_tools(mcp: MCPServer) -> None:
         ] = None,
         repository_id: Annotated[
             int | None,
-            Field(default=None, description="Repository ID to scope search."),
-        ] = None,
-        workspace_id: Annotated[
-            int | None,
-            Field(default=None, description="Workspace ID if known."),
+            Field(
+                default=None,
+                ge=1,
+                description="Optional Repository ID within the workspace to narrow target symbol lookup.",
+            ),
         ] = None,
     ) -> Any:
-        params: dict[str, Any] = {}
+        params: dict[str, Any] = {"workspace_id": workspace_id}
         if symbol:
             params["symbol"] = symbol
         if node_id:
@@ -285,8 +293,6 @@ def register_tools(mcp: MCPServer) -> None:
             params["file"] = file
         if repository_id is not None:
             params["repository_id"] = repository_id
-        if workspace_id is not None:
-            params["workspace_id"] = workspace_id
 
         if not symbol and not node_id:
             raise ValueError("Either 'symbol' or 'node_id' must be provided.")
