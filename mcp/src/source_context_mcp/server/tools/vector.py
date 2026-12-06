@@ -5,8 +5,8 @@ from typing import Annotated, Any
 from mcp.server import MCPServer
 from pydantic import Field
 
-from source_context_mcp.core import ApiClientDep
 from source_context_mcp.core.api_client import ApiClient
+from source_context_mcp.server.dependencies import ApiClientDep
 
 logger = logging.getLogger(__name__)
 

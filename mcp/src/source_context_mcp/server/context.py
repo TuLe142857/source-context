@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
-from .api_client import ApiClient
-from .settings import Settings
+from source_context_mcp.core.api_client import ApiClient
+from source_context_mcp.core.settings import Settings
 
 
 @dataclass

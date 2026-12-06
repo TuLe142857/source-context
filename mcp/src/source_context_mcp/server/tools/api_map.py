@@ -3,7 +3,7 @@ from typing import Annotated, Any
 from mcp.server import MCPServer
 from pydantic import Field
 
-from source_context_mcp.core import ApiClientDep
+from source_context_mcp.server.dependencies import ApiClientDep
 
 
 def register_tools(mcp: MCPServer) -> None:

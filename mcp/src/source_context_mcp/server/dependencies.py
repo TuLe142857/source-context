@@ -2,7 +2,9 @@ from typing import Annotated
 
 from mcp.server.mcpserver import Context, Resolve
 
-from source_context_mcp.core import ApiClient, AppContext
+from source_context_mcp.core import ApiClient
+
+from .context import AppContext
 
 
 def get_api_client(ctx: Context[AppContext]) -> ApiClient:
