@@ -5,14 +5,14 @@ from pathlib import Path
 import re
 from typing import Any
 
-from app.repository_manager_v2.profile_extractor.extractors.registry import (
+from app.repository_manager.profile_extractor.extractors.registry import (
     SubprojectExtractorRegistry,
     get_default_subproject_registry,
 )
-from app.repository_manager_v2.profile_extractor.extractor import (
+from app.repository_manager.profile_extractor.extractor import (
     extract_subproject_profile,
 )
-from app.repository_manager_v2.profile_extractor.models import (
+from app.repository_manager.profile_extractor.models import (
     RepoProfileResult,
     SubrepoProfileResult,
 )
@@ -192,9 +192,9 @@ class RepoProfileService:
         extra_info: dict[str, Any] | None = None,
     ) -> RepoProfileResult:
         """Profiles a remote GitHub repository via 1-shot API without cloning."""
-        from app.repository_manager_v2.manager import RepoManagerV2
+        from app.repository_manager.manager import RepositoryManager
 
-        manager = RepoManagerV2()
+        manager = RepositoryManager()
         details = manager.get_repo_details(owner, repo, token_or_installation_id=token)
         languages = manager.get_repo_languages(
             owner, repo, token_or_installation_id=token

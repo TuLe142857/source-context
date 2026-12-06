@@ -2,13 +2,13 @@
 
 from functools import lru_cache
 
-from app.repository_manager_v2.profile_extractor.extractors.base import (
+from app.repository_manager.profile_extractor.extractors.base import (
     BaseSubprojectExtractor,
 )
-from app.repository_manager_v2.profile_extractor.extractors.javascript import (
+from app.repository_manager.profile_extractor.extractors.javascript import (
     JavaScriptSubprojectExtractor,
 )
-from app.repository_manager_v2.profile_extractor.extractors.python import (
+from app.repository_manager.profile_extractor.extractors.python import (
     PythonSubprojectExtractor,
 )
 

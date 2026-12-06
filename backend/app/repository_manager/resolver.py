@@ -13,8 +13,9 @@ from app.model.repository import Repository
 from app.model.user import User
 from app.model.workspace import Workspace
 from app.model.workspace_repository import WorkspaceRepository
+from app.repository_manager.exceptions import RepositoryManagerError
 from app.repository_manager.github_url import GitHubUrlParser
-from app.repository_manager_v2 import RepoManagerV2
+from app.repository_manager.manager import RepositoryManager
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +114,7 @@ async def resolve_repository_installation_id(
     # 5. Direct GitHub App installation lookup via App JWT
     try:
         ref = GitHubUrlParser.parse(repo.git_url)
-        manager = RepoManagerV2()
+        manager = RepositoryManager()
         gh_inst_id = manager.get_repo_installation_id(ref.owner, ref.repository)
         if gh_inst_id:
             logger.debug(
@@ -123,7 +124,7 @@ async def resolve_repository_installation_id(
                 ref.repository,
             )
             return gh_inst_id
-    except Exception as exc:
+    except (RepositoryManagerError, OSError, ValueError) as exc:
         logger.debug(
             "Dynamic GitHub App installation lookup failed for %s: %s",
             repo.git_url,

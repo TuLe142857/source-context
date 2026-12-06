@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import requests
 
-from app.repository_manager_v2.exceptions import GitHubAppApiError
+from app.repository_manager.exceptions import GitHubAppApiError
 
 logger = logging.getLogger(__name__)
 

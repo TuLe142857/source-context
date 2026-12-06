@@ -3,8 +3,9 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.api.deps import CurrentAgent, GraphServiceDep
+from app.api.deps import CurrentAgent, DBSession, GraphServiceDep
 from app.core import APIResponse, ErrorCode, ResponseSuccessSchema, build_error_docs
+from app.services.access_control import assert_project_access
 
 router = APIRouter(prefix="/api-map", tags=["API Map"])
 
@@ -51,11 +52,19 @@ class ApiCallResponse(BaseModel):
     "/projects/{project_id}/endpoints",
     summary="List API endpoints served by a project",
     response_model=ResponseSuccessSchema[list[ApiEndpointResponse]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def get_project_endpoints(
-    project_id: int, graph_service: GraphServiceDep, user: CurrentAgent
+async def get_project_endpoints(
+    project_id: int,
+    graph_service: GraphServiceDep,
+    db: DBSession,
+    user: CurrentAgent,
 ) -> APIResponse:
+    await assert_project_access(db, user, project_id)
     return APIResponse.ok(graph_service.list_api_endpoints_in_project(project_id))
 
 
@@ -63,9 +72,17 @@ def get_project_endpoints(
     "/projects/{project_id}/calls",
     summary="List API calls made by a project",
     response_model=ResponseSuccessSchema[list[ApiCallResponse]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def get_project_calls(
-    project_id: int, graph_service: GraphServiceDep, user: CurrentAgent
+async def get_project_calls(
+    project_id: int,
+    graph_service: GraphServiceDep,
+    db: DBSession,
+    user: CurrentAgent,
 ) -> APIResponse:
+    await assert_project_access(db, user, project_id)
     return APIResponse.ok(graph_service.list_api_calls_in_project(project_id))

@@ -3,12 +3,12 @@
 import logging
 from pathlib import Path
 
-from app.repository_manager_v2.profile_extractor.extractors.registry import (
+from app.repository_manager.profile_extractor.extractors.registry import (
     SubprojectExtractorRegistry,
     get_default_subproject_registry,
 )
-from app.repository_manager_v2.profile_extractor.models import SubrepoProfileResult
-from app.repository_manager_v2.profile_extractor.utils import scan_shallow_directory_map
+from app.repository_manager.profile_extractor.models import SubrepoProfileResult
+from app.repository_manager.profile_extractor.utils import scan_shallow_directory_map
 
 logger = logging.getLogger(__name__)
 

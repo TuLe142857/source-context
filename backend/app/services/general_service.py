@@ -17,6 +17,11 @@ from app.schemas.project import ProjectResponse
 from app.schemas.repository import SimpleRepositoryResponse
 from app.schemas.subrepo_profile import SubrepoProfileResponse
 from app.schemas.workspace import WorkspaceResponse
+from app.services.access_control import (
+    assert_repository_access,
+    assert_workspace_access,
+    get_accessible_workspace_ids,
+)
 
 
 class GeneralService:
@@ -25,7 +30,10 @@ class GeneralService:
         self.current_agent = current_agent
 
     async def get_workspaces(self) -> list[WorkspaceResponse]:
-        stmt = select(Workspace).where(Workspace.owner_id == self.current_agent.id)
+        ws_ids = await get_accessible_workspace_ids(self.session, self.current_agent)
+        if not ws_ids:
+            return []
+        stmt = select(Workspace).where(Workspace.id.in_(ws_ids))
         results = await self.session.scalars(stmt)
         workspaces = list(results.all())
         return [WorkspaceResponse.model_validate(w) for w in workspaces]
@@ -33,6 +41,7 @@ class GeneralService:
     async def get_repositories(
         self, workspace_id: int
     ) -> list[SimpleRepositoryResponse]:
+        await assert_workspace_access(self.session, self.current_agent, workspace_id)
         stmt = (
             select(Repository)
             .join(
@@ -49,6 +58,7 @@ class GeneralService:
     async def get_branches(
         self, workspace_id: int, repository_id: int
     ) -> list[SimpleBranchResponse]:
+        await assert_workspace_access(self.session, self.current_agent, workspace_id)
         stmt = (
             select(Branch)
             .join(WorkspaceBranch, Branch.id == WorkspaceBranch.branch_id)
@@ -64,16 +74,22 @@ class GeneralService:
     async def get_projects(
         self, workspace_id: int, repo_id: int, branch_name: str
     ) -> list[ProjectResponse]:
-        branch_stmt = select(Branch).where(
-            Branch.repository_id == repo_id,
-            Branch.branch_name == branch_name,
+        await assert_workspace_access(self.session, self.current_agent, workspace_id)
+        branch_stmt = (
+            select(Branch)
+            .join(WorkspaceBranch, Branch.id == WorkspaceBranch.branch_id)
+            .where(
+                WorkspaceBranch.workspace_id == workspace_id,
+                Branch.repository_id == repo_id,
+                Branch.branch_name == branch_name,
+            )
         )
         branch_res = await self.session.scalars(branch_stmt)
         branch = branch_res.one_or_none()
         if branch is None:
             raise AppException(
                 error_code=ErrorCode.RESOURCE_NOT_FOUND,
-                message=f"Branch '{branch_name}' for repository ID {repo_id} not found.",
+                message=f"Branch '{branch_name}' for repository ID {repo_id} not found in workspace {workspace_id}.",
             )
 
         stmt = select(Project).where(
@@ -112,23 +128,21 @@ class GeneralService:
         Raises:
             AppException: If repository is not found or not accessible.
         """
+        await assert_repository_access(
+            self.session,
+            self.current_agent,
+            repository_id=repository_id,
+            workspace_id=workspace_id,
+        )
+
         stmt = (
             select(Repository)
-            .join(
-                WorkspaceRepository,
-                Repository.id == WorkspaceRepository.repository_id,
+            .where(Repository.id == repository_id)
+            .options(
+                selectinload(Repository.profile).selectinload(
+                    RepoProfile.subrepo_profiles
+                )
             )
-            .join(Workspace, Workspace.id == WorkspaceRepository.workspace_id)
-            .where(
-                Repository.id == repository_id,
-                Workspace.owner_id == self.current_agent.id,
-            )
-        )
-        if workspace_id is not None:
-            stmt = stmt.where(Workspace.id == workspace_id)
-
-        stmt = stmt.options(
-            selectinload(Repository.profile).selectinload(RepoProfile.subrepo_profiles)
         )
 
         results = await self.session.scalars(stmt)

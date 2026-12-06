@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from app.repository_manager.git_client import GitClient
+from app.repository_manager import RepositoryManager
 
 REPOSITORY_WORKSPACE_ROOT = "./workspace-repositories"
 OWNER = "HieuITMHG"
@@ -14,10 +14,10 @@ print(destination)
 
 print("============= Clone thu repo truyen thon ================")
 
-git_client = GitClient()
+repo_manager = RepositoryManager()
 git_url = "https://github.com/HieuITMHG/project-csa.git"
 
-metadata = git_client.clone_or_update_branch(
+metadata = repo_manager.clone_or_update_branch(
     repository_url=git_url, branch_name="master", destination=destination
 )
 
