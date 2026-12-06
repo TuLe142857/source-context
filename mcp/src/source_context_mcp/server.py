@@ -43,31 +43,32 @@ SERVER_INSTRUCTIONS = (
 )
 
 
-def make_life_span(base_url_override: str | None = None, pat_override: str | None = None):
+def make_life_span(server_url_override: str | None = None, token_override: str | None = None):
     @asynccontextmanager
     async def server_lifespan(app: MCPServer) -> AsyncIterator[AppContext]:
         settings = get_settings_with_overrides(
-            server_url_override=base_url_override,
-            pat_override=pat_override,
+            server_url_override=server_url_override,
+            token_override=token_override,
         )
 
         yield AppContext(
-            api_client=ApiClient(base_url=settings.SERVER_URL, token=settings.PAT.get_secret_value()), settings=settings
+            api_client=ApiClient(base_url=settings.server_url, token=settings.token.get_secret_value()),
+            settings=settings,
         )
 
     return server_lifespan
 
 
-def create_server(base_url_override: str | None = None, pat_override: str | None = None) -> MCPServer:
+def create_server(server_url_override: str | None = None, token_override: str | None = None) -> MCPServer:
     """
     Create an MCPServer instance.
 
     Args:
-        base_url_override: override default server URL
-        pat_override: override default Personal Access Token
+        server_url_override: override default server URL
+        token_override: override default Personal Access Token
     """
 
-    life_span = make_life_span(base_url_override=base_url_override, pat_override=pat_override)
+    life_span = make_life_span(server_url_override=server_url_override, token_override=token_override)
 
     server = MCPServer(
         name="source-context-mcp",

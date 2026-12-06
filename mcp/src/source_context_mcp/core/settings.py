@@ -25,11 +25,11 @@ class Settings(BaseSettings):
         json_file_encoding="utf-8",
     )
 
-    SERVER_URL: str = "http://localhost:8000/mcp/v1"
+    server_url: str = "http://localhost:8000/mcp/v1"
     """Server URL. Include prefix. Default: http://localhost:8000/mcp/v1"""
 
-    PAT: SecretStr = SecretStr("Default")
-    """Personal access token"""
+    token: SecretStr = SecretStr("Default")
+    """Personal Access Token (PAT) generated on the REST API server"""
 
     path_settings: dict[str, PathSetting] = {}
     """
@@ -64,7 +64,7 @@ def get_settings() -> Settings:
 
 def get_settings_with_overrides(
     server_url_override: str | None = None,
-    pat_override: SecretStr | str | None = None,
+    token_override: SecretStr | str | None = None,
 ) -> Settings:
     """
     Get settings with overrides values. Any None value will be ignored.
@@ -74,9 +74,11 @@ def get_settings_with_overrides(
 
     fields_overrides = {}
     if server_url_override is not None:
-        fields_overrides["SERVER_URL"] = server_url_override
-    if pat_override is not None:
-        fields_overrides["PAT"] = pat_override if isinstance(pat_override, SecretStr) else SecretStr(pat_override)
+        fields_overrides["server_url"] = server_url_override
+    if token_override is not None:
+        fields_overrides["token"] = (
+            token_override if isinstance(token_override, SecretStr) else SecretStr(token_override)
+        )
 
     # Any unprovided fields will be read from config file
     return Settings(**fields_overrides)

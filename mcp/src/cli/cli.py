@@ -22,15 +22,18 @@ def run(
     server_url_override: str | None = typer.Option(
         None, "--server-url", help="Server url to override for this session"
     ),
-    pat_override: str | None = typer.Option(None, "--token", help="Token to override for this session"),
+    token_override: str | None = typer.Option(None, "--token", help="Token to override for this session"),
 ):
     server = create_server(
-        base_url_override=server_url_override,
-        pat_override=pat_override,
+        server_url_override=server_url_override,
+        token_override=token_override,
     )
     server.run("stdio")
 
-
+# -------------------
+# CONFIG
+# --------------------
+config_cmd = typer.Typer()
 @cli.command(name="config", help="Configure the MCP server")
 def config(
     server_url: str | None = typer.Option(None, "--server-url", help="Server URL"),
@@ -38,7 +41,7 @@ def config(
 ):
     settings = get_settings_with_overrides(
         server_url_override=server_url,
-        pat_override=token,
+        token_override=token,
     )
     write_settings(settings)
     typer.echo(f"Config saved to {CONFIG_FILE}")
@@ -47,13 +50,13 @@ def config(
 @cli.command(
     name="path",
     help="Show, set or remove the default workspace/repository of a local directory. "
-    "With no option: show the current setting. With --workspace-id/--repo-id: set them (other values are kept). "
+    "With no option: show the current setting. With --workspace-id/--repository-id: set them (other values are kept). "
     "With --remove: delete the setting.",
 )
 def path_config(
     path: str = typer.Argument(".", help="Local directory. Default: current directory"),
     workspace_id: int | None = typer.Option(None, "--workspace-id", min=1, help="Default workspace ID"),
-    repository_id: int | None = typer.Option(None, "--repo-id", min=1, help="Default repository ID"),
+    repository_id: int | None = typer.Option(None, "--repository-id", min=1, help="Default repository ID"),
     remove: bool = typer.Option(False, "--remove", help="Remove the setting of this directory"),
 ):
     # Absolute, without trailing slash or '..', but symlinks kept: should match the path the agent sends.
@@ -63,7 +66,7 @@ def path_config(
 
     if remove:
         if workspace_id is not None or repository_id is not None:
-            raise typer.BadParameter("--remove cannot be used with --workspace-id/--repo-id")
+            raise typer.BadParameter("--remove cannot be used with --workspace-id/--repository-id")
         if path_settings.pop(host_path, None) is None:
             typer.echo(f"No settings for {host_path}", err=True)
             raise typer.Exit(1)
@@ -101,9 +104,6 @@ def show_config():
     typer.echo(settings_json)
 
 
-@cli.command(name="config-dir", help="Show the MCP server's configuration directory")
-def show_config_dir():
-    typer.echo(CONFIG_DIR)
 
 
 @cli.callback(invoke_without_command=True)
