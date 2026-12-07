@@ -280,9 +280,6 @@ class GitHubSettings(_Base):
     app_id: str = Field()
     """ENV: ``SOURCE_CONTEXT_GITHUB_APP_ID``"""
 
-    app_private_key_path: Path | None = Field(default=None)
-    """ENV: ``SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_PATH``"""
-
     app_private_key: SecretStr = Field(
         validation_alias="SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64"
     )
@@ -299,7 +296,7 @@ class GitHubSettings(_Base):
         raw = v.get_secret_value() if isinstance(v, SecretStr) else v
         try:
             decoded = base64.b64decode(raw).decode("utf-8")
-            return SecretStr(decoded)
+            return SecretStr(decoded.strip())
         except (binascii.Error, UnicodeDecodeError) as exc:
             raise ValueError(
                 "SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64 is not valid Base64"
@@ -367,6 +364,8 @@ class Settings(_Base):
         def _check(var_name: str, value: SecretStr | str | None) -> None:
             if isinstance(value, SecretStr):
                 value = value.get_secret_value()
+            if value is not None:
+                value = value.strip()
             if value == "changethis":
                 message = (
                     f'The value of {var_name} is "changethis", '
@@ -387,7 +386,7 @@ class Settings(_Base):
             ("SOURCE_CONTEXT_EMBEDDING_API_KEY", self.embedding.api_key),
             ("SOURCE_CONTEXT_SMTP_PASSWORD", self.smtp.password),
             ("SOURCE_CONTEXT_GITHUB_WEBHOOK_SECRET", self.github.webhook_secret),
-            ("SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY", self.github.app_private_key),
+            ("SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64", self.github.app_private_key),
         ]
         if self.llm.provider is not None:
             secrets.append(("SOURCE_CONTEXT_LLM_API_KEY", self.llm.api_key))

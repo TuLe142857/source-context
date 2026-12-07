@@ -114,79 +114,24 @@ class RepositoryManager:
         self._cache_lock = threading.Lock()
 
     def get_private_key(self) -> str:
-        """Resolve and read the GitHub App RSA private key.
+        """Return the GitHub App RSA private key from settings.
+
+        The key comes from ``SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64``,
+        already decoded to PEM by ``GitHubSettings``.
 
         Returns:
             str: PEM formatted private key string.
 
         Raises:
-            GitHubAppAuthenticationError: If the private key cannot be located or read.
+            GitHubAppAuthenticationError: If the private key is empty.
         """
-        # 1. Check raw private key in settings
-        raw_key = self._settings.github.app_private_key.get_secret_value().strip()
-        if raw_key:
-            return raw_key.replace("\\n", "\n")
-
-        # 2. Check specified private key path in settings
-        if self._settings.github.app_private_key_path is not None:
-            key_path = Path(self._settings.github.app_private_key_path).expanduser()
-            if not key_path.is_absolute():
-                # Check relative to project root or cwd
-                root_dir = Path(__file__).resolve().parents[3]
-                backend_dir = Path(__file__).resolve().parents[2]
-                potential_paths = [
-                    key_path,
-                    root_dir / key_path,
-                    backend_dir / key_path,
-                    Path("/app") / key_path,
-                    Path("/app/backend") / key_path,
-                    Path.cwd() / key_path,
-                    Path.cwd().parent / key_path,
-                ]
-                for p in potential_paths:
-                    if p.is_file():
-                        try:
-                            return p.read_text(encoding="utf-8").strip()
-                        except OSError as exc:
-                            raise GitHubAppAuthenticationError(
-                                f"Failed to read private key at {p}: {exc}"
-                            ) from exc
-            elif key_path.is_file():
-                try:
-                    return key_path.read_text(encoding="utf-8").strip()
-                except OSError as exc:
-                    raise GitHubAppAuthenticationError(
-                        f"Failed to read private key at {key_path}: {exc}"
-                    ) from exc
-
-        # 3. Fallback: Search for *.private-key.pem or *.pem in root and parent directories
-        search_dirs = [
-            Path(__file__).resolve().parents[3],
-            Path(__file__).resolve().parents[2],
-            Path("/app"),
-            Path("/app/backend"),
-            Path.cwd(),
-            Path.cwd().parent,
-        ]
-        for sdir in search_dirs:
-            if sdir.is_dir():
-                pem_files = (
-                    list(sdir.glob("*.private-key.pem"))
-                    + list(sdir.glob("*source-context*.pem"))
-                    + list(sdir.glob("*.pem"))
-                )
-                if pem_files:
-                    try:
-                        return pem_files[0].read_text(encoding="utf-8").strip()
-                    except OSError as exc:
-                        raise GitHubAppAuthenticationError(
-                            f"Failed to read discovered PEM file {pem_files[0]}: {exc}"
-                        ) from exc
-
-        raise GitHubAppAuthenticationError(
-            "GitHub App private key (.pem) not found. Please provide SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY "
-            "or set SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_PATH."
-        )
+        private_key = self._settings.github.app_private_key.get_secret_value().strip()
+        if not private_key:
+            raise GitHubAppAuthenticationError(
+                "GitHub App private key is empty. Set SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64 "
+                "to the Base64-encoded .pem content (base64 -w 0 private_key.pem)."
+            )
+        return private_key
 
     def create_app_jwt(self, expiration_seconds: int = 600) -> str:
         """Create a temporary JWT signed by the GitHub App private key.

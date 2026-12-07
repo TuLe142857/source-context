@@ -83,7 +83,6 @@ x-backend-env: &backend-env
   SOURCE_CONTEXT_GITHUB_APP_NAME: ${SOURCE_CONTEXT_GITHUB_APP_NAME:?}
   SOURCE_CONTEXT_GITHUB_APP_ID: ${SOURCE_CONTEXT_GITHUB_APP_ID:?}
   SOURCE_CONTEXT_GITHUB_WEBHOOK_SECRET: ${SOURCE_CONTEXT_GITHUB_WEBHOOK_SECRET:?}
-  SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_PATH: ${SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_PATH:?}
   SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64: ${SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64:?}
 
 
@@ -112,7 +111,6 @@ services:
       - "127.0.0.1:${SOURCE_CONTEXT_BACKEND_HOST_PORT:-8000}:8000"
     volumes:
       - workspace_repos:/workspace-repositories
-      - ./source-context.2026-10-16.private-key.pem:/app/source-context.2026-10-16.private-key.pem:ro
 
   celery-worker:
     image: ghcr.io/tule142857/source-context/backend:latest
@@ -133,7 +131,6 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - workspace_repos:/workspace-repositories
-      - ./source-context.2026-10-16.private-key.pem:/app/source-context.2026-10-16.private-key.pem:ro
     command: celery -A app.worker.celery_worker worker --concurrency 4 --loglevel=info
 
 
