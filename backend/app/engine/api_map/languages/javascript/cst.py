@@ -17,7 +17,7 @@ from tree_sitter import Node, Query, QueryCursor, QueryError
 
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.rest_api_handler import join_url
-from app.engine.scip.symbol import is_local_symbol
+from app.engine.scip.reader.symbol import is_local_symbol
 from app.engine.parser.languages import get_language_registry
 
 type Site = dict[str, Node]

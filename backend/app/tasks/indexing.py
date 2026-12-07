@@ -34,8 +34,8 @@ from app.repository_manager import (
     post_download_metadata_hook,
 )
 from app.repository_manager.profile_extractor import extract_subproject_profile
-from app.engine.scip import scip_pb2
-from app.engine.scip.sandbox import get_scip_sandbox_registry
+from app.engine.scip.proto import scip_pb2
+from app.engine.scip.indexer.sandbox import get_scip_sandbox_registry
 
 logger = logging.getLogger(__name__)
 

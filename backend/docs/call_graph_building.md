@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > See [build.py](../app/engine/graph/build.py), [model.py](../app/engine/graph/model.py),
-> [index_reader.py](../app/engine/scip/index_reader.py), [position.py](../app/engine/scip/position.py)
+> [index_reader.py](../app/engine/scip/reader/index_reader.py), [position.py](../app/engine/scip/reader/position.py)
 
 Tree-sitter only knows *syntax*: it sees `g.greet()` but cannot tell which `greet` that is.
 SCIP supplies the missing name resolution. Building the call graph is therefore a **join
@@ -32,7 +32,7 @@ Both inputs must already exist:
 - **Neo4j** holds the UAST of every file, written by
   [save_node.py](../app/engine/graph/save_node.py).
 - **`scip.Index`** is produced by `SCIPSandbox.index()`
-  ([sandbox.py](../app/engine/scip/sandbox.py)) and parsed with `Index.ParseFromString`.
+  ([sandbox.py](../app/engine/scip/indexer/sandbox.py)) and parsed with `Index.ParseFromString`.
 - **`project_root`** is the directory the SCIP document paths are relative to — the same
   `local_path / root_dir` that stage 2 walked. It is required because the coordinate
   conversion needs the raw file bytes.
@@ -61,7 +61,7 @@ SCIP addresses source as `(line, character)` and counts *characters*. Tree-sitte
 `bytes`, so its columns and `start_byte`/`end_byte` count *bytes*. The two agree only on
 pure ASCII.
 
-Every conversion goes through `LineIndex` ([position.py](../app/engine/scip/position.py)).
+Every conversion goes through `LineIndex` ([position.py](../app/engine/scip/reader/position.py)).
 Skipping it silently corrupts any line containing a non-ASCII character:
 
 ```
