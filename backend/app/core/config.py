@@ -17,7 +17,7 @@ class _Base(BaseSettings):
         root = Path(__file__).resolve().parent.parent.parent.parent
         environment = os.getenv("ENVIRONMENT") or "dev"
         if environment == "dev":
-            return root / ".env.example"
+            return root / ".env.dev"
         elif environment == "prod":
             return root / ".env.prod"
         return None
