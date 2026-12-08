@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,8 +17,6 @@ from app.core.security import (
 )
 from app.model.user import User
 from app.schemas.auth import (
-    CreateCustomTokenRequest,
-    CustomTokenResponse,
     RegisterRequest,
     TokenResponse,
     UserLoginRequest,
@@ -174,27 +172,3 @@ class AuthService:
 
     async def get_me(self, current_user: User) -> UserResponse:
         return UserResponse.model_validate(current_user)
-
-    async def create_custom_token(
-        self, current_user: User, payload: CreateCustomTokenRequest
-    ) -> CustomTokenResponse:
-        minutes = payload.expires_in_minutes or (60 * 24 * 30)
-        expires_delta = timedelta(minutes=minutes)
-        expire_time = datetime.now(UTC) + expires_delta
-
-        extra_claims = {
-            "token_name": payload.token_name or "mcp_client_token",
-            "scope": "mcp_access",
-        }
-        token = create_access_token(
-            subject=current_user.id,
-            expires_delta=expires_delta,
-            extra_claims=extra_claims,
-        )
-
-        return CustomTokenResponse(
-            access_token=token,
-            token_type="bearer",
-            expires_at=expire_time,
-            token_name=payload.token_name or "mcp_client_token",
-        )

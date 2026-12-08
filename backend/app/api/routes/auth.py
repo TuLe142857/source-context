@@ -8,8 +8,6 @@ from app.core import (
     build_error_docs,
 )
 from app.schemas.auth import (
-    CreateCustomTokenRequest,
-    CustomTokenResponse,
     RegisterRequest,
     TokenResponse,
     UserLoginRequest,
@@ -89,22 +87,4 @@ async def get_me(
     auth_service: AuthServiceDep,
 ) -> APIResponse:
     result = await auth_service.get_me(current_user)
-    return APIResponse.ok(data=result)
-
-
-@router.post(
-    "/token",
-    response_model=ResponseSuccessSchema[CustomTokenResponse],
-    responses=build_error_docs(
-        ErrorCode.UNAUTHORIZED,
-        ErrorCode.UNKNOWN_ERROR,
-    ),
-    summary="Create a custom token",
-)
-async def create_custom_token(
-    payload: CreateCustomTokenRequest,
-    current_user: CurrentUser,
-    auth_service: AuthServiceDep,
-) -> APIResponse:
-    result = await auth_service.create_custom_token(current_user, payload)
     return APIResponse.ok(data=result)
