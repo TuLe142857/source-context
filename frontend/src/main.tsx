@@ -7,6 +7,9 @@ import App from './App.tsx'
 import { store } from '@/store'
 import { queryClient } from '@/lib/queryClient'
 import { Toaster } from '@/components/ui/sonner'
+import { setupSessionHandling } from '@/lib/session'
+
+setupSessionHandling()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

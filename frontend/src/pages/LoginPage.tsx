@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { AuthLayout } from '@/components/AuthLayout';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,12 @@ import { getErrorMessage } from '@/lib/errors';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)
+    ?.from;
+  const redirectTo = from?.pathname
+    ? `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`
+    : '/workspaces';
   const loginMutation = useLoginMutation();
   const [usernameOrEmail, setUsernameOrEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -18,7 +24,7 @@ export function LoginPage() {
     e.preventDefault();
     loginMutation.mutate(
       { username_or_email: usernameOrEmail, password },
-      { onSuccess: () => navigate('/workspaces', { replace: true }) }
+      { onSuccess: () => navigate(redirectTo, { replace: true }) }
     );
   };
 
@@ -47,7 +53,12 @@ export function LoginPage() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="password">Mật khẩu</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Mật khẩu</Label>
+            <Link to="/forgot-password" className="text-xs text-primary hover:underline">
+              Quên mật khẩu?
+            </Link>
+          </div>
           <Input
             id="password"
             type="password"
