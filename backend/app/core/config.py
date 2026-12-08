@@ -386,7 +386,10 @@ class Settings(_Base):
             ("SOURCE_CONTEXT_EMBEDDING_API_KEY", self.embedding.api_key),
             ("SOURCE_CONTEXT_SMTP_PASSWORD", self.smtp.password),
             ("SOURCE_CONTEXT_GITHUB_WEBHOOK_SECRET", self.github.webhook_secret),
-            ("SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64", self.github.app_private_key),
+            (
+                "SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64",
+                self.github.app_private_key,
+            ),
         ]
         if self.llm.provider is not None:
             secrets.append(("SOURCE_CONTEXT_LLM_API_KEY", self.llm.api_key))
