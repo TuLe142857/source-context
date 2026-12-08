@@ -30,8 +30,12 @@ def get_vector_retriever(
     return CodeRetriever(client=qdrant_client)
 
 
+def get_redis() -> Redis:
+    return get_redis_async_client(db=0)
+
+
 DBSession = Annotated[AsyncSession, Depends(get_db)]
 
-RedisDep = Annotated[Redis, Depends(get_redis_async_client)]
+RedisDep = Annotated[Redis, Depends(get_redis)]
 
 CodeRetrieverDep = Annotated[CodeRetriever, Depends(get_vector_retriever)]

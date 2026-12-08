@@ -17,7 +17,7 @@ class _Base(BaseSettings):
         root = Path(__file__).resolve().parent.parent.parent.parent
         environment = os.getenv("ENVIRONMENT") or "dev"
         if environment == "dev":
-            return root / ".env.example"
+            return root / ".env.dev"
         elif environment == "prod":
             return root / ".env.prod"
         return None
@@ -44,6 +44,27 @@ class SecuritySettings(_Base):
 
     refresh_token_expire_minutes: int = Field(default=7 * 24 * 60, gt=0)
     """ENV: ``SOURCE_CONTEXT_REFRESH_TOKEN_EXPIRE_MINUTES``"""
+
+    access_cookie_name: str = Field(default="access_token")
+    """ENV: ``SOURCE_CONTEXT_ACCESS_COOKIE_NAME``"""
+
+    refresh_cookie_name: str = Field(default="refresh_token")
+    """ENV: ``SOURCE_CONTEXT_REFRESH_COOKIE_NAME``"""
+
+    refresh_cookie_path: str = Field(default="/api/v1/auth")
+    """ENV: ``SOURCE_CONTEXT_REFRESH_COOKIE_PATH``: the refresh cookie is only
+    sent to the auth endpoints."""
+
+    cookie_secure: bool = Field(default=True)
+    """ENV: ``SOURCE_CONTEXT_COOKIE_SECURE``: send auth cookies over HTTPS only.
+    Browsers also accept Secure cookies on http://localhost."""
+
+    cookie_samesite: Literal["lax", "strict", "none"] = Field(default="lax")
+    """ENV: ``SOURCE_CONTEXT_COOKIE_SAMESITE``: use "none" (with Secure) only if
+    the frontend and the API are on different sites."""
+
+    cookie_domain: str | None = Field(default=None)
+    """ENV: ``SOURCE_CONTEXT_COOKIE_DOMAIN``: leave unset for host-only cookies."""
 
 
 class PostgresSettings(_Base):
@@ -386,7 +407,10 @@ class Settings(_Base):
             ("SOURCE_CONTEXT_EMBEDDING_API_KEY", self.embedding.api_key),
             ("SOURCE_CONTEXT_SMTP_PASSWORD", self.smtp.password),
             ("SOURCE_CONTEXT_GITHUB_WEBHOOK_SECRET", self.github.webhook_secret),
-            ("SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64", self.github.app_private_key),
+            (
+                "SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64",
+                self.github.app_private_key,
+            ),
         ]
         if self.llm.provider is not None:
             secrets.append(("SOURCE_CONTEXT_LLM_API_KEY", self.llm.api_key))

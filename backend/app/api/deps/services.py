@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import Depends
 from mypy_boto3_s3 import S3Client
 
-from app.api.deps.auth import CurrentAgent, CurrentUser
+from app.api.deps.auth import CurrentAgent, CurrentUser, JWTServiceDep
 from app.api.deps.infra import CodeRetrieverDep, DBSession, RedisDep
 from app.core.config import get_settings
 from app.core.templating import get_template_renderer
@@ -63,9 +63,13 @@ def get_auth_service(
     session: DBSession,
     redis: RedisDep,
     notification_service: NotificationServiceDep,
+    jwt_service: JWTServiceDep,
 ) -> AuthService:
     return AuthService(
-        session=session, redis=redis, notification_service=notification_service
+        session=session,
+        redis=redis,
+        notification_service=notification_service,
+        jwt_service=jwt_service,
     )
 
 

@@ -15,7 +15,5 @@ def get_vector_cache(embedder: BaseEmbedder) -> VectorCache:
     Returns:
         VectorCache: Cache stored in Redis db 2 with a 30-day sliding TTL.
     """
-    store = RedisCacheStore(
-        get_redis_sync_client(db=2), ttl=timedelta(days=30)
-    )
+    store = RedisCacheStore(get_redis_sync_client(db=2), ttl=timedelta(days=30))
     return VectorCache(store, model=embedder.model, dimensions=embedder.dimensions)

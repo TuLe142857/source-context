@@ -6,12 +6,16 @@
 """
 
 from app.api.deps.auth import (
+    AccessTokenCookie,
     AuthCredentials,
     CurrentAgent,
     CurrentAgentOrNone,
     CurrentUser,
     CurrentUserOrNone,
     CurrentUserProvider,
+    JWTServiceDep,
+    RefreshTokenCookie,
+    get_jwt_service,
     security_bearer,
 )
 from app.api.deps.infra import (
@@ -19,6 +23,7 @@ from app.api.deps.infra import (
     DBSession,
     RedisDep,
     get_db,
+    get_redis,
     get_vector_retriever,
 )
 from app.api.deps.services import (
@@ -45,6 +50,7 @@ from app.api.deps.services import (
 )
 
 __all__ = [
+    "AccessTokenCookie",
     "AuthCredentials",
     "AuthServiceDep",
     "BranchServiceDep",
@@ -59,18 +65,22 @@ __all__ = [
     "GitHubAppServiceDep",
     "GraphServiceDep",
     "IndexingServiceDep",
+    "JWTServiceDep",
     "NotificationServiceDep",
     "PatServiceDep",
     "RedisDep",
+    "RefreshTokenCookie",
     "VectorServiceDep",
     "WorkspaceServiceDep",
     "get_auth_service",
     "get_branch_service",
     "get_db",
+    "get_redis",
     "get_general_service",
     "get_github_app_service",
     "get_graph_service",
     "get_indexing_service",
+    "get_jwt_service",
     "get_notification_service",
     "get_pat_service",
     "get_vector_retriever",

@@ -12,8 +12,8 @@ from pathlib import Path
 
 from app.engine.graph.model import ApiEndpointNodeModel, ApiNodeModel, ProjectNodeModel
 from app.engine.parser.uast import ContainerNode, UASTNode
-from app.engine.scip import scip_pb2 as scip
-from app.engine.scip.index_reader import normalize_document_path, read_index
+from app.engine.scip.proto import scip_pb2 as scip
+from app.engine.scip.reader.index_reader import normalize_document_path, read_index
 
 from .context import ApiMapContext
 from .handlers.api_handler import ApiHandler, Detection, detection_confidence

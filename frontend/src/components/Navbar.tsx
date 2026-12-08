@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { FolderGit2, KeyRound, LogOut, Sparkles } from 'lucide-react';
+import { FolderGit2, KeyRound, LockKeyhole, LogOut, Sparkles } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,8 +15,8 @@ export function Navbar() {
   const logout = useLogout();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/login', { replace: true });
   };
 
@@ -59,8 +59,13 @@ export function Navbar() {
                   <KeyRound className="w-4 h-4" /> API Keys (PAT)
                 </Link>
               </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link to="/settings/password">
+                  <LockKeyhole className="w-4 h-4" /> Đổi mật khẩu
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={handleLogout}>
+              <DropdownMenuItem variant="destructive" onClick={() => void handleLogout()}>
                 <LogOut className="w-4 h-4" /> Đăng xuất
               </DropdownMenuItem>
             </DropdownMenuContent>

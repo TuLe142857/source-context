@@ -6,10 +6,13 @@ import { RegisterPage } from '@/pages/RegisterPage';
 import { WorkspaceListPage } from '@/pages/WorkspaceListPage';
 import { WorkspaceDetailPage } from '@/pages/WorkspaceDetailPage';
 import { TokensPage } from '@/pages/TokensPage';
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
+import { ChangePasswordPage } from '@/pages/ChangePasswordPage';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
+  { path: '/forgot-password', element: <ForgotPasswordPage /> },
   {
     element: <ProtectedRoute />,
     children: [
@@ -20,6 +23,7 @@ export const router = createBrowserRouter([
           { path: 'workspaces', element: <WorkspaceListPage /> },
           { path: 'workspaces/:workspaceId', element: <WorkspaceDetailPage /> },
           { path: 'settings/tokens', element: <TokensPage /> },
+          { path: 'settings/password', element: <ChangePasswordPage /> },
         ],
       },
     ],

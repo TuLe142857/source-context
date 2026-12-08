@@ -26,12 +26,3 @@ class UserResponse(UserBase):
     is_active: str
     github_installation_id: int | None = None
     github_username: str | None = None
-
-
-class UserTestDBResponse(BaseModel):
-    """Schema for returning database health and test query results."""
-
-    status: str
-    database_connected: bool
-    user_count: int
-    message: str

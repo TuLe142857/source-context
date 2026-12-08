@@ -28,10 +28,39 @@ export interface UserLoginRequest {
   password: string;
 }
 
-/** Mirrors backend TokenResponse, returned by both /auth/register/verify-otp and /auth/login. */
+/**
+ * Mirrors backend TokenResponse, returned by /auth/login, /auth/register/verify-otp
+ * and /auth/refresh. The backend also sets both tokens as HttpOnly cookies, which
+ * is what this web app relies on: the token fields are never stored client-side.
+ */
 export interface TokenResponse {
   access_token: string;
   token_type: string;
+  /** Access token lifetime in seconds. */
   expires_in: number;
+  refresh_token: string;
+  /** Refresh token lifetime in seconds. */
+  refresh_expires_in: number;
   user: UserResponse;
+}
+
+/** Request a password reset OTP by username or email. */
+export interface ForgotPasswordRequest {
+  username_or_email: string;
+}
+
+export interface ForgotPasswordResponse {
+  /** Where the code was sent, partly hidden, e.g. 'user***@gmail.com'. */
+  masked_email: string;
+}
+
+export interface ResetPasswordRequest {
+  username_or_email: string;
+  otp: string;
+  new_password: string;
+}
+
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
 }

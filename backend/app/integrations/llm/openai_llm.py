@@ -42,7 +42,7 @@ class OpenAILLMClient(BaseLLMClient):
             messages=cast(list[ChatCompletionMessageParam], messages),
             max_completion_tokens=omit if max_tokens is None else max_tokens,
             temperature=omit if temperature is None else temperature,
-            reasoning_effort="none"
+            reasoning_effort="none",
         )
         if not res.choices:
             return None
