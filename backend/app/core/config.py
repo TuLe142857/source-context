@@ -45,6 +45,27 @@ class SecuritySettings(_Base):
     refresh_token_expire_minutes: int = Field(default=7 * 24 * 60, gt=0)
     """ENV: ``SOURCE_CONTEXT_REFRESH_TOKEN_EXPIRE_MINUTES``"""
 
+    access_cookie_name: str = Field(default="access_token")
+    """ENV: ``SOURCE_CONTEXT_ACCESS_COOKIE_NAME``"""
+
+    refresh_cookie_name: str = Field(default="refresh_token")
+    """ENV: ``SOURCE_CONTEXT_REFRESH_COOKIE_NAME``"""
+
+    refresh_cookie_path: str = Field(default="/api/v1/auth")
+    """ENV: ``SOURCE_CONTEXT_REFRESH_COOKIE_PATH``: the refresh cookie is only
+    sent to the auth endpoints."""
+
+    cookie_secure: bool = Field(default=True)
+    """ENV: ``SOURCE_CONTEXT_COOKIE_SECURE``: send auth cookies over HTTPS only.
+    Browsers also accept Secure cookies on http://localhost."""
+
+    cookie_samesite: Literal["lax", "strict", "none"] = Field(default="lax")
+    """ENV: ``SOURCE_CONTEXT_COOKIE_SAMESITE``: use "none" (with Secure) only if
+    the frontend and the API are on different sites."""
+
+    cookie_domain: str | None = Field(default=None)
+    """ENV: ``SOURCE_CONTEXT_COOKIE_DOMAIN``: leave unset for host-only cookies."""
+
 
 class PostgresSettings(_Base):
     model_config = SettingsConfigDict(env_prefix="SOURCE_CONTEXT_POSTGRES_")

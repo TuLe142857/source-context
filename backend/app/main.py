@@ -98,8 +98,3 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-
-
-@app.get("/")
-async def home() -> dict[str, str]:
-    return {"status": "running"}

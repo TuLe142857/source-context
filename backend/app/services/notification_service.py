@@ -34,3 +34,24 @@ class NotificationService:
             subject="Verify your Source Context account",
             html=html,
         )
+
+    def send_password_reset_otp(self, to: str, otp: str, expire_minutes: int) -> None:
+        """Email a password reset OTP.
+
+        Args:
+            to: recipient email
+            otp: plain OTP code
+            expire_minutes: minutes until the OTP expires, shown in the email
+
+        Raises:
+            MailError: the mail provider failed to send.
+        """
+        html = self.renderer.render(
+            "password_reset_otp",
+            {"otp_code": otp, "expire_minutes": expire_minutes},
+        )
+        self.mail_client.send(
+            to=to,
+            subject="Reset your Source Context password",
+            html=html,
+        )

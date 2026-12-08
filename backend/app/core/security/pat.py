@@ -3,12 +3,15 @@
 import hashlib
 import secrets
 
+PAT_PREFIX = "sc_live_"
+"""Prefix of every PAT; tells a PAT apart from a JWT in the Authorization header."""
 
-def generate_raw_pat_token(prefix: str = "sc_live_") -> tuple[str, str, str]:
+
+def generate_raw_pat_token(prefix: str = PAT_PREFIX) -> tuple[str, str, str]:
     """Generates a secure random Personal Access Token (PAT).
 
     Args:
-        prefix (str, optional): Token prefix identifier. Defaults to "sc_live_".
+        prefix (str, optional): Token prefix identifier. Defaults to ``PAT_PREFIX``.
 
     Returns:
         tuple[str, str, str]: Tuple of (raw_token, token_prefix, hashed_token).
