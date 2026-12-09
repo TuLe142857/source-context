@@ -32,36 +32,13 @@ import app.infra.neo4j  # noqa: F401  (connects neomodel to the shared driver)
 from typing import Self, Any
 
 
-class WorkspaceNodeModel(StructuredNode):
-    __label__ = "Workspace"
-
-    uid: int = IntegerProperty(required=True, unique_index=True)  # type: ignore[assignment]
-    name: str = StringProperty(required=True)  # type: ignore[assignment]
-
-    repositories: RelationshipManager = RelationshipTo(  # type: ignore[assignment]
-        "RepositoryNodeModel", "INCLUDES"
-    )
-
-
-class RepositoryNodeModel(StructuredNode):
-    __label__ = "Repository"
-
-    uid: int = IntegerProperty(required=True, unique_index=True)  # type: ignore[assignment]
-    name: str = StringProperty()  # type: ignore[assignment]
-
-    branches: RelationshipManager = RelationshipTo("BranchNodeModel", "INCLUDES")  # type: ignore[assignment]
-    workspace: RelationshipManager = RelationshipFrom("WorkspaceNodeModel", "INCLUDES")  # type: ignore[assignment]
-
-
-class BranchNodeModel(StructuredNode):
-    __label__ = "Branch"
-
-    uid: int = IntegerProperty(required=True, unique_index=True)  # type: ignore[assignment]
-    name: str = StringProperty()  # type: ignore[assignment]
-    commit_hash: str = StringProperty()  # type: ignore[assignment]
-
-
 class ProjectNodeModel(StructuredNode):
+    """Root of a project's code graph.
+
+    Workspace / repository / branch info lives in Postgres only; ``uid`` is the
+    Postgres ``projects.id`` and links the graph back to it.
+    """
+
     __label__ = "Project"
 
     uid: int = IntegerProperty(required=True, unique_index=True)  # type: ignore[assignment]
@@ -75,7 +52,6 @@ class ProjectNodeModel(StructuredNode):
     """path from repository root"""
 
     files: RelationshipManager = RelationshipTo("FileNodeModel", "INCLUDES")  # type: ignore[assignment]
-    branch: RelationshipManager = RelationshipFrom("BranchNodeModel", "INCLUDES")  # type: ignore[assignment]
 
     # owned API nodes, written by app/engine/api_map
     api_endpoints: RelationshipManager = RelationshipTo(  # type: ignore[assignment]
