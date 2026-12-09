@@ -56,11 +56,7 @@ def register_tools(mcp: MCPServer) -> None:
                 )
             ),
         ],
-        repository_id: Annotated[int, Field(ge=1, description="Repository ID to search within.")],
-        branch_name: Annotated[
-            str,
-            Field(default="master", description="Git branch name (defaults to 'master')."),
-        ] = "master",
+        repository_id: Annotated[int, Field(ge=1, description="Repository ID (one tracked branch) to search within.")],
         top_k: Annotated[
             int,
             Field(default=5, ge=1, le=50, description="Number of top matching code chunks to return."),
@@ -71,7 +67,7 @@ def register_tools(mcp: MCPServer) -> None:
             "top_k": top_k,
         }
 
-        res = await client.post(f"/vector/search/{repository_id}/{branch_name}", req_body)
+        res = await client.post(f"/vector/search/repositories/{repository_id}", req_body)
         raw_results = res.result()
 
         if not isinstance(raw_results, list):
@@ -121,11 +117,7 @@ def register_tools(mcp: MCPServer) -> None:
                 )
             ),
         ],
-        repository_id: Annotated[int, Field(ge=1, description="Repository ID to search within.")],
-        branch_name: Annotated[
-            str,
-            Field(default="master", description="Git branch name (defaults to 'master')."),
-        ] = "master",
+        repository_id: Annotated[int, Field(ge=1, description="Repository ID (one tracked branch) to search within.")],
         top_k: Annotated[
             int,
             Field(default=5, ge=1, le=50, description="Number of top matching symbols to return."),
@@ -136,7 +128,7 @@ def register_tools(mcp: MCPServer) -> None:
             "top_k": top_k,
         }
 
-        res = await client.post(f"/vector/search/{repository_id}/{branch_name}", req_body)
+        res = await client.post(f"/vector/search/repositories/{repository_id}", req_body)
         raw_results = res.result()
 
         if isinstance(raw_results, list):
@@ -166,7 +158,7 @@ def register_tools(mcp: MCPServer) -> None:
             "is already provided in `code_snippet`."
         )
     )
-    async def search_in_repo_and_branch(
+    async def search_in_repository(
         client: ApiClientDep,
         query: Annotated[
             str,
@@ -177,11 +169,7 @@ def register_tools(mcp: MCPServer) -> None:
                 )
             ),
         ],
-        repository_id: Annotated[int, Field(ge=1, description="Repository ID to search within.")],
-        branch_name: Annotated[
-            str,
-            Field(default="master", description="Git branch name (defaults to 'master')."),
-        ] = "master",
+        repository_id: Annotated[int, Field(ge=1, description="Repository ID (one tracked branch) to search within.")],
         top_k: Annotated[
             int,
             Field(default=5, ge=1, le=50, description="Number of top matching code chunks to return."),
@@ -191,13 +179,12 @@ def register_tools(mcp: MCPServer) -> None:
             client=client,
             query=query,
             repository_id=repository_id,
-            branch_name=branch_name,
             top_k=top_k,
         )
 
     @mcp.tool(
         description=(
-            "WORKSPACE-WIDE SEMANTIC SEARCH: Search across all repositories and branches in a workspace "
+            "WORKSPACE-WIDE SEMANTIC SEARCH: Search across all repositories (tracked branches) in a workspace "
             "using AI vector embeddings (Voyage AI). Use this when you do not know which repository contains "
             "the desired functionality, concept, or feature."
         )
@@ -223,7 +210,7 @@ def register_tools(mcp: MCPServer) -> None:
             "top_k": top_k,
         }
 
-        res = await client.post(f"/vector/search/{workspace_id}", req_body)
+        res = await client.post(f"/vector/search/workspaces/{workspace_id}", req_body)
         raw_results = res.result()
 
         if isinstance(raw_results, list):

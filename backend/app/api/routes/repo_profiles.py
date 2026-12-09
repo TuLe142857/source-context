@@ -62,7 +62,6 @@ async def extract_repository_profile(
     profile = await service.extract_and_save_profile(
         db=session,
         repository_id=repository_id,
-        branch_name=payload.branch_name,
         force_refresh=payload.force_refresh,
     )
     return APIResponse.ok(data=RepoProfileResponse.model_validate(profile))

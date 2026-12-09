@@ -2,8 +2,6 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogContent,
@@ -12,32 +10,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ProjectFields } from './ProjectFields';
 import { useCreateProjectMutation } from '@/hooks/useProjects';
-import { SOURCE_LANGUAGES, type SourceLanguage } from '@/api/types/project';
+import { formatProjectPath, type SourceLanguage } from '@/api/types/project';
 import { getErrorMessage } from '@/lib/errors';
 
 interface AddProjectDialogProps {
   workspaceId: number;
-  branchId: number;
+  repositoryId: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function AddProjectDialog({ workspaceId, branchId, open, onOpenChange }: AddProjectDialogProps) {
+export function AddProjectDialog({ workspaceId, repositoryId, open, onOpenChange }: AddProjectDialogProps) {
   const createMutation = useCreateProjectMutation(workspaceId);
-  const [rootDir, setRootDir] = useState('.');
+  const [path, setPath] = useState('');
   const [language, setLanguage] = useState<SourceLanguage>('python');
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     createMutation.mutate(
-      { branchId, data: { root_dir: rootDir, language } },
+      { repositoryId, data: { path, language } },
       {
-        onSuccess: () => {
-          toast.success('Đã thêm sub-project.');
+        onSuccess: (project) => {
+          toast.success(`Đã thêm sub-project "${formatProjectPath(project.path)}".`);
           onOpenChange(false);
-          setRootDir('.');
+          setPath('');
           setLanguage('python');
         },
         onError: (err) => toast.error(getErrorMessage(err)),
@@ -50,37 +48,20 @@ export function AddProjectDialog({ workspaceId, branchId, open, onOpenChange }: 
       <DialogContent>
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Thêm sub-project (SCIP target)</DialogTitle>
+            <DialogTitle>Thêm sub-project</DialogTitle>
             <DialogDescription>
-              Chỉ định thư mục con và ngôn ngữ chính để pipeline lập chỉ mục xử lý.
+              Chỉ định thư mục và ngôn ngữ chính để pipeline lập chỉ mục xử lý. Sub-project mới cần được
+              index lại.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="root-dir">Root dir</Label>
-              <Input
-                id="root-dir"
-                required
-                value={rootDir}
-                onChange={(e) => setRootDir(e.target.value)}
-                placeholder="., backend/, apps/api"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Ngôn ngữ</Label>
-              <Select value={language} onValueChange={(v) => setLanguage(v as SourceLanguage)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SOURCE_LANGUAGES.map((lang) => (
-                    <SelectItem key={lang} value={lang}>
-                      {lang}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <ProjectFields
+              idPrefix={`add-project-${repositoryId}`}
+              path={path}
+              language={language}
+              onPathChange={setPath}
+              onLanguageChange={setLanguage}
+            />
           </div>
           <DialogFooter>
             <Button type="submit" disabled={createMutation.isPending}>

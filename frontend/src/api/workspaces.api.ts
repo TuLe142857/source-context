@@ -3,7 +3,6 @@ import type {
   AddMemberRequest,
   CreateWorkspaceRequest,
   MemberResponse,
-  WorkspaceHierarchyResponse,
   WorkspaceResponse,
 } from './types/workspace';
 
@@ -21,11 +20,6 @@ export function getWorkspaceApi(workspaceId: number): Promise<WorkspaceResponse>
 
 export function deleteWorkspaceApi(workspaceId: number): Promise<void> {
   return http.delete(`/workspaces/${workspaceId}`).then(() => undefined);
-}
-
-/** Moved off /workspaces onto the dedicated /branches router. */
-export function getWorkspaceHierarchyApi(workspaceId: number): Promise<WorkspaceHierarchyResponse> {
-  return http.get<WorkspaceHierarchyResponse>(`/branches/${workspaceId}/hierarchy`).then((res) => res.data);
 }
 
 export function addWorkspaceMemberApi(workspaceId: number, data: AddMemberRequest): Promise<MemberResponse> {

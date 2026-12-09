@@ -14,7 +14,6 @@ class RepoProfileResponse(BaseModel):
 
     id: int
     repository_id: int
-    branch_id: int | None = None
     branch_name: str
     commit_sha: str
     primary_language: str
@@ -31,10 +30,6 @@ class RepoProfileResponse(BaseModel):
 class RepoProfileExtractRequest(BaseModel):
     """Request schema to trigger API-based profile extraction."""
 
-    branch_name: str | None = Field(
-        default=None,
-        description="Target branch name. Defaults to repository default branch.",
-    )
     force_refresh: bool = Field(
         default=False,
         description="Force re-analyzing even if commit SHA has not changed.",

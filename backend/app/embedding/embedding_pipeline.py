@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 def embedding_uast_batch(
     workspace_id: int,
-    branch_id: int,
+    repo_id: int,
     candidate_tuples: list[tuple[UASTNode, UASTNode, Path]],
     embedder: BaseEmbedder,
     enricher: CodeEnricher,
@@ -28,7 +28,7 @@ def embedding_uast_batch(
 
     Args:
         workspace_id (int): Target workspace ID.
-        branch_id (int): Target branch ID.
+        repo_id (int): Target repository ID.
         candidate_tuples (list[tuple[UASTNode, UASTNode, Path]]): Tuples of (root_node, target_node, file_path).
         embedder (BaseEmbedder): Client used to embed the text of each node.
         enricher (CodeEnricher): Builds the enriched data of each node, including its summary and embedding text.
@@ -96,7 +96,7 @@ def embedding_uast_batch(
                     target_node=target_node,
                     file_path=file_path,
                     workspace_id=workspace_id,
-                    branch_id=branch_id,
+                    repo_id=repo_id,
                 )
             )
 

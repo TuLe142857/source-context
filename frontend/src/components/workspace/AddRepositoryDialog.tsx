@@ -12,7 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useCreateRepositoryMutation, useInspectBranchesMutation } from '@/hooks/useRepositories';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useCreateRepositoryMutation, useGitHubBranchesMutation } from '@/hooks/useRepositories';
 import type { RemoteBranchesResponse } from '@/api/types/repository';
 import { getErrorMessage } from '@/lib/errors';
 
@@ -22,20 +23,19 @@ interface AddRepositoryDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+/** Step 1: GitHub URL → remote branches. Step 2: pick the ONE branch to track. */
 export function AddRepositoryDialog({ workspaceId, open, onOpenChange }: AddRepositoryDialogProps) {
-  const inspectMutation = useInspectBranchesMutation();
+  const branchesMutation = useGitHubBranchesMutation();
   const createMutation = useCreateRepositoryMutation(workspaceId);
 
-  const [name, setName] = useState('');
   const [gitUrl, setGitUrl] = useState('');
-  const [inspectResult, setInspectResult] = useState<RemoteBranchesResponse | null>(null);
-  const [selectedBranches, setSelectedBranches] = useState<Set<string>>(new Set());
+  const [remote, setRemote] = useState<RemoteBranchesResponse | null>(null);
+  const [branchName, setBranchName] = useState('');
 
   const reset = () => {
-    setName('');
     setGitUrl('');
-    setInspectResult(null);
-    setSelectedBranches(new Set());
+    setRemote(null);
+    setBranchName('');
   };
 
   const handleOpenChange = (next: boolean) => {
@@ -45,44 +45,26 @@ export function AddRepositoryDialog({ workspaceId, open, onOpenChange }: AddRepo
 
   const handleInspect = (e: FormEvent) => {
     e.preventDefault();
-    inspectMutation.mutate(
-      { git_url: gitUrl },
-      {
-        onSuccess: (res) => {
-          setInspectResult(res);
-          setSelectedBranches(new Set(res.branches.includes('main') ? ['main'] : res.branches.slice(0, 1)));
-        },
-        onError: (err) => toast.error(getErrorMessage(err)),
-      }
-    );
-  };
-
-  const toggleBranch = (branchName: string) => {
-    setSelectedBranches((prev) => {
-      const next = new Set(prev);
-      if (next.has(branchName)) next.delete(branchName);
-      else next.add(branchName);
-      return next;
+    branchesMutation.mutate(gitUrl, {
+      onSuccess: (res) => {
+        setRemote(res);
+        setBranchName(res.default_branch ?? res.branches[0] ?? '');
+      },
+      onError: (err) => toast.error(getErrorMessage(err)),
     });
   };
 
-  const handleCreate = () => {
-    if (selectedBranches.size === 0) {
-      toast.error('Chọn ít nhất một branch để đăng ký.');
+  const handleCreate = (e: FormEvent) => {
+    e.preventDefault();
+    if (!remote || !branchName) {
+      toast.error('Chọn một branch để theo dõi.');
       return;
     }
     createMutation.mutate(
+      { git_url: remote.git_url, branch_name: branchName },
       {
-        name,
-        git_url: gitUrl,
-        branches: Array.from(selectedBranches).map((branch_name) => ({
-          branch_name,
-          commit_hashed: 'HEAD',
-        })),
-      },
-      {
-        onSuccess: () => {
-          toast.success(`Đã thêm repository "${name}".`);
+        onSuccess: (repo) => {
+          toast.success(`Đã thêm ${repo.name} @ ${repo.branch_name}.`);
           handleOpenChange(false);
         },
         onError: (err) => toast.error(getErrorMessage(err)),
@@ -93,77 +75,66 @@ export function AddRepositoryDialog({ workspaceId, open, onOpenChange }: AddRepo
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
-        {!inspectResult ? (
+        {!remote ? (
           <form onSubmit={handleInspect}>
             <DialogHeader>
-              <DialogTitle>Thêm Git Repository — Bước 1/2</DialogTitle>
-              <DialogDescription>Nhập URL để xem các branch khả dụng trên remote.</DialogDescription>
+              <DialogTitle>Thêm repository — Bước 1/2</DialogTitle>
+              <DialogDescription>Nhập URL GitHub để xem các branch khả dụng.</DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="space-y-1.5">
-                <Label htmlFor="repo-name">Tên repository</Label>
-                <Input
-                  id="repo-name"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="my-service"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="repo-git-url">Git URL</Label>
+                <Label htmlFor="repo-git-url">GitHub URL</Label>
                 <Input
                   id="repo-git-url"
                   required
                   value={gitUrl}
                   onChange={(e) => setGitUrl(e.target.value)}
-                  placeholder="https://github.com/owner/repo.git"
+                  placeholder="https://github.com/owner/repo"
                 />
               </div>
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={inspectMutation.isPending}>
-                {inspectMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Xem branches'}
+              <Button type="submit" disabled={branchesMutation.isPending}>
+                {branchesMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Xem branches'}
               </Button>
             </DialogFooter>
           </form>
         ) : (
-          <>
+          <form onSubmit={handleCreate}>
             <DialogHeader>
-              <DialogTitle>Thêm Git Repository — Bước 2/2</DialogTitle>
+              <DialogTitle>Thêm repository — Bước 2/2</DialogTitle>
               <DialogDescription>
-                Chọn các branch cần đăng ký cho "{inspectResult.owner}/{inspectResult.repo_name}".
+                Chọn branch cần theo dõi cho "{remote.owner}/{remote.repo_name}". Sau khi thêm, cấu hình
+                sub-project và tự động index ngay trên repository.
               </DialogDescription>
             </DialogHeader>
-            <div className="py-4 space-y-2 max-h-64 overflow-y-auto">
-              {inspectResult.branches.map((branch) => (
-                <label
-                  key={branch}
-                  className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm cursor-pointer hover:bg-muted/60"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedBranches.has(branch)}
-                    onChange={() => toggleBranch(branch)}
-                    className="accent-primary"
-                  />
-                  <span className="font-mono">{branch}</span>
-                </label>
-              ))}
+            <div className="space-y-4 py-4">
+              <div className="space-y-1.5">
+                <Label>Branch</Label>
+                <Select value={branchName} onValueChange={setBranchName}>
+                  <SelectTrigger className="w-full font-mono">
+                    <SelectValue placeholder="Chọn branch" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {remote.branches.map((branch) => (
+                      <SelectItem key={branch} value={branch} className="font-mono">
+                        {branch}
+                        {branch === remote.default_branch ? ' (mặc định)' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
             <DialogFooter className="sm:justify-between">
-              <Button type="button" variant="ghost" onClick={() => setInspectResult(null)}>
+              <Button type="button" variant="ghost" onClick={() => setRemote(null)}>
                 <ArrowLeft className="w-4 h-4" /> Quay lại
               </Button>
-              <Button type="button" onClick={handleCreate} disabled={createMutation.isPending}>
-                {createMutation.isPending ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  `Đăng ký ${selectedBranches.size} branch`
-                )}
+              <Button type="submit" disabled={createMutation.isPending || !branchName}>
+                {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Thêm repository'}
               </Button>
             </DialogFooter>
-          </>
+          </form>
         )}
       </DialogContent>
     </Dialog>

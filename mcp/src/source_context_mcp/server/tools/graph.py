@@ -74,7 +74,7 @@ def register_tools(mcp: MCPServer) -> None:
         description=(
             "READ RAW SOURCE CODE: Read the full source code (or a specific line range) of a file. "
             "Use this tool ONLY when you need to inspect raw code implementation logic or exact body contents "
-            "after you already know the target file path (via get_file_structure or search_in_repo_and_branch). "
+            "after you already know the target file path (via get_file_structure or search_in_repository). "
             "Do NOT download files repeatedly across the codebase to manually grep for references."
         )
     )

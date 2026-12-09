@@ -7,10 +7,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { OverviewPanel } from '@/components/workspace/OverviewPanel';
 import { MembersPanel } from '@/components/workspace/MembersPanel';
 import { RepositoriesPanel } from '@/components/workspace/RepositoriesPanel';
-import { BranchesPanel } from '@/components/workspace/BranchesPanel';
 import { IndexingPanel } from '@/components/workspace/IndexingPanel';
 import { linkGitHubInstallation } from '@/api/webhooks.api';
-import { useWorkspaceHierarchyQuery, useWorkspaceMembersQuery, useWorkspaceQuery } from '@/hooks/useWorkspaces';
+import { useWorkspaceMembersQuery, useWorkspaceQuery } from '@/hooks/useWorkspaces';
+import { useRepositoriesQuery } from '@/hooks/useRepositories';
 
 export function WorkspaceDetailPage() {
   const params = useParams<{ workspaceId: string }>();
@@ -63,10 +63,10 @@ export function WorkspaceDetailPage() {
   }, [searchParams, setSearchParams, queryClient, workspaceId]);
 
   const workspaceQuery = useWorkspaceQuery(workspaceId);
-  const hierarchyQuery = useWorkspaceHierarchyQuery(workspaceId);
+  const repositoriesQuery = useRepositoriesQuery(workspaceId);
   const membersQuery = useWorkspaceMembersQuery(workspaceId);
 
-  if (workspaceQuery.isLoading || hierarchyQuery.isLoading) {
+  if (workspaceQuery.isLoading || repositoriesQuery.isLoading) {
     return (
       <div className="flex items-center justify-center py-24">
         <Loader2 className="w-8 h-8 text-primary animate-spin" />
@@ -74,12 +74,12 @@ export function WorkspaceDetailPage() {
     );
   }
 
-  if (!workspaceQuery.data || !hierarchyQuery.data) {
+  if (!workspaceQuery.data) {
     return <p className="text-sm text-muted-foreground">Không tìm thấy workspace.</p>;
   }
 
   const workspace = workspaceQuery.data;
-  const hierarchy = hierarchyQuery.data;
+  const repositories = repositoriesQuery.data ?? [];
   const members = membersQuery.data ?? [];
 
   return (
@@ -87,7 +87,7 @@ export function WorkspaceDetailPage() {
       <div>
         <h1 className="text-2xl font-bold text-foreground">{workspace.workspace_name}</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          {hierarchy.repositories.length} repositories · {members.length} thành viên
+          {repositories.length} repositories · {members.length} thành viên
         </p>
       </div>
 
@@ -96,7 +96,6 @@ export function WorkspaceDetailPage() {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="members">Thành viên</TabsTrigger>
           <TabsTrigger value="repositories">Repositories</TabsTrigger>
-          <TabsTrigger value="branches">Branches</TabsTrigger>
           <TabsTrigger value="indexing">Indexing</TabsTrigger>
         </TabsList>
 
@@ -105,19 +104,15 @@ export function WorkspaceDetailPage() {
         </TabsContent>
 
         <TabsContent value="members">
-          <MembersPanel workspaceId={workspaceId} ownerId={hierarchy.owner_id} members={members} />
+          <MembersPanel workspaceId={workspaceId} ownerId={workspace.owner_id} members={members} />
         </TabsContent>
 
         <TabsContent value="repositories">
-          <RepositoriesPanel workspace={workspace} repositories={hierarchy.repositories} />
-        </TabsContent>
-
-        <TabsContent value="branches">
-          <BranchesPanel workspaceId={workspaceId} repositories={hierarchy.repositories} />
+          <RepositoriesPanel workspace={workspace} repositories={repositories} />
         </TabsContent>
 
         <TabsContent value="indexing">
-          <IndexingPanel workspaceId={workspaceId} />
+          <IndexingPanel workspaceId={workspaceId} repositories={repositories} />
         </TabsContent>
       </Tabs>
     </div>

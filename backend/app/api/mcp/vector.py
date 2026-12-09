@@ -14,7 +14,7 @@ router = APIRouter(prefix="/vector", tags=["Vector"])
 
 
 @router.post(
-    "/search/{repository_id}/{branch_name}",
+    "/search/repositories/{repository_id}",
     response_model=ResponseSuccessSchema[list[QueryResult]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
@@ -22,17 +22,15 @@ router = APIRouter(prefix="/vector", tags=["Vector"])
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
-    summary="Search code chunks within a specific repository branch",
+    summary="Search code chunks within a repository (one tracked branch)",
 )
-async def search_cross_repository(
+async def search_repository(
     repository_id: int,
-    branch_name: str,
     request: VectorSearchRequest,
     vector_service: VectorServiceDep,
 ) -> APIResponse:
-    results = await vector_service.search_with_branch_filter(
+    results = await vector_service.search_repository(
         repository_id=repository_id,
-        branch_name=branch_name,
         query=request.query,
         top_k=request.top_k,
     )
@@ -40,7 +38,7 @@ async def search_cross_repository(
 
 
 @router.post(
-    "/search/{workspace_id}",
+    "/search/workspaces/{workspace_id}",
     response_model=ResponseSuccessSchema[list[QueryResult]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,

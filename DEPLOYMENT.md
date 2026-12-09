@@ -51,10 +51,13 @@ dc up -d
 
 Configure the following variables in the Vercel Production environment:
 
-| Key                  | Value                    |
-|----------------------|--------------------------|
-| VITE_API_BASE_URL    | https://api.\<domain\>  |
-| VITE_GITHUB_APP_NAME | GitHub App name          |
+| Key               | Value                          |
+|-------------------|--------------------------------|
+| VITE_API_BASE_URL | https://api.\<domain\>/api/v1 |
+
+The GitHub App name and id are not frontend variables: the frontend reads them from the backend
+(`GET /api/v1/github/installation`), which takes them from `SOURCE_CONTEXT_GITHUB_APP_NAME` and
+`SOURCE_CONTEXT_GITHUB_APP_ID`.
 
 For manual deploy:
 ```shell

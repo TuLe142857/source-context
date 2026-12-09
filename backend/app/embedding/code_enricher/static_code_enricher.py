@@ -26,7 +26,7 @@ class StaticCodeEnricher(CodeEnricher):
         target_node: UASTNode,
         file_path: Path | str,
         workspace_id: int,
-        branch_id: int,
+        repo_id: int,
     ) -> EnrichedNodeData:
         signature = self.extract_node_signature(target_node)
         source_code = self.extract_source_code(source_node, target_node, file_path)
@@ -49,7 +49,7 @@ class StaticCodeEnricher(CodeEnricher):
 
         return EnrichedNodeData(
             workspace_id=workspace_id,
-            branch_id=branch_id,
+            repo_id=repo_id,
             node_id=target_node.id,
             node_type=target_node.node_type,
             kind=getattr(target_node, "kind", target_node.node_type),

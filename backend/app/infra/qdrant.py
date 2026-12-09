@@ -129,7 +129,7 @@ class QdrantVectorStore:
 
             payload = {
                 "workspace_id": item.workspace_id,
-                "branch_id": item.branch_id,
+                "repo_id": item.repo_id,
                 "node_id": item.node_id,
                 "name": item.name,
                 "kind": item.kind,

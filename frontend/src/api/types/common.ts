@@ -28,6 +28,15 @@ export interface ApiPaginationResponse<T> {
   meta: PaginationMeta;
 }
 
+/**
+ * A paginated list as returned by the http client: the interceptor keeps the
+ * envelope's `meta` next to the items instead of dropping it.
+ */
+export interface Paginated<T> {
+  items: T[];
+  meta: PaginationMeta;
+}
+
 export interface ApiErrorResponse {
   success: false;
   error_code: string;

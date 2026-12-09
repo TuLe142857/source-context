@@ -24,8 +24,8 @@ def register_prompts(mcp: MCPServer):
 Prepare for a change to '{target}'{project_note}.{change_note}
 
 Step 1: Locate the Target:
- - If the exact project, file, or node is unclear, use `list_projects`, `list_repositories`, `list_branches`, or \
- semantic search (`search_in_workspace` / `search_in_repo_and_branch`) to find it.
+ - If the exact project, file, or node is unclear, use `list_repositories`, `list_projects`, or \
+ semantic search (`search_in_workspace` / `search_in_repository`) to find it.
  - Once the project is known, prefer `list_files_in_project` and `get_file_structure` to locate the node without \
  reading full file contents.
  - Use `get_node_info` to confirm you have the right node before proceeding.

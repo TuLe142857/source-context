@@ -17,6 +17,7 @@ from app.repository_manager import RepositoryManager
 from app.repository_manager.github_url import GitHubUrlParser
 from app.repository_manager.profile_extractor import RepoProfileService
 from app.repository_manager.resolver import resolve_repository_installation_id
+from app.util.repository_path import repository_source_path
 
 logger = logging.getLogger(__name__)
 
@@ -59,9 +60,7 @@ class RepoProfileDatabaseService:
         self,
         db: AsyncSession,
         repository_id: int,
-        branch_name: str | None = None,
         force_refresh: bool = False,
-        workspace_id: int | None = None,
         destination_override: Path | None = None,
     ) -> RepoProfile:
         """Extracts repository profile (1-shot API + local subprojects) and upserts into database.
@@ -69,9 +68,7 @@ class RepoProfileDatabaseService:
         Args:
             db (AsyncSession): Active database session.
             repository_id (int): Target repository ID.
-            branch_name (str | None, optional): Specific branch to profile. Defaults to None.
             force_refresh (bool, optional): Force re-extraction. Defaults to False.
-            workspace_id (int | None, optional): Workspace ID context. Defaults to None.
             destination_override (Path | None, optional): Local directory override. Defaults to None.
 
         Returns:
@@ -87,7 +84,6 @@ class RepoProfileDatabaseService:
                 selectinload(Repository.profile).selectinload(
                     RepoProfile.subrepo_profiles
                 ),
-                selectinload(Repository.branches),
             )
             .where(Repository.id == repository_id)
         )
@@ -109,31 +105,10 @@ class RepoProfileDatabaseService:
             ) from exc
 
         # 3. Resolve installation ID for authenticated access
-        installation_id = await resolve_repository_installation_id(
-            db=db,
-            repo=repo,
-            workspace_id=workspace_id,
-        )
+        installation_id = await resolve_repository_installation_id(db=db, repo=repo)
 
-        # 4. Determine target branch
-        target_branch = branch_name
-        matching_branch = None
-        if not target_branch:
-            if repo.branches:
-                matching_branch = repo.branches[0]
-                target_branch = matching_branch.branch_name
-            else:
-                details = self._repo_manager.get_repo_details(
-                    parsed_url.owner,
-                    parsed_url.repository,
-                    token_or_installation_id=installation_id,
-                )
-                target_branch = details.get("default_branch", "main")
-        else:
-            for b in repo.branches:
-                if b.branch_name == target_branch:
-                    matching_branch = b
-                    break
+        # 4. A repository row tracks exactly one branch
+        target_branch = repo.branch_name
 
         latest_sha = (
             self._repo_manager.get_branch_commit_sha(
@@ -184,22 +159,18 @@ class RepoProfileDatabaseService:
             license_name = raw_license.get("name")
 
         # 7. Query user-configured Sub-projects (Project records)
-        matching_branch_id = matching_branch.id if matching_branch else None
-        projects: list[Project] = []
-        if matching_branch_id is not None:
-            proj_stmt = select(Project).where(
-                Project.branch_id == matching_branch_id,
-                (Project.workspace_id == workspace_id)
-                | (Project.workspace_id.is_(None)),
-            )
-            projects = list((await db.execute(proj_stmt)).scalars().all())
+        projects = list(
+            (await db.execute(select(Project).where(Project.repo_id == repo.id)))
+            .scalars()
+            .all()
+        )
 
         # Determine local clone path if available
         local_destination = destination_override
-        if not local_destination and matching_branch and matching_branch.local_path:
-            p = Path(matching_branch.local_path)
-            if p.exists():
-                local_destination = p
+        if not local_destination:
+            clone_path = repository_source_path(repo.id)
+            if clone_path.exists():
+                local_destination = clone_path
 
         readme_summary, readme_content = self._extractor_service.extract_readme_summary(
             local_destination
@@ -208,7 +179,6 @@ class RepoProfileDatabaseService:
 
         # 8. Upsert RepoProfile
         if existing_profile is not None:
-            existing_profile.branch_id = matching_branch_id
             existing_profile.branch_name = target_branch
             existing_profile.commit_sha = latest_sha
             existing_profile.primary_language = str(
@@ -224,7 +194,6 @@ class RepoProfileDatabaseService:
         else:
             profile_record = RepoProfile(
                 repository_id=repo.id,
-                branch_id=matching_branch_id,
                 branch_name=target_branch,
                 commit_sha=latest_sha,
                 primary_language=str(details.get("language", "unknown")).lower(),
@@ -247,7 +216,7 @@ class RepoProfileDatabaseService:
             )
 
             for proj in projects:
-                proj_path = local_destination / proj.root_dir.lstrip("./")
+                proj_path = local_destination / proj.path
                 lang_str = (
                     proj.language.value
                     if hasattr(proj.language, "value")
@@ -256,8 +225,8 @@ class RepoProfileDatabaseService:
                 sub_res = self._extractor_service.extract_subproject(
                     local_dir=proj_path,
                     language=lang_str,
-                    name=proj.root_dir,
-                    root_dir=proj.root_dir,
+                    name=proj.path or ".",
+                    root_dir=proj.path or ".",
                 )
 
                 subrepo = SubrepoProfile(

@@ -61,7 +61,7 @@ class EnrichedNodeData:
     """Enriched node metadata container ready for batch vector embedding."""
 
     workspace_id: int
-    branch_id: int
+    repo_id: int
     node_id: str
     node_type: str
     kind: str

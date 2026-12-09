@@ -1,35 +1,38 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { listIndexingJobsApi, triggerWorkspaceIndexApi } from '@/api/indexing.api';
-import type { IndexingJobResponse } from '@/api/types/indexing';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import {
+  listWorkspaceIndexingJobsApi,
+  triggerRepositoryIndexApi,
+  triggerWorkspaceIndexApi,
+} from '@/api/indexing.api';
+import type { TriggerWorkspaceIndexingRequest } from '@/api/types/indexing';
+import { indexingJobsKey, useInvalidateRepositories } from './useRepositories';
 
-const workspaceHierarchyKey = (workspaceId: number) => ['workspaces', workspaceId, 'hierarchy'] as const;
-const indexingJobsKey = (workspaceId: number) => ['workspaces', workspaceId, 'indexing-jobs'] as const;
-
-/**
- * status is a free string on the backend (not tied to BranchIndexingStatus),
- * so "in flight" is inferred from progress_pct/error_message rather than
- * matching specific status strings.
- */
-export function isJobInFlight(job: IndexingJobResponse): boolean {
-  return job.progress_pct < 100 && !job.error_message;
+/** One page of a workspace's indexing jobs, newest first; polls while a job on the page is running. */
+export function useWorkspaceIndexingJobsQuery(workspaceId: number, page: number, perPage = 20) {
+  return useQuery({
+    queryKey: [...indexingJobsKey(workspaceId), { page, perPage }],
+    queryFn: () => listWorkspaceIndexingJobsApi(workspaceId, { page, per_page: perPage }),
+    enabled: Number.isFinite(workspaceId),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) =>
+      query.state.data?.items.some((job) => job.status === 'PROCESSING') ? 3000 : false,
+  });
 }
 
-export function useIndexingJobsQuery(workspaceId: number) {
-  return useQuery({
-    queryKey: indexingJobsKey(workspaceId),
-    queryFn: () => listIndexingJobsApi(workspaceId),
-    enabled: Number.isFinite(workspaceId),
-    refetchInterval: (query) => (query.state.data?.some(isJobInFlight) ? 3000 : false),
+/** Indexes the head commit of one repository; `force` re-indexes an already indexed head. */
+export function useTriggerRepositoryIndexMutation(workspaceId: number) {
+  const invalidate = useInvalidateRepositories(workspaceId);
+  return useMutation({
+    mutationFn: ({ repositoryId, force }: { repositoryId: number; force?: boolean }) =>
+      triggerRepositoryIndexApi(repositoryId, force ? { force: true } : undefined),
+    onSuccess: invalidate,
   });
 }
 
 export function useTriggerWorkspaceIndexMutation(workspaceId: number) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateRepositories(workspaceId);
   return useMutation({
-    mutationFn: () => triggerWorkspaceIndexApi(workspaceId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: workspaceHierarchyKey(workspaceId) });
-      void queryClient.invalidateQueries({ queryKey: indexingJobsKey(workspaceId) });
-    },
+    mutationFn: (data?: TriggerWorkspaceIndexingRequest) => triggerWorkspaceIndexApi(workspaceId, data),
+    onSuccess: invalidate,
   });
 }

@@ -1,209 +1,240 @@
-from sqlalchemy import select
+"""Indexing jobs: triggering, listing and the shared enqueue rule."""
+
+from collections.abc import Sequence
+
+from sqlalchemy import ColumnElement, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.model.user import User
 from app.core import AppException, ErrorCode
-from app.enums import BranchIndexingStatus, IndexingJobStatus
-from app.model.branch import Branch
+from app.enums import IndexingJobStatus, RepositoryIndexStatus
 from app.model.indexing_job import IndexingJob
-from app.model.member import Member
-from app.model.workspace import Workspace
-from app.model.workspace_branch import WorkspaceBranch
+from app.model.project import Project
 from app.model.repository import Repository
-from app.schemas.indexing import IndexingJobResponse
-from app.repository_manager.resolver import resolve_repository_installation_id
-from app.tasks import index_branch_task
-from app.util.git_util import get_latest_commit_hash
+from app.model.user import User
+from app.schemas.indexing import (
+    IndexingJobResponse,
+    SkippedRepository,
+    WorkspaceIndexingResult,
+)
+from app.services.access_control import (
+    assert_repository_access,
+    assert_workspace_access,
+    get_accessible_workspace_ids,
+)
+from app.services.index_status import get_repository_index_states
+from app.tasks import index_repository_task
+
+
+class IndexingRejectedError(AppException):
+    """Raised when an indexing job cannot be started; ``reason`` is machine readable."""
+
+    def __init__(self, reason: str, error_code: ErrorCode, message: str) -> None:
+        super().__init__(error_code=error_code, message=message)
+        self.reason = reason
+
+
+async def enqueue_repository_index(
+    db: AsyncSession, repo: Repository, *, force: bool = False
+) -> IndexingJob:
+    """Start indexing the head commit of a repository, without any access check.
+
+    Shared by the REST API, the GitHub push webhook and the indexing task itself
+    (auto-index of a head that moved during a job). The job for
+    ``(repo_id, head_commit_sha)`` is reused when it exists, so retrying a failed
+    commit or re-indexing it never creates a second row.
+
+    The session is committed: commit or flush the caller's own changes before
+    calling, since a conflict rolls the session back.
+
+    Args:
+        db (AsyncSession): Async database session.
+        repo (Repository): Repository to index.
+        force (bool, optional): Re-index even if every project is already indexed
+            at the head commit. Defaults to False.
+
+    Returns:
+        IndexingJob: The PROCESSING job handed to the worker.
+
+    Raises:
+        IndexingRejectedError: ``PROCESSING`` if the repository already has a running
+            job, ``NO_PROJECTS`` if it has no project, ``UP_TO_DATE`` if the head is
+            already indexed and ``force`` is False.
+    """
+    running = await db.scalar(
+        select(IndexingJob).where(
+            IndexingJob.repo_id == repo.id,
+            IndexingJob.status == IndexingJobStatus.PROCESSING,
+        )
+    )
+    if running is not None:
+        raise _already_running(repo, running.commit_sha)
+
+    projects = list(await db.scalars(select(Project).where(Project.repo_id == repo.id)))
+    if not projects:
+        raise IndexingRejectedError(
+            "NO_PROJECTS",
+            ErrorCode.BAD_REQUEST,
+            f"Repository {repo.id} has no project configured to index.",
+        )
+
+    head_sha = repo.head_commit_sha
+    job = await db.scalar(
+        select(IndexingJob).where(
+            IndexingJob.repo_id == repo.id, IndexingJob.commit_sha == head_sha
+        )
+    )
+    if job is None:
+        job = IndexingJob(
+            repo_id=repo.id,
+            commit_sha=head_sha,
+            status=IndexingJobStatus.PROCESSING,
+            progress_pct=0,
+        )
+        db.add(job)
+    else:
+        up_to_date = all(p.indexed_commit_sha == head_sha for p in projects)
+        if job.status == IndexingJobStatus.SUCCESS and up_to_date and not force:
+            raise IndexingRejectedError(
+                "UP_TO_DATE",
+                ErrorCode.ACTION_ALREADY_PERFORMED,
+                f"Commit {head_sha[:12]} of repository {repo.id} is already indexed.",
+            )
+        job.status = IndexingJobStatus.PROCESSING
+        job.progress_pct = 0
+        job.error_message = None
+
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Another request started a job for this repository in the meantime.
+        await db.rollback()
+        raise _already_running(repo, head_sha) from None
+
+    index_repository_task.delay(job.id)
+    return job
+
+
+def _already_running(repo: Repository, commit_sha: str) -> IndexingRejectedError:
+    return IndexingRejectedError(
+        "PROCESSING",
+        ErrorCode.ACTION_CONFLICT,
+        f"Repository {repo.id} is already indexing commit {commit_sha[:12]}.",
+    )
 
 
 class IndexingService:
+    """Indexing endpoints for an authenticated user."""
+
     def __init__(self, session: AsyncSession, current_user: User) -> None:
         self.session = session
         self.current_user = current_user
 
-    async def _check_workspace_access(self, workspace_id: int) -> Workspace:
-        stmt = select(Workspace).where(Workspace.id == workspace_id)
-        res = await self.session.scalars(stmt)
-        workspace = res.one_or_none()
-        if workspace is None:
-            raise AppException(
-                error_code=ErrorCode.RESOURCE_NOT_FOUND,
-                message="Workspace not found",
-            )
-        if workspace.owner_id == self.current_user.id:
-            return workspace
-
-        member_stmt = select(Member).where(
-            Member.workspace_id == workspace_id,
-            Member.user_id == self.current_user.id,
-        )
-        member_res = await self.session.scalars(member_stmt)
-        if member_res.one_or_none() is None:
-            raise AppException(
-                error_code=ErrorCode.FORBIDDEN,
-                message="Access denied. You are not a member of this workspace.",
-            )
-        return workspace
-
-    async def trigger_branch_indexing(
-        self,
-        workspace_id: int,
-        branch_id: int,
+    async def trigger_repository_indexing(
+        self, repo_id: int, force: bool = False
     ) -> IndexingJobResponse:
-        await self._check_workspace_access(workspace_id)
-
-        branch_stmt = (
-            select(Branch)
-            .join(WorkspaceBranch, Branch.id == WorkspaceBranch.branch_id)
-            .where(
-                Branch.id == branch_id,
-                WorkspaceBranch.workspace_id == workspace_id,
-            )
-        )
-        branch_res = await self.session.scalars(branch_stmt)
-        branch = branch_res.one_or_none()
-        if branch is None:
-            raise AppException(
-                error_code=ErrorCode.RESOURCE_NOT_FOUND,
-                message=f"Branch with ID {branch_id} not found in this workspace.",
-            )
-
-        repo_stmt = select(Repository).where(Repository.id == branch.repository_id)
-        repo_res = await self.session.scalars(repo_stmt)
-        repo = repo_res.one_or_none()
-        if repo is None:
-            raise AppException(
-                error_code=ErrorCode.RESOURCE_NOT_FOUND,
-                message=f"Repository for branch {branch_id} not found.",
-            )
-
-        # Resolve GitHub App installation_id for private repository access
-        installation_id = await resolve_repository_installation_id(
-            db=self.session, repo=repo, workspace_id=workspace_id
-        )
-
-        new_commit_hashed = get_latest_commit_hash(
-            repo_url=repo.git_url,
-            branch_name=branch.branch_name,
-            installation_id=installation_id,
-        )
-        if new_commit_hashed and new_commit_hashed != "HEAD":
-            branch.commit_hashed = new_commit_hashed
-
-        if branch.indexing_status == BranchIndexingStatus.INDEXING:
-            raise AppException(
-                error_code=ErrorCode.ACTION_CONFLICT,
-                message="Branch is currently being indexed. Please wait for current process to complete.",
-            )
-
-        if branch.indexing_status == BranchIndexingStatus.FAILED:
-            latest_job_stmt = (
-                select(IndexingJob)
-                .where(
-                    IndexingJob.workspace_id == workspace_id,
-                    IndexingJob.branch_id == branch_id,
-                )
-                .order_by(IndexingJob.created_at.desc())
-            )
-            latest_job_res = await self.session.scalars(latest_job_stmt)
-            latest_job = latest_job_res.first()
-
-            if latest_job is not None:
-                job = latest_job
-                job.status = IndexingJobStatus.PENDING
-                job.error_message = None
-                branch.indexing_status = BranchIndexingStatus.INDEXING
-                await self.session.flush()
-                index_branch_task.delay(workspace_id, branch.id, job.id)
-                await self.session.commit()
-                await self.session.refresh(job)
-                return IndexingJobResponse.model_validate(job)
-
-        if branch.indexing_status == BranchIndexingStatus.INDEXED:
-            raise AppException(
-                error_code=ErrorCode.ACTION_ALREADY_PERFORMED,
-                message="Branch is already indexed and commit hash has not changed.",
-            )
-
-        branch.indexing_status = BranchIndexingStatus.INDEXING
-        job = IndexingJob(
-            workspace_id=workspace_id,
-            branch_id=branch_id,
-            status=IndexingJobStatus.PENDING,
-            progress_pct=0,
-        )
-        self.session.add(job)
-        await self.session.flush()
-
-        index_branch_task.delay(workspace_id, branch.id, job.id)
-        await self.session.commit()
-        await self.session.refresh(job)
-
+        """Index the head commit of one repository."""
+        repo = await assert_repository_access(self.session, self.current_user, repo_id)
+        job = await enqueue_repository_index(self.session, repo, force=force)
         return IndexingJobResponse.model_validate(job)
 
     async def trigger_workspace_indexing(
-        self, workspace_id: int
-    ) -> list[IndexingJobResponse]:
-        await self._check_workspace_access(workspace_id)
+        self, workspace_id: int, only_outdated: bool = True
+    ) -> WorkspaceIndexingResult:
+        """Index the head commit of every repository of a workspace."""
+        await assert_workspace_access(self.session, self.current_user, workspace_id)
 
-        branches_stmt = (
-            select(Branch)
-            .join(WorkspaceBranch, Branch.id == WorkspaceBranch.branch_id)
-            .where(WorkspaceBranch.workspace_id == workspace_id)
+        repos = list(
+            await self.session.scalars(
+                select(Repository)
+                .where(Repository.workspace_id == workspace_id)
+                .order_by(Repository.id)
+            )
         )
-        branches_res = await self.session.scalars(branches_stmt)
-        branches = list(branches_res.all())
-        if not branches:
+        states = await get_repository_index_states(self.session, repos)
+        wanted = {
+            RepositoryIndexStatus.UNINDEXED,
+            RepositoryIndexStatus.OUTDATED,
+            RepositoryIndexStatus.FAILED,
+        }
+
+        result = WorkspaceIndexingResult()
+        for repo in repos:
+            if only_outdated and states[repo.id].status not in wanted:
+                continue
+            try:
+                job = await enqueue_repository_index(self.session, repo)
+            except IndexingRejectedError as exc:
+                result.skipped.append(
+                    SkippedRepository(repo_id=repo.id, reason=exc.reason)
+                )
+            else:
+                result.created.append(IndexingJobResponse.model_validate(job))
+        return result
+
+    async def list_repository_jobs(
+        self,
+        repo_id: int,
+        page: int = 1,
+        per_page: int = 20,
+        status: IndexingJobStatus | None = None,
+    ) -> tuple[list[IndexingJobResponse], int]:
+        """List the jobs of one repository, newest first."""
+        await assert_repository_access(self.session, self.current_user, repo_id)
+        return await self._list_jobs(
+            [IndexingJob.repo_id == repo_id], page, per_page, status
+        )
+
+    async def list_workspace_jobs(
+        self,
+        workspace_id: int,
+        page: int = 1,
+        per_page: int = 20,
+        status: IndexingJobStatus | None = None,
+    ) -> tuple[list[IndexingJobResponse], int]:
+        """List the jobs of every repository of a workspace, newest first."""
+        await assert_workspace_access(self.session, self.current_user, workspace_id)
+        repo_ids = select(Repository.id).where(Repository.workspace_id == workspace_id)
+        return await self._list_jobs(
+            [IndexingJob.repo_id.in_(repo_ids)], page, per_page, status
+        )
+
+    async def get_job(self, job_id: int) -> IndexingJobResponse:
+        """Return one job, if the user can access its repository."""
+        row = (
+            await self.session.execute(
+                select(IndexingJob, Repository.workspace_id)
+                .join(Repository, IndexingJob.repo_id == Repository.id)
+                .where(IndexingJob.id == job_id)
+            )
+        ).one_or_none()
+        accessible = await get_accessible_workspace_ids(self.session, self.current_user)
+        if row is None or row[1] not in accessible:
             raise AppException(
-                error_code=ErrorCode.BAD_REQUEST,
-                message="No branches registered in this workspace to index.",
+                error_code=ErrorCode.RESOURCE_NOT_FOUND,
+                message=f"Indexing job {job_id} not found.",
             )
+        return IndexingJobResponse.model_validate(row[0])
 
-        jobs: list[IndexingJob] = []
-        for branch in branches:
-            repo_stmt = select(Repository).where(Repository.id == branch.repository_id)
-            repo = (await self.session.scalars(repo_stmt)).one_or_none()
-            if repo is not None:
-                inst_id = await resolve_repository_installation_id(
-                    db=self.session, repo=repo, workspace_id=workspace_id
-                )
-                commit_hash = get_latest_commit_hash(
-                    repo_url=repo.git_url,
-                    branch_name=branch.branch_name,
-                    installation_id=inst_id,
-                )
-                if commit_hash and commit_hash != "HEAD":
-                    branch.commit_hashed = commit_hash
+    async def _list_jobs(
+        self,
+        conditions: Sequence[ColumnElement[bool]],
+        page: int,
+        per_page: int,
+        status: IndexingJobStatus | None,
+    ) -> tuple[list[IndexingJobResponse], int]:
+        where = list(conditions)
+        if status is not None:
+            where.append(IndexingJob.status == status)
 
-            branch.indexing_status = BranchIndexingStatus.INDEXING
-            job = IndexingJob(
-                workspace_id=workspace_id,
-                branch_id=branch.id,
-                status=IndexingJobStatus.PENDING,
-                progress_pct=0,
-            )
-            self.session.add(job)
-            await self.session.flush()
-
-            index_branch_task.delay(workspace_id, branch.id, job.id)
-            jobs.append(job)
-
-        await self.session.commit()
-        for j in jobs:
-            await self.session.refresh(j)
-
-        return [IndexingJobResponse.model_validate(j) for j in jobs]
-
-    async def list_workspace_indexing_jobs(
-        self, workspace_id: int
-    ) -> list[IndexingJobResponse]:
-        await self._check_workspace_access(workspace_id)
-
-        stmt = (
-            select(IndexingJob)
-            .where(IndexingJob.workspace_id == workspace_id)
-            .order_by(IndexingJob.created_at.desc())
+        total = await self.session.scalar(
+            select(func.count()).select_from(IndexingJob).where(*where)
         )
-        res = await self.session.scalars(stmt)
-        jobs = list(res.all())
-        return [IndexingJobResponse.model_validate(j) for j in jobs]
+        jobs = await self.session.scalars(
+            select(IndexingJob)
+            .where(*where)
+            .order_by(IndexingJob.created_at.desc(), IndexingJob.id.desc())
+            .offset((page - 1) * per_page)
+            .limit(per_page)
+        )
+        return [IndexingJobResponse.model_validate(j) for j in jobs], total or 0

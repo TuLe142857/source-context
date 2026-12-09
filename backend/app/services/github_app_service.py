@@ -5,25 +5,31 @@ import hmac
 import json
 import logging
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import quote, unquote, urlencode
 
 from redis.exceptions import RedisError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.error_code import ErrorCode
 from app.core.exceptions import AppException
 from app.infra.redis import get_redis_async_client
-from app.enums import BranchIndexingStatus, IndexingJobStatus
-from app.model.branch import Branch
-from app.model.indexing_job import IndexingJob
 from app.model.repository import Repository
 from app.model.user import User
 from app.model.workspace import Workspace
-from app.schemas.webhook import GitHubStatusResponse, GitHubWebhookResponse
-from app.services.branch_service import BranchService
-from app.tasks.indexing import index_branch_task
+from app.repository_manager.exceptions import InvalidGitHubUrlError
+from app.repository_manager.github_url import normalize_git_url
+from app.schemas.webhook import (
+    GitHubInstallationInfoResponse,
+    GitHubStatusResponse,
+    GitHubWebhookResponse,
+)
+from app.services.access_control import assert_workspace_access
+from app.services.indexing_service import (
+    IndexingRejectedError,
+    enqueue_repository_index,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +137,8 @@ class GitHubAppService:
     ) -> GitHubWebhookResponse:
         """Processes incoming GitHub webhook events.
 
-        Handles push events, installation deletions, and repository attachments.
+        Handles push events and installation lifecycle events. Repositories are
+        never added automatically: users add them to a workspace manually.
 
         Args:
             event (str | None): Event name from X-GitHub-Event header.
@@ -143,54 +150,7 @@ class GitHubAppService:
         logger.info("Handling GitHub webhook event: %s", event)
 
         if event == "push":
-            ref = payload.get("ref", "")
-            if not ref.startswith("refs/heads/"):
-                return GitHubWebhookResponse(
-                    status="ignored", reason="not a branch push"
-                )
-
-            branch_name = ref[len("refs/heads/") :]
-            clone_url = payload.get("repository", {}).get("clone_url")
-            new_commit_hash = payload.get("after")
-
-            if not clone_url or not new_commit_hash:
-                return GitHubWebhookResponse(
-                    status="ignored",
-                    reason="missing repository details or commit hash",
-                )
-
-            repo_stmt = select(Repository).where(Repository.git_url == clone_url)
-            repo_res = await self.session.execute(repo_stmt)
-            repo_obj = repo_res.scalar_one_or_none()
-
-            if not repo_obj:
-                repo_stmt = select(Repository).where(
-                    Repository.git_url == clone_url.removesuffix(".git")
-                )
-                repo_res = await self.session.execute(repo_stmt)
-                repo_obj = repo_res.scalar_one_or_none()
-                if not repo_obj:
-                    return GitHubWebhookResponse(
-                        status="ignored", reason="repository not found in system"
-                    )
-
-            branch_stmt = select(Branch).where(
-                Branch.repository_id == repo_obj.id,
-                Branch.branch_name == branch_name,
-            )
-            branch_res = await self.session.execute(branch_stmt)
-            branches = list(branch_res.scalars().all())
-
-            updated_count = 0
-            for branch in branches:
-                if branch.indexing_status == BranchIndexingStatus.INDEXED:
-                    branch.indexing_status = BranchIndexingStatus.OUTDATED
-                    updated_count += 1
-
-            await self.session.commit()
-            return GitHubWebhookResponse(
-                status="ok", branches_updated_to_outdated=updated_count
-            )
+            return await self._handle_push(payload)
 
         action = payload.get("action")
         installation_id = payload.get("installation", {}).get("id")
@@ -216,31 +176,20 @@ class GitHubAppService:
                 )
             return GitHubWebhookResponse(status="ok", message="installation unlinked")
 
-        account = payload.get("installation", {}).get("account", {})
-        gh_username = account.get("login") or payload.get("sender", {}).get("login")
-
-        repos: list[dict[str, Any]] = []
-        if event == "installation_repositories" and action == "added":
-            repos = payload.get("repositories_added", [])
-        elif event == "installation" and action in (
-            "created",
-            "added",
-            "new_permissions",
-        ):
-            repos = payload.get("repositories", [])
-        elif event == "installation_repositories" and action == "removed":
-            return GitHubWebhookResponse(
-                status="ok", message="repositories removed event received"
-            )
-        else:
+        if event not in ("installation", "installation_repositories"):
             return GitHubWebhookResponse(
                 status="ignored",
                 reason=f"unhandled event/action: {event}/{action}",
             )
 
+        # Repositories are never added automatically: users add them to a
+        # workspace themselves. Only the GitHub account name is recorded.
+        account = payload.get("installation", {}).get("account", {})
+        gh_username = account.get("login") or payload.get("sender", {}).get("login")
+
         try:
             redis_client = get_redis_async_client()
-            cache_data = json.dumps({"username": gh_username, "repos": repos})
+            cache_data = json.dumps({"username": gh_username})
             await redis_client.setex(
                 f"github_installation:{installation_id}", 3600, cache_data
             )
@@ -266,72 +215,87 @@ class GitHubAppService:
 
         if gh_username and user.github_username != gh_username:
             user.github_username = gh_username
-
-        if not repos:
             await self.session.commit()
+
+        return GitHubWebhookResponse(status="ok", message="installation recorded")
+
+    async def _handle_push(self, payload: dict[str, Any]) -> GitHubWebhookResponse:
+        """Moves ``head_commit_sha`` of every tracked copy of the pushed branch.
+
+        Every workspace tracking the branch has its own repository row; all of
+        them are updated, and those with ``auto_index`` start indexing the new head.
+
+        Args:
+            payload (dict[str, Any]): Parsed ``push`` event payload.
+
+        Returns:
+            GitHubWebhookResponse: Number of repositories updated and jobs started.
+        """
+        ref = payload.get("ref", "")
+        if not ref.startswith("refs/heads/"):
+            return GitHubWebhookResponse(status="ignored", reason="not a branch push")
+
+        branch_name = ref[len("refs/heads/") :]
+        repository = payload.get("repository", {})
+        repo_url = repository.get("html_url") or repository.get("clone_url")
+        new_commit_sha = payload.get("after")
+
+        if not repo_url or not new_commit_sha:
             return GitHubWebhookResponse(
-                status="ok", message="user updated; no repositories to process"
+                status="ignored",
+                reason="missing repository details or commit hash",
+            )
+        if payload.get("deleted") or set(new_commit_sha) == {"0"}:
+            return GitHubWebhookResponse(status="ignored", reason="branch deleted")
+
+        try:
+            git_url = normalize_git_url(repo_url)
+        except InvalidGitHubUrlError:
+            return GitHubWebhookResponse(
+                status="ignored", reason="unsupported repository url"
             )
 
-        ws_stmt = select(Workspace).where(Workspace.owner_id == user.id)
-        ws_res = await self.session.execute(ws_stmt)
-        workspaces = list(ws_res.scalars().all())
-
-        if not workspaces:
-            await self.session.commit()
-            logger.info("User %s has no workspaces to attach repositories to", user.id)
-            return GitHubWebhookResponse(
-                status="ok",
-                message="repositories associated with user; no workspaces found",
+        result = await self.session.execute(
+            update(Repository)
+            .where(
+                Repository.git_url == git_url,
+                Repository.branch_name == branch_name,
+                Repository.head_commit_sha != new_commit_sha,
             )
-
-        branch_service = BranchService(session=self.session)
-        tracked_count = 0
-
-        for workspace in workspaces:
-            for repo in repos:
-                name = repo.get("name")
-                clone_url = repo.get("clone_url")
-                default_branch = repo.get("default_branch", "main")
-
-                if not name or not clone_url:
-                    continue
-
-                repo_obj = await branch_service.attach_repository_db(
-                    workspace_id=workspace.id,
-                    git_url=clone_url,
-                    repo_name=name,
-                    branch_names=[default_branch],
-                    user_id=user.id,
-                )
-
-                branch_stmt = select(Branch).where(
-                    Branch.repository_id == repo_obj.id,
-                    Branch.branch_name == default_branch,
-                )
-                branch_res = await self.session.execute(branch_stmt)
-                branch_obj = branch_res.scalar_one_or_none()
-
-                if (
-                    branch_obj
-                    and branch_obj.indexing_status != BranchIndexingStatus.INDEXING
-                ):
-                    branch_obj.indexing_status = BranchIndexingStatus.INDEXING
-
-                    job = IndexingJob(
-                        workspace_id=workspace.id,
-                        branch_id=branch_obj.id,
-                        status=IndexingJobStatus.PENDING,
-                        progress_pct=0,
-                    )
-                    self.session.add(job)
-                    await self.session.flush()
-
-                    index_branch_task.delay(workspace.id, branch_obj.id, job.id)
-                    tracked_count += 1
-
+            .values(head_commit_sha=new_commit_sha)
+            .returning(Repository.id)
+            .execution_options(synchronize_session=False)
+        )
+        updated_ids = list(result.scalars())
         await self.session.commit()
-        return GitHubWebhookResponse(status="ok", repositories_tracked=tracked_count)
+
+        jobs_triggered = 0
+        if updated_ids:
+            auto_index_repos = list(
+                await self.session.scalars(
+                    select(Repository)
+                    .where(
+                        Repository.id.in_(updated_ids),
+                        Repository.auto_index.is_(True),
+                    )
+                    .execution_options(populate_existing=True)
+                )
+            )
+            for repo in auto_index_repos:
+                try:
+                    await enqueue_repository_index(self.session, repo)
+                    jobs_triggered += 1
+                except IndexingRejectedError as exc:
+                    # A running job picks the new head up when it ends.
+                    logger.info(
+                        "Push on repo_id=%d not indexed now: %s", repo.id, exc.reason
+                    )
+
+        return GitHubWebhookResponse(
+            status="ok",
+            repositories_updated=len(updated_ids),
+            jobs_triggered=jobs_triggered,
+        )
 
     async def complete_installation(
         self,
@@ -340,7 +304,8 @@ class GitHubAppService:
     ) -> str:
         """Handles GitHub App installation completion callback.
 
-        Associates installation with SaaS user and triggers repository ingestion.
+        Associates the installation with the SaaS user. Repositories are not added:
+        the user adds them to a workspace manually.
 
         Args:
             installation_id (int | None): The GitHub App installation ID.
@@ -412,22 +377,6 @@ class GitHubAppService:
                 gh_username = cached_data.get("username")
                 if gh_username:
                     user.github_username = gh_username
-
-                cached_repos = cached_data.get("repos", [])
-                if cached_repos and workspace_id:
-                    branch_service = BranchService(session=self.session)
-                    for repo in cached_repos:
-                        name = repo.get("name")
-                        clone_url = repo.get("clone_url")
-                        default_branch = repo.get("default_branch", "main")
-                        if name and clone_url:
-                            await branch_service.attach_repository_db(
-                                workspace_id=workspace_id,
-                                git_url=clone_url,
-                                repo_name=name,
-                                branch_names=[default_branch],
-                                user_id=user.id,
-                            )
         except (RedisError, ConnectionError, json.JSONDecodeError) as exc:
             logger.debug("Redis lookup for cached installation failed: %s", exc)
 
@@ -436,6 +385,42 @@ class GitHubAppService:
         if workspace_id:
             return f"{settings.frontend_url}/workspaces/{workspace_id}?github_connected=true"
         return f"{settings.frontend_url}/workspaces?github_connected=true"
+
+    async def get_installation_info(
+        self, user: User, workspace_id: int | None = None
+    ) -> GitHubInstallationInfoResponse:
+        """Returns the configured GitHub App and the URL to install it for ``user``.
+
+        The URL carries the ``state`` that the installation callback reads to link
+        the installation to ``user`` and redirect back to ``workspace_id``.
+
+        Args:
+            user (User): Authenticated user who will install the App.
+            workspace_id (int | None, optional): Workspace to return to after the
+                installation. Defaults to None (workspace list).
+
+        Returns:
+            GitHubInstallationInfoResponse: App id, App name and installation URL.
+
+        Raises:
+            AppException: If ``workspace_id`` is given and not accessible to ``user``.
+        """
+        if workspace_id is not None:
+            await assert_workspace_access(self.session, user, workspace_id)
+
+        app_name = settings.github.app_name
+        state = json.dumps(
+            {"user_id": user.id, "workspace_id": workspace_id}, separators=(",", ":")
+        )
+        installation_url = (
+            f"https://github.com/apps/{quote(app_name, safe='')}/installations/new?"
+            + urlencode({"state": state})
+        )
+        return GitHubInstallationInfoResponse(
+            app_id=settings.github.app_id,
+            app_name=app_name,
+            installation_url=installation_url,
+        )
 
     def get_status(self, user: User) -> GitHubStatusResponse:
         """Retrieves GitHub App installation status for the specified user.
@@ -490,7 +475,7 @@ class GitHubAppService:
         Args:
             user (User): The authenticated user.
             installation_id (int): GitHub App installation ID.
-            workspace_id (int | None, optional): Optional workspace context. Defaults to None.
+            workspace_id (int | None, optional): Unused; kept for API compatibility.
 
         Returns:
             GitHubStatusResponse: Updated status.
@@ -518,22 +503,6 @@ class GitHubAppService:
                 gh_username = cached_data.get("username")
                 if gh_username:
                     user.github_username = gh_username
-
-                cached_repos = cached_data.get("repos", [])
-                if cached_repos and workspace_id:
-                    branch_service = BranchService(session=self.session)
-                    for repo in cached_repos:
-                        name = repo.get("name")
-                        clone_url = repo.get("clone_url")
-                        default_branch = repo.get("default_branch", "main")
-                        if name and clone_url:
-                            await branch_service.attach_repository_db(
-                                workspace_id=workspace_id,
-                                git_url=clone_url,
-                                repo_name=name,
-                                branch_names=[default_branch],
-                                user_id=user.id,
-                            )
         except (RedisError, ConnectionError, json.JSONDecodeError) as exc:
             logger.debug("Redis lookup for cached installation failed: %s", exc)
 

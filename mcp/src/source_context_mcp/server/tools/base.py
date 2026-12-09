@@ -17,7 +17,8 @@ def register_tools(mcp: MCPServer) -> None:
         "list_repositories: if it returns the IDs you need, use them directly and skip the listing tools. "
         "The path is looked up exactly as given (no parent-directory matching). 'matched' is false when no mapping "
         "exists for the path. A null value means it is not mapped: use the listing tools for that value. "
-        "The branch is not returned: determine it from the local git checkout yourself."
+        "A repository_id identifies one tracked branch; if the local checkout is on another branch, use "
+        "list_repositories to find the repository with the matching branch_name."
     )
     async def get_path_mapping(
         ctx: Context[AppContext],
@@ -44,8 +45,10 @@ def register_tools(mcp: MCPServer) -> None:
         return res.result()
 
     @mcp.tool(
-        description="List all repositories in a workspace. If you only need the repository of the current project, "
-        "call get_path_mapping first; use this only when it returns a null repository_id."
+        description="List all repositories in a workspace. Each repository is ONE tracked branch of a GitHub "
+        "repository (see branch_name), so the same GitHub repository appears once per tracked branch. "
+        "If you only need the repository of the current project, call get_path_mapping first; use this only "
+        "when it returns a null repository_id."
     )
     async def list_repositories(
         client: ApiClientDep,
@@ -54,32 +57,12 @@ def register_tools(mcp: MCPServer) -> None:
         res = await client.post("/general/repositories", {"workspace_id": workspace_id})
         return res.result()
 
-    @mcp.tool(description="List all branches in a repository.")
-    async def list_branches(
-        client: ApiClientDep,
-        workspace_id: Annotated[int, Field(description="Workspace ID.", ge=1)],
-        repository_id: Annotated[int, Field(description="Repository ID.", ge=1)],
-    ) -> Any:
-        req_body = {
-            "workspace_id": workspace_id,
-            "repository_id": repository_id,
-        }
-        res = await client.post("/general/branches", req_body)
-        return res.result()
-
-    @mcp.tool(description="List all projects on a branch.")
+    @mcp.tool(description="List all projects (root directory + language) of a repository.")
     async def list_projects(
         client: ApiClientDep,
-        workspace_id: Annotated[int, Field(description="Workspace ID.", ge=1)],
         repository_id: Annotated[int, Field(description="Repository ID.", ge=1)],
-        branch_name: Annotated[str, Field(description="Branch name.")],
     ) -> Any:
-        req_body = {
-            "workspace_id": workspace_id,
-            "repo_id": repository_id,
-            "branch_name": branch_name,
-        }
-        res = await client.post("/general/projects", req_body)
+        res = await client.post("/general/projects", {"repository_id": repository_id})
         return res.result()
 
     @mcp.tool(
