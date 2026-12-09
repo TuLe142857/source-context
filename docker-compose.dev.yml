@@ -2,9 +2,8 @@ services:
   frontend:
     image: source-context/frontend:dev
     environment:
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
-      VITE_BACKEND_URL: http://backend:8000
-      VITE_GITHUB_APP_NAME: ${VITE_GITHUB_APP_NAME:-source-context}
+      # Reached by the browser, not by the container: must match the backend host port.
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api/v1}
     build:
       context: ./frontend
       target: dev

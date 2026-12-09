@@ -29,7 +29,7 @@ class QueryResult:
     identifiers: list[str]
     formatted_embed_text: str | None
     payload: dict[str, Any] | None = None
-    branch_id: int | None = None
+    repo_id: int | None = None
     workspace_id: int | None = None
 
 
@@ -60,7 +60,7 @@ class CodeRetriever:
         self,
         query: str,
         top_k: int = 5,
-        branch_id: int | None = None,
+        repo_id: int | None = None,
         workspace_id: int | None = None,
     ) -> list[QueryResult]:
         """Embeds natural language search query and retrieves top-k results from Qdrant.
@@ -68,7 +68,7 @@ class CodeRetriever:
         Args:
             query (str): Natural language search prompt/query.
             top_k (int): Number of top search results to return (default 5).
-            branch_id (int | None): Optional target branch ID filter.
+            repo_id (int | None): Optional target repository ID filter.
             workspace_id (int | None): Optional target workspace ID filter.
 
         Returns:
@@ -81,18 +81,18 @@ class CodeRetriever:
             return []
 
         logger.info(
-            "Searching Qdrant collection '%s' for query: '%s' (top_k=%d, workspace_id=%s, branch_id=%s)...",
+            "Searching Qdrant collection '%s' for query: '%s' (top_k=%d, workspace_id=%s, repo_id=%s)...",
             self.collection_name,
             query,
             top_k,
             workspace_id,
-            branch_id,
+            repo_id,
         )
 
         # 1. Embed search query
         query_vector = list(self.embedder.embed_query(query))
 
-        # 2. Build filter conditions if workspace_id or branch_id is specified
+        # 2. Build filter conditions if workspace_id or repo_id is specified
         conditions: list[Any] = []
         if workspace_id is not None:
             conditions.append(
@@ -101,11 +101,11 @@ class CodeRetriever:
                     match=MatchValue(value=workspace_id),
                 )
             )
-        if branch_id is not None:
+        if repo_id is not None:
             conditions.append(
                 FieldCondition(
-                    key="branch_id",
-                    match=MatchValue(value=branch_id),
+                    key="repo_id",
+                    match=MatchValue(value=repo_id),
                 )
             )
         query_filter = Filter(must=conditions) if conditions else None
@@ -150,7 +150,7 @@ class CodeRetriever:
                 identifiers=payload.get("identifiers", []),
                 formatted_embed_text=payload.get("formatted_embed_text"),
                 payload=None,
-                branch_id=payload.get("branch_id"),
+                repo_id=payload.get("repo_id"),
                 workspace_id=payload.get("workspace_id"),
             )
             results.append(res)

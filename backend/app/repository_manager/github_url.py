@@ -99,6 +99,26 @@ class GitHubUrlParser:
         )
 
 
+def normalize_git_url(repository_url: str) -> str:
+    """Return the canonical form of a GitHub repository URL.
+
+    Every URL stored in ``repositories.git_url`` or compared with it goes through
+    this function, so ``https://github.com/Owner/Repo.git`` and
+    ``https://www.github.com/owner/repo/`` match the same row.
+
+    Args:
+        repository_url (str): GitHub HTTPS URL, with or without ``.git``.
+
+    Returns:
+        str: ``https://github.com/<owner>/<repo>`` in lower case.
+
+    Raises:
+        InvalidGitHubUrlError: If the URL is not a supported GitHub repository URL.
+    """
+    ref = GitHubUrlParser.parse(repository_url)
+    return f"https://github.com/{ref.owner}/{ref.repository}".lower()
+
+
 def fetch_github_branches(owner: str, repository: str) -> list[str]:
     """Fetch remote branch names from GitHub API for a public repository.
 

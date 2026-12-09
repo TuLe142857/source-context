@@ -3,30 +3,58 @@
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import (
+    DateTime,
+    Enum as SQLEnum,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
+from app.enums import IndexingJobStatus
 
 if TYPE_CHECKING:
-    from app.model.branch import Branch
-    from app.model.workspace import Workspace
+    from app.model.repository import Repository
 
 
 class IndexingJob(Base):
-    """IndexingJob database model representing background indexing tasks per branch."""
+    """Indexing of one commit of a repository branch.
+
+    At most one job exists per ``(repo_id, commit_sha)``: re-indexing the same
+    commit reuses the row. At most one job per repository is ``PROCESSING`` at a
+    time, so two jobs never write the same projects' graph concurrently.
+    """
 
     __tablename__ = "indexing_jobs"
+    __table_args__ = (
+        UniqueConstraint("repo_id", "commit_sha", name="uq_indexing_jobs_repo_commit"),
+        Index(
+            "uq_indexing_jobs_one_processing_per_repo",
+            "repo_id",
+            unique=True,
+            postgresql_where=text("status = 'PROCESSING'"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    workspace_id: Mapped[int] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    repo_id: Mapped[int] = mapped_column(
+        ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False
     )
-    branch_id: Mapped[int] = mapped_column(
-        ForeignKey("branches.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    status: Mapped[str] = mapped_column(
-        String(50), default="PENDING", nullable=False, index=True
+    commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[IndexingJobStatus] = mapped_column(
+        SQLEnum(
+            IndexingJobStatus,
+            name="indexing_job_status_enum",
+            native_enum=False,
+        ),
+        nullable=False,
+        default=IndexingJobStatus.PROCESSING,
+        index=True,
     )
     progress_pct: Mapped[int] = mapped_column(default=0, nullable=False)
     error_message: Mapped[str | None] = mapped_column(
@@ -47,7 +75,6 @@ class IndexingJob(Base):
     )
 
     # Relationships
-    workspace: Mapped["Workspace"] = relationship(
-        "Workspace", back_populates="indexing_jobs"
+    repository: Mapped["Repository"] = relationship(
+        "Repository", back_populates="indexing_jobs"
     )
-    branch: Mapped["Branch"] = relationship("Branch", back_populates="indexing_jobs")

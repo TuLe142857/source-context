@@ -7,8 +7,14 @@ import { ApiError, ErrorCode, type ApiErrorResponse } from './types/common';
  * The frontend never reads or stores a token itself; it only has to send
  * the cookies (`withCredentials`) and call /auth/refresh when the access
  * token is rejected.
+ *
+ * The API is always reached directly at VITE_API_BASE_URL (absolute URL,
+ * including /api/v1), in dev as in prod: there is no dev-server proxy.
  */
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const BASE_URL = import.meta.env.VITE_API_BASE_URL;
+if (!BASE_URL) {
+  throw new Error('VITE_API_BASE_URL is not set, e.g. http://localhost:8000/api/v1');
+}
 
 export const http = axios.create({
   baseURL: BASE_URL,
@@ -190,6 +196,10 @@ http.interceptors.response.use(
           errData.message ?? 'Request failed',
           response.status
         );
+      }
+      // Paginated endpoints: keep `meta` (see Paginated<T>) instead of dropping it.
+      if (isRecord(body.meta)) {
+        return { ...response, data: { items: body.data, meta: body.meta } };
       }
       return { ...response, data: body.data };
     }

@@ -14,13 +14,9 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  // No dev-server proxy: the app calls the API directly at VITE_API_BASE_URL, as in prod.
   server: {
-    proxy: {
-      '/api': {
-        target: process.env.VITE_BACKEND_URL || 'http://backend:8000',
-        changeOrigin: true,
-        secure: false,
-      }
-    }
+    host: "0.0.0.0",
+    allowedHosts: true,
   }
 })

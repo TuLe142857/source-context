@@ -1,12 +1,7 @@
-import asyncio
 import logging
-from pathlib import Path
 import subprocess
-import tempfile
 from urllib.parse import urlparse
 
-from app.model.branch import Branch
-from app.model.repository import Repository
 
 logger = logging.getLogger(__name__)
 
@@ -202,28 +197,3 @@ def get_repo_name(repo_url: str) -> str:
         raise ValueError("Invalid repository URL")
 
     return repo_name
-
-
-async def prepare_data(branch: Branch, repo: Repository) -> None:
-    """Prepares and clones Git repository metadata temporarily for indexing.
-
-    Args:
-        branch (Branch): Target branch model.
-        repo (Repository): Repository model.
-    """
-    with tempfile.TemporaryDirectory() as temp_dir:
-        Path(temp_dir)
-        clone_proc = await asyncio.create_subprocess_exec(
-            "git",
-            "clone",
-            "--filter=blob:none",
-            "--no-checkout",
-            "--single-branch",
-            "--branch",
-            branch.branch_name,
-            repo.git_url,
-            temp_dir,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        await clone_proc.communicate()

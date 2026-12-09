@@ -7,7 +7,7 @@ class CodeSearchRequest(BaseModel):
     """Payload schema for code retrieval request."""
 
     workspace_id: int = Field(..., description="Target Workspace ID", examples=[1])
-    branch_id: int = Field(..., description="Target Branch ID", examples=[1])
+    repo_id: int = Field(..., description="Target repository ID", examples=[1])
     query: str = Field(
         ...,
         min_length=1,
@@ -44,7 +44,7 @@ class CodeSearchResponse(BaseModel):
     """Response schema for code retrieval query."""
 
     workspace_id: int
-    branch_id: int
+    repo_id: int
     query: str
     total_hits: int
     results: list[CodeSearchResult]

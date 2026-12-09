@@ -12,7 +12,6 @@ from app.model.member import Member
 from app.model.repository import Repository
 from app.model.user import User
 from app.model.workspace import Workspace
-from app.model.workspace_repository import WorkspaceRepository
 from app.repository_manager.exceptions import RepositoryManagerError
 from app.repository_manager.github_url import GitHubUrlParser
 from app.repository_manager.manager import RepositoryManager
@@ -35,11 +34,15 @@ async def resolve_repository_installation_id(
     Args:
         db (AsyncSession): Active asynchronous database session.
         repo (Repository): Target repository model.
-        workspace_id (int | None, optional): Contextual workspace ID. Defaults to None.
+        workspace_id (int | None, optional): Contextual workspace ID. Defaults to
+            the repository's own workspace.
 
     Returns:
         int | None: Resolved GitHub App installation ID, or None if unavailable.
     """
+    if workspace_id is None:
+        workspace_id = repo.workspace_id
+
     # 1. Check the repository owner (user who registered/added this repository)
     if repo.added_by_user_id:
         user_stmt = select(User).where(User.id == repo.added_by_user_id)
@@ -90,13 +93,13 @@ async def resolve_repository_installation_id(
                 )
                 return m_user.github_installation_id
 
-    # 4. Check other workspaces linked to this repository
+    # 4. Check owners of other workspaces that track the same GitHub repository
     ws_repo_stmt = (
         select(User)
         .join(Workspace, Workspace.owner_id == User.id)
-        .join(WorkspaceRepository, WorkspaceRepository.workspace_id == Workspace.id)
+        .join(Repository, Repository.workspace_id == Workspace.id)
         .where(
-            WorkspaceRepository.repository_id == repo.id,
+            Repository.git_url == repo.git_url,
             User.github_installation_id.is_not(None),
         )
     )

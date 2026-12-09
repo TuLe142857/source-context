@@ -16,16 +16,16 @@ from app.core.config import settings
 from app.infra.postgres import database
 from app.embedding.embedding_pipeline import embedding_uast_batch
 from app.embedding.utils import extract_summarizable_nodes, EnrichedNodeData
-from app.enums import BranchIndexingStatus, IndexingJobStatus
+from app.enums import IndexingJobStatus
 from app.engine.api_map import build_api_map_for_project, link_api_map
 from app.engine.graph import build_call_graph_for_project, save_file_node
 from app.engine.graph.model import ProjectNodeModel
-from app.model.branch import Branch
 from app.model.indexing_job import IndexingJob
 from app.model.project import Project
 from app.model.repo_profile import RepoProfile
 from app.model.subrepo_profile import SubrepoProfile
 from app.model.repository import Repository
+from app.util.repository_path import repository_source_path
 from app.engine.parser import UnsupportedLanguageError
 from app.engine.parser.languages import get_language_registry
 from app.engine.parser.uast import UASTNode
@@ -40,57 +40,33 @@ from app.engine.scip.indexer.sandbox import get_scip_sandbox_registry
 logger = logging.getLogger(__name__)
 
 
-async def download_branch_source_stage(
-    branch_id: int,
+async def download_repository_source_stage(
+    repo: Repository,
+    commit_sha: str,
     db: AsyncSession,
-    workspace_id: int | None = None,
 ) -> tuple[Path, str]:
-    """Stage 1: Clones/updates the source code for a specific branch using RepositoryManager.
+    """Stage 1: Clones/updates the repository branch and checks out ``commit_sha``.
 
     Supports private repositories by resolving the owner's GitHub App installation ID.
 
     Args:
-        branch_id (int): Target branch ID.
+        repo (Repository): Repository (one branch) to download.
+        commit_sha (str): Commit the indexing job targets.
         db (AsyncSession): Database session.
-        workspace_id (int | None, optional): Target workspace ID. Defaults to None.
 
     Returns:
-        tuple[Path, str]: Local storage Path and actual commit SHA.
+        tuple[Path, str]: Local storage Path and checked out commit SHA.
     """
-    stmt = (
-        select(Branch, Repository)
-        .join(Repository, Branch.repository_id == Repository.id)
-        .where(Branch.id == branch_id)
-    )
-    res = await db.execute(stmt)
-    row = res.first()
-    if row is None:
-        raise ValueError(f"Branch with ID {branch_id} not found.")
-
-    branch: Branch = row[0]
-    repo: Repository = row[1]
-
-    # Resolve GitHub App installation_id for private repo access
     from app.repository_manager.resolver import resolve_repository_installation_id
 
-    installation_id = await resolve_repository_installation_id(
-        db=db, repo=repo, workspace_id=workspace_id
-    )
-
-    # Determine workspace storage root safely
-    root_path = Path(settings.git.repository_workspace_root).expanduser()
-    try:
-        root_path.mkdir(parents=True, exist_ok=True)
-    except (PermissionError, OSError):
-        root_path = Path(__file__).resolve().parents[3] / "workspace-repositories"
-        root_path.mkdir(parents=True, exist_ok=True)
-
-    destination = root_path / f"repo_{repo.id}" / branch.branch_name
+    installation_id = await resolve_repository_installation_id(db=db, repo=repo)
+    destination = repository_source_path(repo.id)
 
     logger.info(
-        "Stage 1: Cloning/updating branch %s for repository %s (installation_id=%s) to %s",
-        branch.branch_name,
+        "Stage 1: Cloning/updating branch %s of repository %s at commit %s (installation_id=%s) to %s",
+        repo.branch_name,
         repo.name,
+        commit_sha,
         installation_id,
         destination,
     )
@@ -99,20 +75,18 @@ async def download_branch_source_stage(
         app_settings=settings,
         timeout_seconds=settings.git.git_command_timeout_seconds,
     )
-    metadata = repo_manager.clone_or_update_branch(
+    metadata = await asyncio.to_thread(
+        repo_manager.clone_or_update_branch,
         repository_url=repo.git_url,
-        branch_name=branch.branch_name,
+        branch_name=repo.branch_name,
         destination=destination,
         installation_id=installation_id,
+        commit_sha=commit_sha,
     )
-
-    branch.local_path = str(destination)
-    branch.commit_hashed = metadata.commit_sha
-    await db.commit()
 
     logger.info(
         "Stage 1 complete: Branch %s cloned to %s (commit: %s)",
-        branch.branch_name,
+        repo.branch_name,
         destination,
         metadata.commit_sha,
     )
@@ -120,10 +94,9 @@ async def download_branch_source_stage(
 
 
 async def extract_repo_profile_stage(
-    branch_id: int,
+    repo_id: int,
     destination: Path,
     commit_sha: str,
-    workspace_id: int | None = None,
     session: AsyncSession | None = None,
 ) -> None:
     """Stage: Extracts and saves repository-level and subproject-level profiles.
@@ -133,10 +106,9 @@ async def extract_repo_profile_stage(
     repository profile already exists for this repository with the exact same commit SHA.
 
     Args:
-        branch_id (int): Target branch ID.
+        repo_id (int): Target repository ID.
         destination (Path): Local filesystem path where branch source is cloned.
         commit_sha (str): Commit SHA of the cloned branch.
-        workspace_id (int | None, optional): Target workspace ID. Defaults to None.
         session (AsyncSession | None, optional): Optional database session. If None,
             a new session is created from database.async_session_factory() to ensure
             transaction isolation. Defaults to None.
@@ -144,53 +116,41 @@ async def extract_repo_profile_stage(
     if session is None:
         async with database.async_session_factory() as profile_session:
             await _run_profile_extraction(
-                branch_id=branch_id,
+                repo_id=repo_id,
                 destination=destination,
                 commit_sha=commit_sha,
-                workspace_id=workspace_id,
                 db=profile_session,
             )
     else:
         await _run_profile_extraction(
-            branch_id=branch_id,
+            repo_id=repo_id,
             destination=destination,
             commit_sha=commit_sha,
-            workspace_id=workspace_id,
             db=session,
         )
 
 
 async def _run_profile_extraction(
-    branch_id: int,
+    repo_id: int,
     destination: Path,
     commit_sha: str,
-    workspace_id: int | None,
     db: AsyncSession,
 ) -> None:
     """Internal helper to execute profile extraction and commit changes.
 
     Args:
-        branch_id (int): Target branch ID.
+        repo_id (int): Target repository ID.
         destination (Path): Cloned branch source directory.
         commit_sha (str): Commit SHA.
-        workspace_id (int | None): Workspace ID.
         db (AsyncSession): Dedicated session for this transaction.
     """
-    stmt = (
-        select(Branch, Repository)
-        .join(Repository, Branch.repository_id == Repository.id)
-        .where(Branch.id == branch_id)
-    )
-    res = await db.execute(stmt)
-    row = res.first()
-    if row is None:
+    repo = await db.get(Repository, repo_id)
+    if repo is None:
         logger.warning(
-            "Cannot extract repo profile: Branch with ID %d not found.", branch_id
+            "Cannot extract repo profile: Repository with ID %d not found.", repo_id
         )
         return
 
-    branch: Branch = row[0]
-    repo: Repository = row[1]
     commit_sha_val = commit_sha or "HEAD"
 
     # Bước 1: Kiểm tra commit hash, nếu đã tồn tại bản ghi với cùng commit_sha thì bỏ qua
@@ -208,15 +168,12 @@ async def _run_profile_extraction(
         return
 
     # Lấy danh sách sub-projects user đã cấu hình cho branch này
-    proj_stmt = select(Project).where(
-        Project.branch_id == branch.id,
-        (Project.workspace_id == workspace_id) | (Project.workspace_id.is_(None)),
-    )
+    proj_stmt = select(Project).where(Project.repo_id == repo.id)
     branch_projects = list((await db.execute(proj_stmt)).scalars().all())
     subproj_tuples = [
         (
-            p.root_dir,
-            p.root_dir,
+            p.path or ".",
+            p.path or ".",
             p.language.value if hasattr(p.language, "value") else str(p.language),
         )
         for p in branch_projects
@@ -225,7 +182,7 @@ async def _run_profile_extraction(
     post_download_metadata = post_download_metadata_hook(
         destination=destination,
         repository_url=repo.git_url,
-        branch_name=branch.branch_name,
+        branch_name=repo.branch_name,
         commit_sha=commit_sha_val,
         subprojects=subproj_tuples,
     )
@@ -233,8 +190,7 @@ async def _run_profile_extraction(
 
     # Lưu/cập nhật RepoProfile
     if existing_profile is not None:
-        existing_profile.branch_id = branch.id
-        existing_profile.branch_name = branch.branch_name
+        existing_profile.branch_name = repo.branch_name
         existing_profile.commit_sha = commit_sha_val
         existing_profile.primary_language = post_download_metadata.get(
             "primary_language", "unknown"
@@ -252,8 +208,7 @@ async def _run_profile_extraction(
     else:
         new_profile = RepoProfile(
             repository_id=repo.id,
-            branch_id=branch.id,
-            branch_name=branch.branch_name,
+            branch_name=repo.branch_name,
             commit_sha=commit_sha_val,
             primary_language=post_download_metadata.get("primary_language", "unknown"),
             summary=post_download_metadata.get("summary"),
@@ -275,7 +230,7 @@ async def _run_profile_extraction(
             )
         )
         for proj in branch_projects:
-            proj_path = destination / proj.root_dir.lstrip("./")
+            proj_path = destination / proj.path
             lang_str = (
                 proj.language.value
                 if hasattr(proj.language, "value")
@@ -284,8 +239,8 @@ async def _run_profile_extraction(
             sub_res = extract_subproject_profile(
                 local_dir=proj_path,
                 language=lang_str,
-                name=proj.root_dir,
-                root_dir=proj.root_dir,
+                name=proj.path or ".",
+                root_dir=proj.path or ".",
             )
             subrepo = SubrepoProfile(
                 repo_profile_id=profile_record.id,
@@ -336,7 +291,7 @@ async def parse_tree_sitter_ast_stage(
         raise ValueError(f"Invalid root path {str(project_root)}")
 
     logger.info(
-        "Stage 2 (Template): Tree-sitter AST parsing for branch_id=%d at %s. Project root dir: %s",
+        "Stage 2 (Template): Tree-sitter AST parsing for project_id=%d at %s. Source dir: %s",
         project_id,
         str(project_root),
         local_path,
@@ -499,7 +454,7 @@ async def build_vector_embeddings_stage(
     file_roots: list[UASTNode],
     local_path: Path,
     root_dir: str,
-    branch_id: int,
+    repo_id: int,
     workspace_id: int,
 ) -> dict[str, Any]:
     """Stage 4: Generates vector embeddings for UAST nodes and upserts to Qdrant Vector DB.
@@ -509,7 +464,7 @@ async def build_vector_embeddings_stage(
         file_roots (list[UASTNode]): List of parsed root UAST nodes for each file in project.
         local_path (Path): Path to branch source code directory.
         root_dir (str): Sub-directory root path inside branch.
-        branch_id (int): Target branch ID.
+        repo_id (int): Target repository ID.
         workspace_id (int): Target workspace ID.
 
     Returns:
@@ -540,7 +495,7 @@ async def build_vector_embeddings_stage(
     embedded_batches: list[list[EnrichedNodeData]] = await asyncio.to_thread(
         embedding_uast_batch,
         workspace_id=workspace_id,
-        branch_id=branch_id,
+        repo_id=repo_id,
         candidate_tuples=candidate_tuples,
         embedder=embedder,
         enricher=get_code_enricher(),
@@ -620,29 +575,30 @@ def sanitize_error_message(msg: str) -> str:
     return cleaned
 
 
-async def execute_branch_indexing_pipeline(
-    workspace_id: int,
-    branch_id: int,
-    job_id: int,
-    db: AsyncSession,
-) -> None:
-    """Executes the complete indexing pipeline for one Branch.
+async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) -> None:
+    """Executes the complete indexing pipeline of one IndexingJob.
+
+    Indexes every project of the job's repository at ``job.commit_sha``. The job
+    is SUCCESS or FAILED at the end; on SUCCESS each project's
+    ``indexed_commit_sha`` is set to the job's commit.
 
     Args:
-        workspace_id (int): Target workspace ID.
-        branch_id (int): Target branch ID.
         job_id (int): IndexingJob ID.
         db (AsyncSession): Database session.
     """
-    job_res = await db.execute(select(IndexingJob).where(IndexingJob.id == job_id))
-    job = job_res.scalar_one_or_none()
+    job = await db.get(IndexingJob, job_id)
     if job is None:
         logger.error("IndexingJob %d not found.", job_id)
         return
+    repo = await db.get(Repository, job.repo_id)
+    if repo is None:
+        logger.error("Repository %d of IndexingJob %d not found.", job.repo_id, job_id)
+        return
+    repo_id = repo.id
+    job_commit_sha = job.commit_sha
 
     try:
         # Step 1: Download/Clone Branch Source
-        job.status = IndexingJobStatus.PROCESSING
         job.progress_pct = 20
         await db.commit()
 
@@ -650,168 +606,157 @@ async def execute_branch_indexing_pipeline(
 
         await asyncio.to_thread(ensure_neo4j_schema)
 
-        branch_res = await db.execute(select(Branch).where(Branch.id == branch_id))
-        branch = branch_res.scalar_one_or_none()
-
-        # Update branch status to indexing
-        if branch is not None:
-            branch.indexing_status = BranchIndexingStatus.INDEXING
-            await db.commit()
-
-        destination, commit_sha = await download_branch_source_stage(
-            branch_id=branch_id, db=db, workspace_id=workspace_id
-        )
-        logger.info(
-            "Stage 1 complete: Branch %d successfully cloned to %s (commit: %s)",
-            branch_id,
-            destination,
-            commit_sha,
+        destination, commit_sha = await download_repository_source_stage(
+            repo=repo, commit_sha=job.commit_sha, db=db
         )
 
         # Profile extraction stage: run in isolated transaction so it is persisted even if subsequent stages fail
         try:
             await extract_repo_profile_stage(
-                branch_id=branch_id,
+                repo_id=repo.id,
                 destination=destination,
                 commit_sha=commit_sha,
-                workspace_id=workspace_id,
             )
         except Exception as profile_exc:
             logger.exception(
-                "Profile extraction failed for branch_id=%d: %s",
-                branch_id,
+                "Profile extraction failed for repo_id=%d: %s",
+                repo.id,
                 profile_exc,
             )
 
-        # Fetch projects under this branch for this workspace
-        proj_res = await db.execute(
-            select(Project).where(
-                Project.branch_id == branch_id,
-                (Project.workspace_id == workspace_id)
-                | (Project.workspace_id.is_(None)),
-            )
+        projects = list(
+            await db.scalars(select(Project).where(Project.repo_id == repo.id))
         )
-        projects = proj_res.scalars().all()
 
-        if not projects:
-            # If no sub-projects are configured under this branch yet, complete the job
-            job.status = IndexingJobStatus.COMPLETED
-            job.progress_pct = 100
-            job.error_message = None
-            if branch is not None:
-                branch.indexing_status = BranchIndexingStatus.INDEXED
+        if projects:
+            # Step 2: Tree-sitter AST Parsing
+            job.progress_pct = 40
             await db.commit()
-            logger.info(
-                "IndexingJob %d for branch_id=%d COMPLETED (no sub-projects configured).",
-                job_id,
-                branch_id,
-            )
-            return
-
-        # Step 2: Tree-sitter AST Parsing
-        job.status = IndexingJobStatus.PROCESSING
-        job.progress_pct = 40
-
-        await db.commit()
-        uast_parse_results: dict[int, list[UASTNode]] = {}
-        for p in projects:
-            parse_result = await parse_tree_sitter_ast_stage(
-                project_id=p.id, root_dir=p.root_dir, local_path=destination
-            )
-            uast_parse_results[p.id] = parse_result
-
-        # Step 3: SCIP Indexing & Code Graph Building (Single Combined Stage)
-        job.status = IndexingJobStatus.PROCESSING
-        job.progress_pct = 70
-        await db.commit()
-        for p in projects:
-            await run_scip_and_build_graph_stage(
-                p.id,
-                p.root_dir,
-                str(p.language),
-                destination,
-                uast_parse_results.get(p.id),
-            )
-
-        # Step 3b: API links across every project of the workspace, other branches included
-        workspace_project_ids = list(
-            (
-                await db.execute(
-                    select(Project.id).where(
-                        (Project.workspace_id == workspace_id)
-                        | (Project.workspace_id.is_(None))
-                    )
+            uast_parse_results: dict[int, list[UASTNode]] = {}
+            for p in projects:
+                uast_parse_results[p.id] = await parse_tree_sitter_ast_stage(
+                    project_id=p.id, root_dir=p.path, local_path=destination
                 )
-            ).scalars()
-        )
-        link_workspace_api_map_stage(workspace_project_ids)
 
-        # Step 4: Vector DB Embeddings Construction
-        job.status = IndexingJobStatus.PROCESSING
-        job.progress_pct = 90
-        await db.commit()
-        for p in projects:
-            file_roots = uast_parse_results.get(p.id, [])
-            await build_vector_embeddings_stage(
-                project_id=p.id,
-                file_roots=file_roots,
-                local_path=destination,
-                root_dir=p.root_dir,
-                branch_id=branch_id,
-                workspace_id=workspace_id,
+            # Step 3: SCIP Indexing & Code Graph Building (Single Combined Stage)
+            job.progress_pct = 70
+            await db.commit()
+            for p in projects:
+                await run_scip_and_build_graph_stage(
+                    p.id,
+                    p.path,
+                    str(p.language),
+                    destination,
+                    uast_parse_results.get(p.id),
+                )
+
+            # Step 3b: API links across every project of the workspace, other repositories included
+            workspace_project_ids = list(
+                await db.scalars(
+                    select(Project.id)
+                    .join(Repository, Project.repo_id == Repository.id)
+                    .where(Repository.workspace_id == repo.workspace_id)
+                )
+            )
+            link_workspace_api_map_stage(workspace_project_ids)
+
+            # Step 4: Vector DB Embeddings Construction
+            job.progress_pct = 90
+            await db.commit()
+            for p in projects:
+                await build_vector_embeddings_stage(
+                    project_id=p.id,
+                    file_roots=uast_parse_results.get(p.id, []),
+                    local_path=destination,
+                    root_dir=p.path,
+                    repo_id=repo.id,
+                    workspace_id=repo.workspace_id,
+                )
+
+            for p in projects:
+                p.indexed_commit_sha = job.commit_sha
+        else:
+            logger.info(
+                "IndexingJob %d: repository %d has no project.", job_id, repo.id
             )
 
-        job.status = IndexingJobStatus.COMPLETED
+        job.status = IndexingJobStatus.SUCCESS
         job.progress_pct = 100
         job.error_message = None
-
-        if branch is not None:
-            branch.indexing_status = BranchIndexingStatus.INDEXED
-
         await db.commit()
         logger.info(
-            "IndexingJob %d for branch_id=%d (workspace_id=%d) COMPLETED successfully.",
+            "IndexingJob %d for repo_id=%d (commit %s) completed successfully.",
             job_id,
-            branch_id,
-            workspace_id,
+            repo.id,
+            job.commit_sha,
         )
 
     except Exception as exc:
         logger.exception("IndexingJob %d failed: %s", job_id, exc)
-        job.status = IndexingJobStatus.FAILED
-        job.error_message = sanitize_error_message(str(exc))
-
-        branch_err_res = await db.execute(select(Branch).where(Branch.id == branch_id))
-        err_branch = branch_err_res.scalar_one_or_none()
-        if err_branch is not None:
-            err_branch.indexing_status = BranchIndexingStatus.FAILED
-
+        await db.rollback()
+        failed_job = await db.get(IndexingJob, job_id)
+        if failed_job is None:
+            return
+        failed_job.status = IndexingJobStatus.FAILED
+        failed_job.error_message = sanitize_error_message(str(exc))
         await db.commit()
 
+    await _index_new_head_if_needed(repo_id, job_commit_sha, db)
 
-@shared_task(name="index_branch_task")
-def index_branch_task(workspace_id: int, branch_id: int, job_id: int) -> None:
-    """Celery background task wrapper for executing branch indexing pipeline.
+
+async def _index_new_head_if_needed(
+    repo_id: int, indexed_commit_sha: str, db: AsyncSession
+) -> None:
+    """Start a job for the repository head if it moved while the last job ran.
+
+    Only for repositories with ``auto_index``: GitHub push events that arrive
+    during a job update ``head_commit_sha`` but cannot start a second job. A
+    failed job is never retried here, since the head did not move.
 
     Args:
-        workspace_id (int): Target workspace ID.
-        branch_id (int): Target branch ID.
+        repo_id (int): Repository ID.
+        indexed_commit_sha (str): Commit of the job that just ended.
+        db (AsyncSession): Database session.
+    """
+    from app.services.indexing_service import (
+        IndexingRejectedError,
+        enqueue_repository_index,
+    )
+
+    repo = await db.get(Repository, repo_id, populate_existing=True)
+    if (
+        repo is None
+        or not repo.auto_index
+        or repo.head_commit_sha == indexed_commit_sha
+    ):
+        return
+    try:
+        job = await enqueue_repository_index(db, repo)
+    except IndexingRejectedError as exc:
+        logger.info("No follow-up indexing for repo_id=%d: %s", repo_id, exc.reason)
+    else:
+        logger.info(
+            "Head of repo_id=%d moved; started IndexingJob %d for commit %s.",
+            repo_id,
+            job.id,
+            job.commit_sha,
+        )
+
+
+@shared_task(name="index_repository_task")
+def index_repository_task(job_id: int) -> None:
+    """Celery background task wrapper for executing the repository indexing pipeline.
+
+    Args:
         job_id (int): IndexingJob ID.
     """
-    logger.info(
-        "Celery worker received index_branch_task(workspace_id=%d, branch_id=%d, job_id=%d)",
-        workspace_id,
-        branch_id,
-        job_id,
-    )
+    logger.info("Celery worker received index_repository_task(job_id=%d)", job_id)
 
     async def _runner() -> None:
         try:
             await database.engine.dispose()
             async with database.async_session_factory() as session:
-                await execute_branch_indexing_pipeline(
-                    workspace_id, branch_id, job_id, session
-                )
+                await execute_repository_indexing_pipeline(job_id, session)
         finally:
             await database.engine.dispose()
 

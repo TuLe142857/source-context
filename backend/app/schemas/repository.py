@@ -1,5 +1,7 @@
 """Repository API schemas module."""
 
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.repository import (
@@ -11,8 +13,9 @@ from app.domain.repository import (
     RepositorySnapshot,
     RepositorySourceType,
 )
-from app.schemas.branch import BranchCreateRequest, BranchResponse
-from app.schemas.workspace import MemberResponse
+from app.enums import RepositoryIndexStatus
+from app.schemas.indexing import IndexingJobResponse
+from app.schemas.project import ProjectResponse
 
 
 class InspectGitHubBranchesRequest(BaseModel):
@@ -30,65 +33,64 @@ class RemoteBranchesResponse(BaseModel):
     git_url: str
     owner: str
     repo_name: str
+    default_branch: str | None = None
     branches: list[str]
 
 
 class RepositoryCreateRequest(BaseModel):
-    """Schema for creating a repository under a workspace and registering selected branches."""
+    """Track one branch of a GitHub repository in a workspace.
 
-    git_url: str = Field(..., description="Git repository URL")
-    branches: list[BranchCreateRequest] = Field(
-        default_factory=list,
-        description="List of selected branches to register under this repository",
-    )
+    Projects and ``auto_index`` are configured afterwards, on the repository.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    git_url: str = Field(..., description="GitHub repository URL")
+    branch_name: str = Field(..., min_length=1, description="Branch to track")
+
+
+class RepositoryUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    auto_index: bool
 
 
 class SimpleRepositoryResponse(BaseModel):
-    """Simple schema for returning basic repository information without relational fields."""
+    """Repository (one branch) without relations."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    workspace_id: int
     name: str
     git_url: str
+    branch_name: str
+    head_commit_sha: str
+    auto_index: bool
+    index_status: RepositoryIndexStatus
 
 
-class RepositoryResponse(BaseModel):
-    """Schema for returning repository information and its branches."""
+class RepositoryResponse(SimpleRepositoryResponse):
+    """Repository (one branch) with its projects and latest indexing job."""
 
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    name: str
-    git_url: str
-    branches: list[BranchResponse] = Field(default_factory=list)
-
-
-class WorkspaceHierarchyResponse(BaseModel):
-    """Full hierarchy tree representation: Workspace -> Repositories -> Branches -> Projects."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    workspace_name: str
-    owner_id: int
-    members: list[MemberResponse] = Field(default_factory=list)
-    repositories: list[RepositoryResponse] = Field(default_factory=list)
+    added_by_user_id: int | None = None
+    created_at: datetime
+    latest_job: IndexingJobResponse | None = None
+    projects: list[ProjectResponse] = Field(default_factory=list)
 
 
 __all__ = [
     "GitRepositoryMetadata",
     "InspectGitHubBranchesRequest",
-    "MemberResponse",
     "PreparedRepository",
     "RemoteBranchesResponse",
     "RepositoryAcquisitionStatus",
     "RepositoryCreateRequest",
     "RepositoryResponse",
+    "RepositoryUpdateRequest",
     "RepositoryScanResult",
     "RepositoryScanStatistics",
     "RepositorySnapshot",
     "RepositorySourceType",
     "SimpleRepositoryResponse",
-    "WorkspaceHierarchyResponse",
 ]

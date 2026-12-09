@@ -1,1 +1,1 @@
-from .indexing import index_branch_task as index_branch_task
+from .indexing import index_repository_task as index_repository_task

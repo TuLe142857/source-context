@@ -45,7 +45,9 @@ set its `SOURCE_CONTEXT_*_HOST_PORT` variable in `.env.dev` (see section 2 of `.
 - Backend API docs:
   - Swagger UI: http://localhost:8000/docs
   - ReDoc: http://localhost:8000/redoc
-- Frontend: http://localhost:5173
+- Frontend: http://localhost:5173. It calls the backend directly at `VITE_API_BASE_URL`
+  (default `http://localhost:8000/api/v1`, no dev-server proxy); if you change the backend host port, set
+  `VITE_API_BASE_URL` too. CORS only allows `SOURCE_CONTEXT_FRONTEND_URL`.
 - PostgreSQL: `localhost:5432`
 - Neo4j:
   - Bolt (driver): `bolt://localhost:7687`

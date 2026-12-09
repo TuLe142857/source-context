@@ -4,6 +4,7 @@ from app.repository_manager.github_url import (
     GitHubRepositoryReference,
     GitHubUrlParser,
     fetch_github_branches,
+    normalize_git_url,
 )
 from app.repository_manager.manager import (
     RepositoryManager,
@@ -38,6 +39,7 @@ __all__ = [
     "get_repo_details",
     "get_repo_profile",
     "list_authorized_repos",
+    "normalize_git_url",
     "post_download_metadata_hook",
     "resolve_repository_installation_id",
 ]

@@ -32,7 +32,7 @@ class CodeEnricher(ABC):
         target_node: UASTNode,
         file_path: Path | str,
         workspace_id: int,
-        branch_id: int,
+        repo_id: int,
     ) -> EnrichedNodeData:
         """Builds the enriched data of a node, including its summary and embedding text.
 
@@ -41,7 +41,7 @@ class CodeEnricher(ABC):
             target_node (UASTNode): Node to enrich.
             file_path (Path | str): Path to the source file. Read only when source_node has no source bytes.
             workspace_id (int): Target workspace ID.
-            branch_id (int): Target branch ID.
+            repo_id (int): Target repository ID.
 
         Returns:
             EnrichedNodeData: Enriched data of the target node. Its embedding is not set.

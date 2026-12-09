@@ -10,15 +10,8 @@ class RepositoryRequest(BaseModel):
     workspace_id: int
 
 
-class BranchRequest(BaseModel):
-    workspace_id: int
+class ProjectsRequest(BaseModel):
     repository_id: int
-
-
-class BranchProjectsRequest(BaseModel):
-    workspace_id: int
-    repo_id: int
-    branch_name: str
 
 
 class RepositoryOverviewRequest(BaseModel):

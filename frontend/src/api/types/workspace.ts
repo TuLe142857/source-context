@@ -1,5 +1,3 @@
-import type { RepositoryResponse } from './repository';
-
 export interface WorkspaceResponse {
   id: number;
   workspace_name: string;
@@ -31,13 +29,4 @@ export interface MemberResponse {
 export interface AddMemberRequest {
   email?: string;
   user_id?: number;
-}
-
-/** Full nested tree: Workspace -> Repositories -> Branches -> Projects, plus Members. */
-export interface WorkspaceHierarchyResponse {
-  id: number;
-  workspace_name: string;
-  owner_id: number;
-  members: MemberResponse[];
-  repositories: RepositoryResponse[];
 }

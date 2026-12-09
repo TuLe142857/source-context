@@ -90,7 +90,7 @@ export function WorkspaceListPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Workspaces</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Nơi cấu hình repository, branch và sub-project để lập chỉ mục mã nguồn.
+            Nơi cấu hình repository (theo branch) và sub-project để lập chỉ mục mã nguồn.
           </p>
         </div>
         <Button onClick={() => setCreateOpen(true)}>

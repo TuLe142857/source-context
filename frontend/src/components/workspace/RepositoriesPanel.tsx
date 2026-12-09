@@ -5,6 +5,7 @@ import { RepositoryItem } from './RepositoryItem';
 import { AddRepositoryDialog } from './AddRepositoryDialog';
 import { toast } from 'sonner';
 import { useSession } from '@/hooks/useAuth';
+import { useGitHubInstallationQuery } from '@/hooks/useGitHub';
 import type { RepositoryResponse } from '@/api/types/repository';
 import type { WorkspaceResponse } from '@/api/types/workspace';
 
@@ -35,19 +36,16 @@ export function RepositoriesPanel({
 }) {
   const { user } = useSession();
   const [addOpen, setAddOpen] = useState(false);
-  const githubAppName = import.meta.env.VITE_GITHUB_APP_NAME || 'source-context';
+  const installationQuery = useGitHubInstallationQuery(workspace.id);
+  const githubApp = installationQuery.data;
   const isConnected = !!user?.github_installation_id;
 
   const handleConnectApp = () => {
-    if (!user?.id) {
-      toast.error('Vui lòng đăng nhập để kết nối GitHub App.');
+    if (!githubApp) {
+      toast.error('Chưa lấy được thông tin GitHub App từ server. Vui lòng thử lại.');
       return;
     }
-    const stateObj = { user_id: user.id, workspace_id: workspace.id };
-    const connectUrl = `https://github.com/apps/${githubAppName}/installations/new?state=${encodeURIComponent(
-      JSON.stringify(stateObj)
-    )}`;
-    window.open(connectUrl, '_blank');
+    window.open(githubApp.installation_url, '_blank');
   };
 
   const handleManageApp = () => {
@@ -68,6 +66,9 @@ export function RepositoriesPanel({
           <div>
             <h4 className="font-semibold text-foreground flex items-center gap-2">
               GitHub App Integration
+              {githubApp && (
+                <span className="text-xs font-mono font-normal text-muted-foreground">{githubApp.app_name}</span>
+              )}
               {isConnected && (
                 <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-medium">
                   <CheckCircle2 className="w-3 h-3" /> Đã kết nối{user?.github_username ? ` (@${user.github_username})` : ''}
@@ -76,8 +77,8 @@ export function RepositoriesPanel({
             </h4>
             <p className="text-sm text-muted-foreground mt-1 max-w-2xl font-normal leading-relaxed">
               {isConnected
-                ? `Tài khoản của bạn đã được liên kết với GitHub App (ID: ${user?.github_installation_id}${user?.github_username ? `, GitHub: @${user.github_username}` : ''}). Bạn có thể cấp quyền và chọn repository để liên kết vào workspace.`
-                : 'Kết nối tài khoản của bạn với GitHub App để tự động hóa việc theo dõi (track) và quét mã nguồn mỗi khi bạn cấp quyền cho repository mới trên GitHub.'}
+                ? `Tài khoản của bạn đã được liên kết với GitHub App (ID: ${user?.github_installation_id}${user?.github_username ? `, GitHub: @${user.github_username}` : ''}). Các repository được cấp quyền cho App (kể cả private) có thể thêm vào workspace bằng nút "Thêm repository".`
+                : 'Kết nối tài khoản của bạn với GitHub App để thêm repository private và nhận sự kiện push (dùng cho tự động index). Cài App không tự thêm repository: bạn tự chọn repository và branch cần theo dõi.'}
             </p>
           </div>
         </div>
@@ -87,7 +88,13 @@ export function RepositoriesPanel({
               <Settings className="w-4 h-4" /> Quản lý quyền
             </Button>
           ) : (
-            <Button size="sm" className="w-full md:w-auto gap-2" onClick={handleConnectApp}>
+            <Button
+              size="sm"
+              className="w-full md:w-auto gap-2"
+              onClick={handleConnectApp}
+              disabled={!githubApp}
+              title={installationQuery.isError ? 'Không lấy được thông tin GitHub App' : undefined}
+            >
               <GithubIcon className="w-4 h-4" /> Cài đặt & Kết nối
             </Button>
           )}
@@ -95,7 +102,10 @@ export function RepositoriesPanel({
       </div>
 
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-foreground">Git Repositories ({repositories.length})</h3>
+        <div>
+          <h3 className="font-semibold text-foreground">Repositories ({repositories.length})</h3>
+          <p className="text-xs text-muted-foreground mt-1">Mỗi repository là một branch được theo dõi.</p>
+        </div>
         <Button size="sm" onClick={() => setAddOpen(true)} className="gap-2">
           <Plus className="w-4 h-4" /> Thêm repository
         </Button>
@@ -110,7 +120,7 @@ export function RepositoriesPanel({
       ) : (
         <div className="glass-panel rounded-2xl p-10 text-center border">
           <p className="text-sm text-muted-foreground">
-            Chưa có repository nào. Kết nối GitHub App hoặc thêm repository thủ công ở trên để bắt đầu cấu hình branch & sub-project.
+            Chưa có repository nào. Bấm "Thêm repository" để chọn một branch trên GitHub và cấu hình sub-project.
           </p>
         </div>
       )}

@@ -6,14 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import AppException, ErrorCode
 from app.engine.graph.model import FileNodeModel, UASTNodeModel
 from app.engine.graph.service import GraphService
-from app.model.branch import Branch
 from app.model.member import Member
 from app.model.project import Project
 from app.model.repository import Repository
 from app.model.user import User
 from app.model.workspace import Workspace
-from app.model.workspace_branch import WorkspaceBranch
-from app.model.workspace_repository import WorkspaceRepository
 
 
 async def assert_workspace_access(
@@ -105,9 +102,7 @@ async def assert_repository_access(
     if workspace_id is not None:
         await assert_workspace_access(db, user, workspace_id)
 
-    repo = (
-        await db.scalars(select(Repository).where(Repository.id == repository_id))
-    ).one_or_none()
+    repo = await db.get(Repository, repository_id)
     if repo is None:
         raise AppException(
             error_code=ErrorCode.RESOURCE_NOT_FOUND,
@@ -115,58 +110,14 @@ async def assert_repository_access(
         )
 
     if workspace_id is not None:
-        ws_repo_stmt = select(WorkspaceRepository.repository_id).where(
-            WorkspaceRepository.workspace_id == workspace_id,
-            WorkspaceRepository.repository_id == repository_id,
-        )
-        in_ws = (await db.scalars(ws_repo_stmt)).one_or_none() is not None
-        if not in_ws:
-            ws_branch_stmt = (
-                select(Branch.id)
-                .join(WorkspaceBranch, WorkspaceBranch.branch_id == Branch.id)
-                .where(
-                    WorkspaceBranch.workspace_id == workspace_id,
-                    Branch.repository_id == repository_id,
-                )
-                .limit(1)
-            )
-            in_ws = (await db.scalars(ws_branch_stmt)).first() is not None
-        if not in_ws:
+        if repo.workspace_id != workspace_id:
             raise AppException(
                 error_code=ErrorCode.RESOURCE_NOT_FOUND,
                 message=f"Repository {repository_id} not found in workspace {workspace_id}.",
             )
         return repo
 
-    ws_ids = await get_accessible_workspace_ids(db, user)
-    if not ws_ids:
-        raise AppException(
-            error_code=ErrorCode.FORBIDDEN,
-            message=f"Access denied to repository {repository_id}.",
-        )
-
-    ws_repo_stmt = (
-        select(WorkspaceRepository.repository_id)
-        .where(
-            WorkspaceRepository.repository_id == repository_id,
-            WorkspaceRepository.workspace_id.in_(ws_ids),
-        )
-        .limit(1)
-    )
-    has_access = (await db.scalars(ws_repo_stmt)).first() is not None
-    if not has_access:
-        ws_branch_stmt = (
-            select(Branch.id)
-            .join(WorkspaceBranch, WorkspaceBranch.branch_id == Branch.id)
-            .where(
-                Branch.repository_id == repository_id,
-                WorkspaceBranch.workspace_id.in_(ws_ids),
-            )
-            .limit(1)
-        )
-        has_access = (await db.scalars(ws_branch_stmt)).first() is not None
-
-    if not has_access:
+    if repo.workspace_id not in await get_accessible_workspace_ids(db, user):
         raise AppException(
             error_code=ErrorCode.FORBIDDEN,
             message=f"Access denied to repository {repository_id}.",
@@ -193,7 +144,7 @@ async def resolve_workspace_project_ids(
 
     Returns:
         list[int]: Authorized project IDs belonging to the workspace (may be empty if the
-            workspace has no indexed projects yet).
+            workspace has no projects yet).
 
     Raises:
         AppException: 403 if user lacks workspace access, 404 if workspace/repo/project is
@@ -208,23 +159,11 @@ async def resolve_workspace_project_ids(
 
     stmt = (
         select(Project.id)
-        .distinct()
-        .join(Branch, Project.branch_id == Branch.id)
-        .outerjoin(
-            WorkspaceBranch,
-            (WorkspaceBranch.branch_id == Branch.id)
-            & (WorkspaceBranch.workspace_id == workspace_id),
-        )
-        .where(
-            (Project.workspace_id == workspace_id)
-            | (
-                WorkspaceBranch.workspace_id.is_not(None)
-                & Project.workspace_id.is_(None)
-            )
-        )
+        .join(Repository, Project.repo_id == Repository.id)
+        .where(Repository.workspace_id == workspace_id)
     )
     if repository_id is not None:
-        stmt = stmt.where(Branch.repository_id == repository_id)
+        stmt = stmt.where(Project.repo_id == repository_id)
     if project_id is not None:
         stmt = stmt.where(Project.id == project_id)
 
@@ -259,45 +198,31 @@ async def assert_project_access(
     Raises:
         AppException: 404 if project not found (or not in workspace), 403 if access denied.
     """
-    project = (
-        await db.scalars(select(Project).where(Project.id == project_id))
+    row = (
+        await db.execute(
+            select(Project, Repository.workspace_id)
+            .join(Repository, Project.repo_id == Repository.id)
+            .where(Project.id == project_id)
+        )
     ).one_or_none()
-    if project is None:
+    if row is None:
         raise AppException(
             error_code=ErrorCode.RESOURCE_NOT_FOUND,
             message=f"Project {project_id} not found.",
         )
+    project: Project = row[0]
+    project_workspace_id: int = row[1]
 
     if workspace_id is not None:
-        await resolve_workspace_project_ids(
-            db, user, workspace_id, project_id=project_id
-        )
-        return project
-
-    ws_ids = await get_accessible_workspace_ids(db, user)
-    if not ws_ids:
-        raise AppException(
-            error_code=ErrorCode.FORBIDDEN,
-            message="Access denied. You do not have access to this project.",
-        )
-
-    if project.workspace_id is not None:
-        if project.workspace_id not in ws_ids:
+        await assert_workspace_access(db, user, workspace_id)
+        if project_workspace_id != workspace_id:
             raise AppException(
-                error_code=ErrorCode.FORBIDDEN,
-                message="Access denied. You do not have access to this project.",
+                error_code=ErrorCode.RESOURCE_NOT_FOUND,
+                message=f"Project {project_id} not found in workspace {workspace_id}.",
             )
         return project
 
-    wb_stmt = (
-        select(WorkspaceBranch.workspace_id)
-        .where(
-            WorkspaceBranch.branch_id == project.branch_id,
-            WorkspaceBranch.workspace_id.in_(ws_ids),
-        )
-        .limit(1)
-    )
-    if (await db.scalars(wb_stmt)).first() is None:
+    if project_workspace_id not in await get_accessible_workspace_ids(db, user):
         raise AppException(
             error_code=ErrorCode.FORBIDDEN,
             message="Access denied. You do not have access to this project.",
@@ -339,19 +264,17 @@ async def resolve_accessible_project_ids(
 
     if project_id is not None:
         project = await assert_project_access(db, user, project_id)
-        if repository_id is not None:
-            branch = (
-                await db.scalars(select(Branch).where(Branch.id == project.branch_id))
-            ).one_or_none()
-            if branch is None or branch.repository_id != repository_id:
-                raise AppException(
-                    error_code=ErrorCode.RESOURCE_NOT_FOUND,
-                    message=f"Project {project_id} does not belong to repository {repository_id}.",
-                )
+        if repository_id is not None and project.repo_id != repository_id:
+            raise AppException(
+                error_code=ErrorCode.RESOURCE_NOT_FOUND,
+                message=f"Project {project_id} does not belong to repository {repository_id}.",
+            )
         return [project_id]
 
     if repository_id is not None:
         await assert_repository_access(db, user, repository_id)
+        stmt = select(Project.id).where(Project.repo_id == repository_id)
+        return list((await db.scalars(stmt)).all())
 
     ws_ids = await get_accessible_workspace_ids(db, user)
     if not ws_ids:
@@ -359,24 +282,9 @@ async def resolve_accessible_project_ids(
 
     stmt = (
         select(Project.id)
-        .distinct()
-        .join(Branch, Project.branch_id == Branch.id)
-        .outerjoin(
-            WorkspaceBranch,
-            (WorkspaceBranch.branch_id == Branch.id)
-            & WorkspaceBranch.workspace_id.in_(ws_ids),
-        )
-        .where(
-            Project.workspace_id.in_(ws_ids)
-            | (
-                WorkspaceBranch.workspace_id.is_not(None)
-                & Project.workspace_id.is_(None)
-            )
-        )
+        .join(Repository, Project.repo_id == Repository.id)
+        .where(Repository.workspace_id.in_(ws_ids))
     )
-    if repository_id is not None:
-        stmt = stmt.where(Branch.repository_id == repository_id)
-
     return list((await db.scalars(stmt)).all())
 
 

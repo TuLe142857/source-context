@@ -698,6 +698,7 @@ class RepositoryManager:
         branch_name: str,
         destination: Path,
         installation_id: int | None = None,
+        commit_sha: str | None = None,
     ) -> GitRepositoryMetadata:
         """Clone a specific branch into destination, or fetch latest if already present.
 
@@ -709,9 +710,15 @@ class RepositoryManager:
             branch_name (str): Target branch name.
             destination (Path): Path where the repository branch should be stored.
             installation_id (int | None, optional): GitHub App installation ID. Defaults to None.
+            commit_sha (str | None, optional): Full commit SHA to check out instead of the
+                branch head, e.g. when the branch moved on after an indexing job was
+                created. Defaults to None (branch head).
 
         Returns:
             GitRepositoryMetadata: Repository metadata containing commit_sha and root path.
+
+        Raises:
+            GitCommandError: If ``commit_sha`` cannot be fetched or checked out.
         """
         destination.parent.mkdir(parents=True, exist_ok=True)
 
@@ -787,14 +794,33 @@ class RepositoryManager:
                     "Error during git fetch/reset for %s: %s", destination, exc
                 )
 
-        commit_sha = self._run_git(
+        head_sha = self._run_git(
             ["-C", str(destination), "rev-parse", "HEAD"]
         ).stdout.strip()
+
+        if commit_sha and head_sha != commit_sha:
+            # GitHub serves any reachable commit by SHA, so a shallow fetch is enough.
+            fetch_source = target_clone_url if token is not None else "origin"
+            self._run_git(
+                [
+                    "-C",
+                    str(destination),
+                    "fetch",
+                    fetch_source,
+                    commit_sha,
+                    "--depth",
+                    "1",
+                ]
+            )
+            self._run_git(["-C", str(destination), "reset", "--hard", "FETCH_HEAD"])
+            head_sha = self._run_git(
+                ["-C", str(destination), "rev-parse", "HEAD"]
+            ).stdout.strip()
 
         return GitRepositoryMetadata(
             repository_root=destination,
             branch=branch_name,
-            commit_sha=commit_sha,
+            commit_sha=head_sha,
             remote_url=clean_remote_url,
         )
 

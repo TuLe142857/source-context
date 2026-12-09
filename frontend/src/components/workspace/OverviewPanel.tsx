@@ -56,7 +56,7 @@ export function OverviewPanel({ workspace }: { workspace: WorkspaceResponse }) {
           <div>
             <h4 className="text-sm font-semibold text-destructive">Vùng nguy hiểm</h4>
             <p className="text-xs text-muted-foreground mt-1">
-              Xoá workspace sẽ xoá toàn bộ repository, branch, sub-project và thành viên bên trong.
+              Xoá workspace sẽ xoá toàn bộ repository, sub-project, lịch sử index và thành viên bên trong.
             </p>
           </div>
           <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>

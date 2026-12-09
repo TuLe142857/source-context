@@ -6,10 +6,8 @@ from app.core import (
     ResponseSuccessSchema,
     build_error_docs,
 )
-from app.schemas.branch import SimpleBranchResponse
 from app.schemas.general import (
-    BranchProjectsRequest,
-    BranchRequest,
+    ProjectsRequest,
     RepositoryOverviewRequest,
     RepositoryOverviewResponse,
     RepositoryRequest,
@@ -47,7 +45,7 @@ async def get_workspaces(
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
-    summary="Get workspace repositories",
+    summary="Get workspace repositories (one per tracked branch)",
 )
 async def get_repositories(
     payload: RepositoryRequest,
@@ -55,28 +53,6 @@ async def get_repositories(
 ) -> APIResponse:
     repos = await general_service.get_repositories(payload.workspace_id)
     return APIResponse.ok(data=repos)
-
-
-@router.post(
-    "/branches",
-    response_model=ResponseSuccessSchema[list[SimpleBranchResponse]],
-    responses=build_error_docs(
-        ErrorCode.RESOURCE_NOT_FOUND,
-        ErrorCode.FORBIDDEN,
-        ErrorCode.UNAUTHORIZED,
-        ErrorCode.UNKNOWN_ERROR,
-    ),
-    summary="Get workspace repository branches",
-)
-async def get_branches(
-    payload: BranchRequest,
-    general_service: GeneralServiceDep,
-) -> APIResponse:
-    branches = await general_service.get_branches(
-        workspace_id=payload.workspace_id,
-        repository_id=payload.repository_id,
-    )
-    return APIResponse.ok(data=branches)
 
 
 @router.post(
@@ -88,17 +64,13 @@ async def get_branches(
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
-    summary="Get sub-projects of a branch in a workspace",
+    summary="Get projects of a repository",
 )
 async def get_projects(
-    payload: BranchProjectsRequest,
+    payload: ProjectsRequest,
     general_service: GeneralServiceDep,
 ) -> APIResponse:
-    projects = await general_service.get_projects(
-        workspace_id=payload.workspace_id,
-        repo_id=payload.repo_id,
-        branch_name=payload.branch_name,
-    )
+    projects = await general_service.get_projects(repository_id=payload.repository_id)
     return APIResponse.ok(data=projects)
 
 

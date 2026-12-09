@@ -1,38 +1,31 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { createProjectApi, deleteProjectApi, updateProjectApi } from '@/api/projects.api';
 import type { ProjectCreateRequest, ProjectUpdateRequest } from '@/api/types/project';
+import { useInvalidateRepositories } from './useRepositories';
 
-const workspaceHierarchyKey = (workspaceId: number) => ['workspaces', workspaceId, 'hierarchy'] as const;
-
+/** Projects are listed inside each repository, so mutations refresh the workspace's repositories. */
 export function useCreateProjectMutation(workspaceId: number) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateRepositories(workspaceId);
   return useMutation({
-    mutationFn: ({ branchId, data }: { branchId: number; data: ProjectCreateRequest }) =>
-      createProjectApi(workspaceId, branchId, data),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: workspaceHierarchyKey(workspaceId) });
-    },
+    mutationFn: ({ repositoryId, data }: { repositoryId: number; data: ProjectCreateRequest }) =>
+      createProjectApi(repositoryId, data),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateProjectMutation(workspaceId: number) {
+  const invalidate = useInvalidateRepositories(workspaceId);
+  return useMutation({
+    mutationFn: ({ projectId, data }: { projectId: number; data: ProjectUpdateRequest }) =>
+      updateProjectApi(projectId, data),
+    onSuccess: invalidate,
   });
 }
 
 export function useDeleteProjectMutation(workspaceId: number) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateRepositories(workspaceId);
   return useMutation({
-    mutationFn: (projectId: number) => deleteProjectApi(workspaceId, projectId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: workspaceHierarchyKey(workspaceId) });
-    },
-  });
-}
-
-/** Promoted to real — PATCH /branches/{workspaceId}/projects/{projectId} now exists. */
-export function useUpdateProjectMutation(workspaceId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ projectId, data }: { projectId: number; data: ProjectUpdateRequest }) =>
-      updateProjectApi(workspaceId, projectId, data),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: workspaceHierarchyKey(workspaceId) });
-    },
+    mutationFn: (projectId: number) => deleteProjectApi(projectId),
+    onSuccess: invalidate,
   });
 }
