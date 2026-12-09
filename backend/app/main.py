@@ -8,8 +8,7 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.router import api_router, mcp_router
-from app.api.routes.health import router as health_router
+from app.api.router import api_router, mcp_router, health_router
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.infra.postgres import database
@@ -99,8 +98,3 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-
-
-@app.get("/")
-async def home() -> dict[str, str]:
-    return {"status": "running"}

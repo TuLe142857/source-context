@@ -18,6 +18,7 @@ router = APIRouter(prefix="/vector", tags=["Vector"])
     response_model=ResponseSuccessSchema[list[QueryResult]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
@@ -43,6 +44,7 @@ async def search_cross_repository(
     response_model=ResponseSuccessSchema[list[QueryResult]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),

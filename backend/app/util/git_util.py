@@ -19,7 +19,7 @@ def get_latest_commit_hash(
 ) -> str | None:
     """Gets the latest commit hash for a given remote branch.
 
-    Supports both public and private GitHub repositories by leveraging RepoManagerV2
+    Supports both public and private GitHub repositories by leveraging RepositoryManager
     when installation_id or token is provided, and falling back safely to git ls-remote.
 
     Args:
@@ -31,14 +31,13 @@ def get_latest_commit_hash(
     Returns:
         str | None: Commit hash or None if not found or on error.
     """
-    # 1. If installation_id or token is provided, query via RepoManagerV2
+    # 1. If installation_id or token is provided, query via RepositoryManager
     if installation_id or token:
         try:
-            from app.repository_manager.github_url import GitHubUrlParser
-            from app.repository_manager_v2 import RepoManagerV2
+            from app.repository_manager import GitHubUrlParser, RepositoryManager
 
             ref = GitHubUrlParser.parse(repo_url)
-            manager = RepoManagerV2()
+            manager = RepositoryManager()
             commit_sha = manager.get_branch_commit_sha(
                 ref.owner,
                 ref.repository,
@@ -50,7 +49,7 @@ def get_latest_commit_hash(
                 return commit_sha
         except Exception as exc:
             logger.warning(
-                "Failed to get commit SHA via authenticated RepoManagerV2 for %s: %s",
+                "Failed to get commit SHA via authenticated RepositoryManager for %s: %s",
                 repo_url,
                 exc,
             )
@@ -59,16 +58,18 @@ def get_latest_commit_hash(
     target_url = repo_url
     if token:
         try:
-            from app.repository_manager_v2 import RepoManagerV2
+            from app.repository_manager import RepositoryManager
 
-            target_url = RepoManagerV2().build_authenticated_clone_url(repo_url, token)
+            target_url = RepositoryManager().build_authenticated_clone_url(
+                repo_url, token
+            )
         except Exception:
             target_url = repo_url
     elif installation_id:
         try:
-            from app.repository_manager_v2 import RepoManagerV2
+            from app.repository_manager import RepositoryManager
 
-            manager = RepoManagerV2()
+            manager = RepositoryManager()
             inst_token = manager.get_installation_token(installation_id)
             target_url = manager.build_authenticated_clone_url(repo_url, inst_token)
         except Exception:
@@ -89,11 +90,10 @@ def get_latest_commit_hash(
     # 3. Fallback for public GitHub repositories without git CLI credentials
     if not installation_id and not token:
         try:
-            from app.repository_manager.github_url import GitHubUrlParser
-            from app.repository_manager_v2 import RepoManagerV2
+            from app.repository_manager import GitHubUrlParser, RepositoryManager
 
             ref = GitHubUrlParser.parse(repo_url)
-            return RepoManagerV2().get_branch_commit_sha(
+            return RepositoryManager().get_branch_commit_sha(
                 ref.owner, ref.repository, branch_name
             )
         except Exception:
@@ -120,16 +120,18 @@ def fetch_remote_branches_via_git(
     target_url = repo_url
     if token:
         try:
-            from app.repository_manager_v2 import RepoManagerV2
+            from app.repository_manager import RepositoryManager
 
-            target_url = RepoManagerV2().build_authenticated_clone_url(repo_url, token)
+            target_url = RepositoryManager().build_authenticated_clone_url(
+                repo_url, token
+            )
         except Exception:
             target_url = repo_url
     elif installation_id:
         try:
-            from app.repository_manager_v2 import RepoManagerV2
+            from app.repository_manager import RepositoryManager
 
-            manager = RepoManagerV2()
+            manager = RepositoryManager()
             inst_token = manager.get_installation_token(installation_id)
             target_url = manager.build_authenticated_clone_url(repo_url, inst_token)
         except Exception:

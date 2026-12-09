@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.model.user import User
 from app.core import AppException, ErrorCode
-from app.core.pat import generate_raw_pat_token
+from app.core.security import generate_raw_pat_token
 from app.model.pat import PAT
 from app.schemas.pat import PATCreateResponse, PATResponse
 

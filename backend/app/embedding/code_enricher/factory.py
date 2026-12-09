@@ -12,5 +12,8 @@ def get_code_enricher() -> CodeEnricher:
         CodeEnricher: LLMCodeEnricher if an LLM provider is configured, otherwise StaticCodeEnricher.
     """
     if settings.llm.provider is not None:
-        return LLMCodeEnricher(get_llm_client())
+        # db 1 is used by Celery, so summaries are cached in db 2
+        return LLMCodeEnricher(
+            get_llm_client(), redis_cache_url=settings.redis.url(db=2)
+        )
     return StaticCodeEnricher()

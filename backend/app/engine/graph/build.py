@@ -26,14 +26,14 @@ from typing import Any
 
 from neomodel import db
 
-from app.engine.scip import scip_pb2 as scip
-from app.engine.scip.index_reader import (
+from app.engine.scip.proto import scip_pb2 as scip
+from app.engine.scip.reader.index_reader import (
     SymbolOccurrence,
     SymbolTable,
     normalize_document_path,
     read_index,
 )
-from app.engine.scip.position import LineIndex
+from app.engine.scip.reader.position import LineIndex
 
 from .model import (
     DefinitionNodeModel,

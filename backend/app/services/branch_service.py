@@ -13,11 +13,11 @@ from app.model.repository import Repository
 from app.model.workspace import Workspace
 from app.model.workspace_branch import WorkspaceBranch
 from app.model.workspace_repository import WorkspaceRepository
+from app.repository_manager import RepositoryManager
 from app.repository_manager.github_url import (
     GitHubUrlParser,
     fetch_github_branches,
 )
-from app.repository_manager_v2 import RepoManagerV2
 from app.schemas.branch import BranchResponse
 from app.schemas.project import (
     ProjectCreateRequest,
@@ -95,10 +95,10 @@ class BranchService:
             ref.clone_url, installation_id=installation_id
         )
 
-        # 2. Try RepoManagerV2 (paginated GitHub API with or without auth token)
+        # 2. Try RepositoryManager (paginated GitHub API with or without auth token)
         if not branches:
             try:
-                repo_manager = RepoManagerV2()
+                repo_manager = RepositoryManager()
                 branches = repo_manager.list_branches(
                     ref.owner, ref.repository, installation_id=installation_id
                 )

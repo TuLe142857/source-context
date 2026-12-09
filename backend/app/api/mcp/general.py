@@ -43,6 +43,7 @@ async def get_workspaces(
     response_model=ResponseSuccessSchema[list[SimpleRepositoryResponse]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
@@ -61,6 +62,7 @@ async def get_repositories(
     response_model=ResponseSuccessSchema[list[SimpleBranchResponse]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
@@ -82,6 +84,7 @@ async def get_branches(
     response_model=ResponseSuccessSchema[list[ProjectResponse]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
@@ -104,6 +107,7 @@ async def get_projects(
     response_model=ResponseSuccessSchema[RepositoryOverviewResponse],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),

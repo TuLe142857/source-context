@@ -2,6 +2,7 @@
 
 import json
 import re
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import cast
@@ -130,7 +131,7 @@ def fetch_github_branches(owner: str, repository: str) -> list[str]:
                 if len(data) < 100:
                     break
                 page += 1
-        except Exception:
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
             break
 
     if branches:

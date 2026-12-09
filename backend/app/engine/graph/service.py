@@ -117,6 +117,49 @@ class GraphService:
             raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
         return file_node
 
+    def get_file_project_id(self, file_id: str) -> int | None:
+        """Resolve the owning Project UID for a File node.
+
+        Args:
+            file_id (str): File node UID.
+
+        Returns:
+            int | None: Owning project UID, or None if unlinked.
+        """
+        rows, _ = db.cypher_query(
+            """
+            MATCH (p:Project)-[:INCLUDES]->(f:File {uid: $file_id})
+            RETURN p.uid
+            LIMIT 1
+            """,
+            {"file_id": file_id},
+        )
+        if not rows or rows[0][0] is None:
+            return None
+        return int(rows[0][0])
+
+    def get_node_project_id(self, node_uid: str) -> int | None:
+        """Resolve the owning Project UID for a UAST Node.
+
+        Args:
+            node_uid (str): UAST node UID.
+
+        Returns:
+            int | None: Owning project UID, or None if unlinked.
+        """
+        rows, _ = db.cypher_query(
+            """
+            MATCH (n:Node {uid: $node_uid})
+            MATCH (p:Project)-[:INCLUDES]->(f:File {uid: n.file_node_uid})
+            RETURN p.uid
+            LIMIT 1
+            """,
+            {"node_uid": node_uid},
+        )
+        if not rows or rows[0][0] is None:
+            return None
+        return int(rows[0][0])
+
     def list_files_in_projects(self, project_id: int) -> list[tuple[str, str]]:
         """
         Returns:
@@ -153,7 +196,10 @@ class GraphService:
         if not clean_query:
             return []
 
-        has_project_filter = bool(project_ids)
+        if project_ids is not None and len(project_ids) == 0:
+            return []
+
+        has_project_filter = project_ids is not None
         params: dict[str, Any] = {
             "query": clean_query,
             "has_project_filter": has_project_filter,
@@ -358,7 +404,10 @@ class GraphService:
         if not clean_symbol:
             return []
 
-        has_project_filter = bool(project_ids)
+        if project_ids is not None and len(project_ids) == 0:
+            return []
+
+        has_project_filter = project_ids is not None
         clean_file = file_query.strip().lstrip("/") if file_query else ""
         has_file_filter = bool(clean_file)
 
@@ -391,15 +440,25 @@ class GraphService:
 
         return results
 
-    def get_rich_usages(self, node_uid: str) -> list[dict[str, Any]]:
+    def get_rich_usages(
+        self,
+        node_uid: str,
+        project_ids: list[int] | None = None,
+    ) -> list[dict[str, Any]]:
         """Find rich details of all nodes that call or reference this node or its members.
 
         Args:
             node_uid (str): The target node's UID.
+            project_ids (list[int] | None, optional): Optional list of allowed project UIDs
+                to restrict returned usages within a workspace scope. Defaults to None.
 
         Returns:
             list[dict[str, Any]]: List of rich caller usage dictionaries.
         """
+        if project_ids is not None and len(project_ids) == 0:
+            return []
+
+        has_project_filter = project_ids is not None
         cypher = """
         MATCH (target:Node {uid: $node_uid})
         MATCH (target)-[:PARENT_OF*0..]->(member:Node)<-[:REFERENCE_TO]-(ref:Node)
@@ -410,6 +469,13 @@ class GraphService:
             AND ref.start_byte >= target.start_byte
             AND ref.end_byte <= target.end_byte
         )
+          AND (
+            $has_project_filter = false
+            OR EXISTS {
+                MATCH (p:Project)-[:INCLUDES]->(f)
+                WHERE p.uid IN $project_ids
+            }
+          )
         RETURN 
             ref.uid AS ref_id,
             ref.name AS ref_name,
@@ -427,7 +493,14 @@ class GraphService:
             enclosing.docstring AS enclosing_docstring,
             enclosing.summary AS enclosing_summary
         """
-        rows, cols = db.cypher_query(cypher, {"node_uid": node_uid})
+        rows, cols = db.cypher_query(
+            cypher,
+            {
+                "node_uid": node_uid,
+                "has_project_filter": has_project_filter,
+                "project_ids": project_ids or [],
+            },
+        )
         seen: dict[str, dict[str, Any]] = {}
         for row in rows:
             record = dict(zip(cols, row))
@@ -461,19 +534,36 @@ class GraphService:
 
         return list(seen.values())
 
-    def get_rich_callees(self, node_uid: str) -> list[dict[str, Any]]:
+    def get_rich_callees(
+        self,
+        node_uid: str,
+        project_ids: list[int] | None = None,
+    ) -> list[dict[str, Any]]:
         """Find rich details of all nodes that this node or its children call or reference.
 
         Args:
             node_uid (str): The target node's UID.
+            project_ids (list[int] | None, optional): Optional list of allowed project UIDs
+                to restrict returned callees within a workspace scope. Defaults to None.
 
         Returns:
             list[dict[str, Any]]: List of rich callee dictionaries.
         """
+        if project_ids is not None and len(project_ids) == 0:
+            return []
+
+        has_project_filter = project_ids is not None
         cypher = """
         MATCH (target:Node {uid: $node_uid})
         MATCH (target)-[:PARENT_OF*0..]->(ref:Node)-[:REFERENCE_TO]->(callee:Node)
         OPTIONAL MATCH (f:File {uid: callee.file_node_uid})
+        WHERE (
+            $has_project_filter = false
+            OR EXISTS {
+                MATCH (p:Project)-[:INCLUDES]->(f)
+                WHERE p.uid IN $project_ids
+            }
+        )
         RETURN DISTINCT
             callee.uid AS callee_id,
             callee.name AS callee_name,
@@ -487,7 +577,14 @@ class GraphService:
             f.uid AS file_id,
             ref.start_row AS call_line
         """
-        rows, cols = db.cypher_query(cypher, {"node_uid": node_uid})
+        rows, cols = db.cypher_query(
+            cypher,
+            {
+                "node_uid": node_uid,
+                "has_project_filter": has_project_filter,
+                "project_ids": project_ids or [],
+            },
+        )
         callees_map: dict[str, dict[str, Any]] = {}
         for row in rows:
             record = dict(zip(cols, row))

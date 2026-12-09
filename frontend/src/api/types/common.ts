@@ -1,11 +1,9 @@
 /**
  * Mirrors backend/app/core/response.py and backend/app/core/error_code.py.
  *
- * Only the /mcp/v1/* surface (out of scope for this app) uses this envelope
- * today — the /api/v1/* REST endpoints this app calls still return raw
- * payloads. These types exist so that when the backend migrates a REST
- * endpoint to the unified envelope, `src/api/http.ts` can adapt transparently
- * without any change to callers.
+ * Endpoints that return the {success, data, message} envelope (e.g. /auth/*)
+ * are unwrapped by `src/api/http.ts`, so callers always get `data` directly;
+ * endpoints that still return raw payloads pass through unchanged.
  */
 
 export interface PaginationMeta {
@@ -52,6 +50,7 @@ export const ErrorCode = {
   JWT_TOKEN_EXPIRED: 'JWT_TOKEN_EXPIRED',
   JWT_TOKEN_NOT_FRESH: 'JWT_TOKEN_NOT_FRESH',
   INVALID_JWT_TOKEN: 'INVALID_JWT_TOKEN',
+  INVALID_REFRESH_TOKEN: 'INVALID_REFRESH_TOKEN',
   LOGIN_FAILED: 'LOGIN_FAILED',
   FORBIDDEN: 'FORBIDDEN',
   USER_NOT_ACTIVE: 'USER_NOT_ACTIVE',

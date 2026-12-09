@@ -1,8 +1,7 @@
 import logging
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
-from sqlalchemy import select
 from app.core import APIResponse, ResponseSuccessSchema, build_error_docs, ErrorCode
 from app.api.deps import CurrentAgent
 
@@ -13,9 +12,14 @@ from app.core import (
 from app.engine.graph.model import FileNodeModel, UASTNodeModel
 from app.engine.graph.service import GraphService
 from app.integrations.embedding import EmbeddingError
-from app.model.branch import Branch
-from app.model.project import Project
 from app.retrieval.retriever import CodeRetriever
+from app.services.access_control import (
+    assert_file_access,
+    assert_node_access,
+    assert_project_access,
+    resolve_accessible_project_ids,
+    resolve_workspace_project_ids,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -98,47 +102,25 @@ class ImpactAnalysisResponse(BaseModel):
     total_usages: int = 0
 
 
-async def _resolve_project_ids(
-    db: DBSession,
-    project_id: int | None,
-    repository_id: int | None,
-    workspace_id: int | None,
-) -> list[int] | None:
-    if project_id is not None:
-        return [project_id]
-    if repository_id is not None:
-        stmt = (
-            select(Project.id)
-            .join(Branch, Project.branch_id == Branch.id)
-            .where(Branch.repository_id == repository_id)
-        )
-        res = await db.execute(stmt)
-        return list(res.scalars().all())
-    if workspace_id is not None:
-        stmt = select(Project.id).where(Project.workspace_id == workspace_id)
-        res = await db.execute(stmt)
-        return list(res.scalars().all())
-    return None
-
-
 async def _resolve_target_symbol(
+    db: DBSession,
+    user: CurrentAgent,
     symbol: str | None,
     node_id: str | None,
     file: str | None,
-    project_ids: list[int] | None,
+    project_ids: list[int],
     workspace_id: int | None,
     graph_service: GraphService,
     code_retriever: CodeRetriever,
 ) -> tuple[UASTNodeModel, FileNodeModel | None]:
     if node_id:
-        target_node = graph_service.get_uast_node(node_id)
-        file_node = None
-        if target_node.file_node_uid:
-            try:
-                file_node = graph_service.get_file_node(target_node.file_node_uid)
-            except AppException:
-                pass
-        return target_node, file_node
+        return await assert_node_access(
+            db=db,
+            user=user,
+            graph_service=graph_service,
+            node_id=node_id,
+            allowed_project_ids=project_ids,
+        )
 
     if not symbol:
         raise AppException(
@@ -146,7 +128,13 @@ async def _resolve_target_symbol(
             message="Either 'symbol' or 'node_id' must be provided.",
         )
 
-    # 1. Search Neo4j definitions
+    if not project_ids:
+        raise AppException(
+            ErrorCode.RESOURCE_NOT_FOUND,
+            message=f"Symbol '{symbol}' could not be resolved in the requested scope.",
+        )
+
+    # 1. Search Neo4j definitions strictly within authorized project_ids
     defs = graph_service.find_symbol_definitions(
         symbol=symbol,
         file_query=file,
@@ -156,11 +144,11 @@ async def _resolve_target_symbol(
     if defs:
         return defs[0][0], defs[0][1]
 
-    # 2. Fallback to vector search
+    # 2. Fallback to vector search, filtered by workspace_id and verified against project_ids
     try:
         hits = code_retriever.retrieve(
             query=symbol,
-            top_k=3,
+            top_k=5,
             workspace_id=workspace_id,
         )
     except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
@@ -169,8 +157,12 @@ async def _resolve_target_symbol(
         )
         hits = []
 
+    allowed_set = set(project_ids)
     for hit in hits:
         if not hit.node_id:
+            continue
+        hit_project_id = graph_service.get_node_project_id(hit.node_id)
+        if hit_project_id is None or hit_project_id not in allowed_set:
             continue
         try:
             target_node = graph_service.get_uast_node(hit.node_id)
@@ -213,13 +205,19 @@ class UastNodeSchema(BaseModel):
     "/projects/{project_id}/files",
     summary="Get files in project",
     response_model=ResponseSuccessSchema[list[FileInfo]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def get_files(
+async def get_files(
     project_id: int,
     graph_service: GraphServiceDep,
+    db: DBSession,
     user: CurrentAgent,
 ) -> APIResponse:
+    await assert_project_access(db, user, project_id)
     res = [
         FileInfo(path=_[0], id=_[1])
         for _ in graph_service.list_files_in_projects(project_id)
@@ -231,13 +229,19 @@ def get_files(
     "/projects/{project_id}/unused-nodes",
     summary="Find unused functions, methods and classes in project",
     response_model=ResponseSuccessSchema[list[dict]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def get_unused_nodes_in_project(
+async def get_unused_nodes_in_project(
     project_id: int,
     graph_service: GraphServiceDep,
+    db: DBSession,
     user: CurrentAgent,
 ) -> APIResponse:
+    await assert_project_access(db, user, project_id)
     res = graph_service.get_unused_nodes_in_project(project_id)
     return APIResponse.ok(res)
 
@@ -246,7 +250,11 @@ def get_unused_nodes_in_project(
     "/files/structure",
     summary="Resolve and get rich structure of files by name, path, function name, or ID",
     response_model=ResponseSuccessSchema[list[FileStructureResult]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
 async def resolve_file_structure(
     graph_service: GraphServiceDep,
@@ -266,10 +274,16 @@ async def resolve_file_structure(
             message="Either 'file' or 'file_id' query parameter must be provided.",
         )
 
-    # 1. Resolve project_ids from repository_id or workspace_id
-    project_ids = await _resolve_project_ids(
-        db, project_id, repository_id, workspace_id
+    # 1. Authorize and resolve project_ids strictly within accessible workspaces
+    project_ids = await resolve_accessible_project_ids(
+        db=db,
+        user=user,
+        workspace_id=workspace_id,
+        repository_id=repository_id,
+        project_id=project_id,
     )
+    if not project_ids:
+        return APIResponse.ok([])
 
     matched_results: list[FileStructureResult] = []
 
@@ -299,13 +313,14 @@ async def resolve_file_structure(
     try:
         hits = code_retriever.retrieve(
             query=query,
-            top_k=3,
+            top_k=5,
             workspace_id=workspace_id,
         )
     except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
         logger.warning("Vector retrieval fallback failed for '%s': %s", query, exc)
         hits = []
 
+    allowed_set = set(project_ids)
     seen_file_ids: set[str] = set()
     for hit in hits:
         if not hit.node_id:
@@ -317,16 +332,13 @@ async def resolve_file_structure(
 
         if uast_node.file_node_uid and uast_node.file_node_uid not in seen_file_ids:
             seen_file_ids.add(uast_node.file_node_uid)
+            f_project_id = graph_service.get_file_project_id(uast_node.file_node_uid)
+            if f_project_id is None or f_project_id not in allowed_set:
+                continue
             try:
                 f_node = graph_service.get_file_node(uast_node.file_node_uid)
             except AppException:
                 continue
-
-            # Check project filter if active
-            if project_ids:
-                proj = f_node.project.single()
-                if proj and proj.uid not in project_ids:
-                    continue
 
             structure = [
                 FileStructureNode(**node_data)
@@ -350,13 +362,19 @@ async def resolve_file_structure(
 @router.get(
     "/files/{file_id}/structure",
     response_model=ResponseSuccessSchema[list[FileStructureNode]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def get_file_structure(
+async def get_file_structure(
     file_id: str,
     graph_service: GraphServiceDep,
+    db: DBSession,
     user: CurrentAgent,
 ) -> APIResponse:
+    await assert_file_access(db, user, graph_service, file_id)
     res = graph_service.get_file_structure(file_id)
     return APIResponse.ok(res)
 
@@ -365,7 +383,11 @@ def get_file_structure(
     "/files/content",
     summary="Get contents of file by path, name, or ID",
     response_model=ResponseSuccessSchema[str | None],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
 async def resolve_file_content(
     graph_service: GraphServiceDep,
@@ -384,8 +406,12 @@ async def resolve_file_content(
             message="Either 'file' or 'file_id' must be provided.",
         )
 
-    project_ids = await _resolve_project_ids(
-        db, project_id, repository_id, workspace_id
+    project_ids = await resolve_accessible_project_ids(
+        db=db,
+        user=user,
+        workspace_id=workspace_id,
+        repository_id=repository_id,
+        project_id=project_id,
     )
     file_nodes = graph_service.find_files_by_path(
         query=query, project_ids=project_ids, limit=1
@@ -409,13 +435,19 @@ async def resolve_file_content(
     "/files/{file_id}/content",
     summary="Get contents of file",
     response_model=ResponseSuccessSchema[str | None],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def get_file_contents(
+async def get_file_contents(
     file_id: str,
     graph_service: GraphServiceDep,
+    db: DBSession,
     user: CurrentAgent,
 ) -> APIResponse:
+    await assert_file_access(db, user, graph_service, file_id)
     res = graph_service.get_file_content(file_id)
     return APIResponse.ok(res)
 
@@ -424,13 +456,19 @@ def get_file_contents(
     "/files/{file_id}/unused-nodes",
     summary="Find unused functions, methods and classes in file",
     response_model=ResponseSuccessSchema[list[dict]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def get_unused_nodes_in_file(
+async def get_unused_nodes_in_file(
     file_id: str,
     graph_service: GraphServiceDep,
+    db: DBSession,
     user: CurrentAgent,
 ) -> APIResponse:
+    await assert_file_access(db, user, graph_service, file_id)
     res = graph_service.get_unused_nodes_in_file(file_id)
     return APIResponse.ok(res)
 
@@ -439,45 +477,68 @@ def get_unused_nodes_in_file(
     "/nodes/impact",
     summary="Analyze the impact of modifying a symbol (callers, callees, and affected files)",
     response_model=ResponseSuccessSchema[ImpactAnalysisResponse],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
 async def analyze_symbol_impact(
     graph_service: GraphServiceDep,
     code_retriever: CodeRetrieverDep,
     db: DBSession,
     user: CurrentAgent,
+    workspace_id: int = Query(
+        ...,
+        ge=1,
+        description="Workspace ID to scope impact analysis (required).",
+    ),
     symbol: str | None = None,
     node_id: str | None = None,
     file: str | None = None,
     repository_id: int | None = None,
-    workspace_id: int | None = None,
     project_id: int | None = None,
 ) -> APIResponse:
-    """Analyze the impact of modifying a symbol (callers, callees, and affected files).
+    """Analyze the impact of modifying a symbol strictly within a workspace.
 
     Args:
         graph_service (GraphServiceDep): Graph service dependency.
         code_retriever (CodeRetrieverDep): Code retriever dependency.
         db (DBSession): Database session.
         user (CurrentAgent): Current authenticated agent.
+        workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
         symbol (str | None, optional): Symbol name. Defaults to None.
         node_id (str | None, optional): Node ID. Defaults to None.
         file (str | None, optional): File path or name. Defaults to None.
-        repository_id (int | None, optional): Repository ID filter. Defaults to None.
-        workspace_id (int | None, optional): Workspace ID filter. Defaults to None.
-        project_id (int | None, optional): Project ID filter. Defaults to None.
+        repository_id (int | None, optional): Repository ID filter within the workspace. Defaults to None.
+        project_id (int | None, optional): Project ID filter within the workspace. Defaults to None.
 
     Returns:
         APIResponse: Impact analysis response with target, usages, callees, and affected files.
     """
-    project_ids = await _resolve_project_ids(
-        db, project_id, repository_id, workspace_id
+    workspace_project_ids = await resolve_workspace_project_ids(
+        db=db,
+        user=user,
+        workspace_id=workspace_id,
     )
+    if repository_id is not None or project_id is not None:
+        target_project_ids = await resolve_workspace_project_ids(
+            db=db,
+            user=user,
+            workspace_id=workspace_id,
+            repository_id=repository_id,
+            project_id=project_id,
+        )
+    else:
+        target_project_ids = workspace_project_ids
+
     target_node, file_node = await _resolve_target_symbol(
+        db=db,
+        user=user,
         symbol=symbol,
         node_id=node_id,
         file=file,
-        project_ids=project_ids,
+        project_ids=target_project_ids,
         workspace_id=workspace_id,
         graph_service=graph_service,
         code_retriever=code_retriever,
@@ -496,10 +557,14 @@ async def analyze_symbol_impact(
         summary=getattr(target_node, "summary", None),
     )
 
-    raw_usages = graph_service.get_rich_usages(target_node.uid)
+    raw_usages = graph_service.get_rich_usages(
+        target_node.uid, project_ids=workspace_project_ids
+    )
     usage_items = [NodeUsageItem(**u) for u in raw_usages]
 
-    raw_callees = graph_service.get_rich_callees(target_node.uid)
+    raw_callees = graph_service.get_rich_callees(
+        target_node.uid, project_ids=workspace_project_ids
+    )
     callee_items = [NodeCalleeItem(**c) for c in raw_callees]
 
     files_affected = sorted(list({u.file_path for u in usage_items if u.file_path}))
@@ -519,7 +584,11 @@ async def analyze_symbol_impact(
     "/nodes/usages",
     summary="Find rich caller usages of a symbol or node",
     response_model=ResponseSuccessSchema[list[NodeUsageItem]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
 async def find_symbol_usages(
     graph_service: GraphServiceDep,
@@ -533,7 +602,7 @@ async def find_symbol_usages(
     workspace_id: int | None = None,
     project_id: int | None = None,
 ) -> APIResponse:
-    """Find rich caller usages of a symbol or node across projects.
+    """Find rich caller usages of a symbol or node across accessible projects.
 
     Args:
         graph_service (GraphServiceDep): Graph service dependency.
@@ -550,20 +619,33 @@ async def find_symbol_usages(
     Returns:
         APIResponse: List of rich caller usage items.
     """
-    project_ids = await _resolve_project_ids(
-        db, project_id, repository_id, workspace_id
+    target_project_ids = await resolve_accessible_project_ids(
+        db=db,
+        user=user,
+        workspace_id=workspace_id,
+        repository_id=repository_id,
+        project_id=project_id,
+    )
+    scope_project_ids = (
+        await resolve_workspace_project_ids(db=db, user=user, workspace_id=workspace_id)
+        if workspace_id is not None
+        else await resolve_accessible_project_ids(db=db, user=user)
     )
     target_node, _ = await _resolve_target_symbol(
+        db=db,
+        user=user,
         symbol=symbol,
         node_id=node_id,
         file=file,
-        project_ids=project_ids,
+        project_ids=target_project_ids,
         workspace_id=workspace_id,
         graph_service=graph_service,
         code_retriever=code_retriever,
     )
 
-    raw_usages = graph_service.get_rich_usages(target_node.uid)
+    raw_usages = graph_service.get_rich_usages(
+        target_node.uid, project_ids=scope_project_ids
+    )
     usage_items = [NodeUsageItem(**u) for u in raw_usages]
     return APIResponse.ok(usage_items)
 
@@ -572,7 +654,11 @@ async def find_symbol_usages(
     "/nodes/callees",
     summary="Find rich callees/dependencies of a symbol or node",
     response_model=ResponseSuccessSchema[list[NodeCalleeItem]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
 async def find_symbol_callees(
     graph_service: GraphServiceDep,
@@ -603,20 +689,33 @@ async def find_symbol_callees(
     Returns:
         APIResponse: List of rich callee items.
     """
-    project_ids = await _resolve_project_ids(
-        db, project_id, repository_id, workspace_id
+    target_project_ids = await resolve_accessible_project_ids(
+        db=db,
+        user=user,
+        workspace_id=workspace_id,
+        repository_id=repository_id,
+        project_id=project_id,
+    )
+    scope_project_ids = (
+        await resolve_workspace_project_ids(db=db, user=user, workspace_id=workspace_id)
+        if workspace_id is not None
+        else await resolve_accessible_project_ids(db=db, user=user)
     )
     target_node, _ = await _resolve_target_symbol(
+        db=db,
+        user=user,
         symbol=symbol,
         node_id=node_id,
         file=file,
-        project_ids=project_ids,
+        project_ids=target_project_ids,
         workspace_id=workspace_id,
         graph_service=graph_service,
         code_retriever=code_retriever,
     )
 
-    raw_callees = graph_service.get_rich_callees(target_node.uid)
+    raw_callees = graph_service.get_rich_callees(
+        target_node.uid, project_ids=scope_project_ids
+    )
     callee_items = [NodeCalleeItem(**c) for c in raw_callees]
     return APIResponse.ok(callee_items)
 
@@ -624,12 +723,19 @@ async def find_symbol_callees(
 @router.get(
     "/nodes/{node_id}",
     response_model=ResponseSuccessSchema[UastNodeSchema],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def get_node_info(
-    node_id: str, graph_service: GraphServiceDep, user: CurrentAgent
+async def get_node_info(
+    node_id: str,
+    graph_service: GraphServiceDep,
+    db: DBSession,
+    user: CurrentAgent,
 ) -> APIResponse:
-    node = graph_service.get_uast_node(node_id)
+    node, _ = await assert_node_access(db, user, graph_service, node_id)
     return APIResponse.ok(
         UastNodeSchema(
             id=node.uid,
@@ -650,11 +756,19 @@ def get_node_info(
     "/nodes/{node_id}/content",
     summary="Get node's source code as string",
     response_model=ResponseSuccessSchema[str],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
 async def get_node_content(
-    node_id: str, graph_service: GraphServiceDep, user: CurrentAgent
+    node_id: str,
+    graph_service: GraphServiceDep,
+    db: DBSession,
+    user: CurrentAgent,
 ) -> APIResponse:
+    await assert_node_access(db, user, graph_service, node_id)
     res = graph_service.get_node_content(node_id)
     return APIResponse.ok(res)
 
@@ -662,11 +776,19 @@ async def get_node_content(
 @router.get(
     "/nodes/{node_id}/usages",
     response_model=ResponseSuccessSchema[list[str]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def check_node_usages(
-    node_id: str, graph_service: GraphServiceDep, user: CurrentAgent
+async def check_node_usages(
+    node_id: str,
+    graph_service: GraphServiceDep,
+    db: DBSession,
+    user: CurrentAgent,
 ) -> APIResponse:
+    await assert_node_access(db, user, graph_service, node_id)
     res = graph_service.find_usage(node_id)
     return APIResponse.ok(res)
 
@@ -674,10 +796,18 @@ def check_node_usages(
 @router.get(
     "/nodes/{node_id}/callees",
     response_model=ResponseSuccessSchema[list[str]],
-    responses=build_error_docs(ErrorCode.RESOURCE_NOT_FOUND),
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
 )
-def get_node_callees(
-    node_id: str, graph_service: GraphServiceDep, user: CurrentAgent
+async def get_node_callees(
+    node_id: str,
+    graph_service: GraphServiceDep,
+    db: DBSession,
+    user: CurrentAgent,
 ) -> APIResponse:
+    await assert_node_access(db, user, graph_service, node_id)
     res = graph_service.find_callees(node_id)
     return APIResponse.ok(res)

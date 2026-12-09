@@ -8,6 +8,7 @@ from celery import shared_task  # type: ignore[import-untyped]
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.embedding.cache import get_vector_cache
 from app.embedding.code_enricher import get_code_enricher
 from app.integrations.embedding import get_embeder
 from app.infra.qdrant import QdrantVectorStore
@@ -28,13 +29,13 @@ from app.model.repository import Repository
 from app.engine.parser import UnsupportedLanguageError
 from app.engine.parser.languages import get_language_registry
 from app.engine.parser.uast import UASTNode
-from app.repository_manager_v2 import (
-    RepoManagerV2,
+from app.repository_manager import (
+    RepositoryManager,
     post_download_metadata_hook,
 )
-from app.repository_manager_v2.profile_extractor import extract_subproject_profile
-from app.engine.scip import scip_pb2
-from app.engine.scip.sandbox import get_scip_sandbox_registry
+from app.repository_manager.profile_extractor import extract_subproject_profile
+from app.engine.scip.proto import scip_pb2
+from app.engine.scip.indexer.sandbox import get_scip_sandbox_registry
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ async def download_branch_source_stage(
     db: AsyncSession,
     workspace_id: int | None = None,
 ) -> tuple[Path, str]:
-    """Stage 1: Clones/updates the source code for a specific branch using RepoManagerV2.
+    """Stage 1: Clones/updates the source code for a specific branch using RepositoryManager.
 
     Supports private repositories by resolving the owner's GitHub App installation ID.
 
@@ -94,7 +95,7 @@ async def download_branch_source_stage(
         destination,
     )
 
-    repo_manager = RepoManagerV2(
+    repo_manager = RepositoryManager(
         app_settings=settings,
         timeout_seconds=settings.git.git_command_timeout_seconds,
     )
@@ -390,7 +391,7 @@ async def parse_tree_sitter_ast_stage(
             logger.info("Parsing file %s completed", file.name)
 
             logger.info("Start saving nodes in file file %s to neo4j", file.name)
-            save_file_node(uast_root_node, project_id, file_content_bytes, file.suffix)
+            save_file_node(uast_root_node, project_id, file_content_bytes)
             logger.info("Saving nodes in file %s to neo4j success", file.name)
 
         except UnsupportedLanguageError:
@@ -535,15 +536,17 @@ async def build_vector_embeddings_stage(
         logger.info("No summarizable nodes found for project_id=%d", project_id)
         return {"status": "vector_embedded", "qdrant_points": 0}
 
+    embedder = get_embeder()
     embedded_batches: list[list[EnrichedNodeData]] = await asyncio.to_thread(
         embedding_uast_batch,
         workspace_id=workspace_id,
         branch_id=branch_id,
         candidate_tuples=candidate_tuples,
-        embedder=get_embeder(),
+        embedder=embedder,
         enricher=get_code_enricher(),
         vector_store=QdrantVectorStore(),
         batch_size=50,
+        vector_cache=get_vector_cache(embedder),
     )
 
     flattened_items = [

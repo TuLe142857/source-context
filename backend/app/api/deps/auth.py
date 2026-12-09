@@ -1,25 +1,81 @@
-"""FastAPI authentication dependencies (JWT for users, PAT for MCP agents)."""
+"""FastAPI authentication dependencies (JWT for users, PAT for MCP agents).
+
+Users send a JWT access token either in the ``Authorization: Bearer`` header
+(mobile, API clients) or in the access token cookie (web). The header wins when
+both are present. MCP agents send a PAT (``sc_live_...``) in the header.
+"""
 
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps.infra import DBSession
+from app.api.deps.infra import DBSession, RedisDep
 from app.core import AppException, ErrorCode
-from app.core.pat import hash_pat_token
-from app.core.security import decode_access_token
+from app.core.config import settings
+from app.core.security import (
+    PAT_PREFIX,
+    JWTService,
+    hash_pat_token,
+)
 from app.model.pat import PAT
 from app.model.user import User
+from app.services.token_store import TokenStore
 
 security_bearer = HTTPBearer(auto_error=False)
 
 AuthCredentials = Annotated[
     HTTPAuthorizationCredentials | None, Depends(security_bearer)
 ]
+"""Bearer token from the ``Authorization`` header, if any."""
+
+AccessTokenCookie = Annotated[
+    str | None,
+    Depends(
+        APIKeyCookie(
+            name=settings.security.access_cookie_name,
+            auto_error=False,
+            scheme_name="AccessTokenCookie",
+        )
+    ),
+]
+"""Access token from the web client's cookie, if any."""
+
+RefreshTokenCookie = Annotated[
+    str | None,
+    Depends(
+        APIKeyCookie(
+            name=settings.security.refresh_cookie_name,
+            auto_error=False,
+            scheme_name="RefreshTokenCookie",
+        )
+    ),
+]
+"""Refresh token from the web client's cookie, if any."""
+
+
+@lru_cache
+def get_jwt_service() -> JWTService:
+    """Builds the application's JWT service from settings.
+
+    Returns:
+        JWTService: Shared service instance.
+    """
+    security = settings.security
+    return JWTService(
+        secret_key=security.secret_key.get_secret_value(),
+        algorithm=security.algorithm,
+        access_token_expire_seconds=security.access_token_expire_minutes * 60,
+        refresh_token_expire_seconds=security.refresh_token_expire_minutes * 60,
+    )
+
+
+JWTServiceDep = Annotated[JWTService, Depends(get_jwt_service)]
 
 
 class CurrentUserProvider:
@@ -36,7 +92,7 @@ class CurrentUserProvider:
     async def get_current_user_by_pat(
         self, db: AsyncSession, token: str
     ) -> User | None:
-        if not token.startswith("sc_live_"):
+        if not token.startswith(PAT_PREFIX):
             return None
 
         hashed_key = hash_pat_token(token)
@@ -80,51 +136,69 @@ class CurrentUserProvider:
         return user_model
 
     async def get_current_user_by_jwt(
-        self, db: AsyncSession, token: str
-    ) -> User | None:
-        payload = decode_access_token(token)
-        if payload is None:
-            return None
+        self, db: AsyncSession, redis: Redis, jwt_service: JWTService, token: str
+    ) -> User:
+        """Resolves the user of a JWT access token.
 
-        user_id_str = payload.get("sub")
-        if not user_id_str:
-            return None
-
+        Raises:
+            AppException:
+                ErrorCode.JWT_TOKEN_EXPIRED: The token has expired.
+                ErrorCode.INVALID_JWT_TOKEN: Invalid token or not an access token.
+                ErrorCode.JWT_TOKEN_REVOKED: Blacklisted (logout).
+                ErrorCode.UNAUTHORIZED: The user no longer exists.
+                ErrorCode.USER_INACTIVE: The user was deactivated.
+        """
+        payload = jwt_service.validate_access_token(token)
         try:
-            user_id = int(user_id_str)
-        except ValueError:
-            return None
+            user_id = payload.user_id
+        except ValueError as exc:
+            raise AppException(
+                ErrorCode.INVALID_JWT_TOKEN, "Invalid JWT token."
+            ) from exc
 
-        user_result = await db.execute(select(User).where(User.id == user_id))
-        user_obj: User | None = user_result.scalar_one_or_none()
+        if await TokenStore(redis).is_access_token_blacklisted(payload.jti):
+            raise AppException(
+                error_code=ErrorCode.JWT_TOKEN_REVOKED,
+                message="This token has been revoked. Please log in again.",
+            )
 
+        user_obj = await db.get(User, user_id)
         if user_obj is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="User belonging to this token no longer exists.",
-                headers={"WWW-Authenticate": "Bearer"},
+            raise AppException(
+                error_code=ErrorCode.UNAUTHORIZED,
+                message="User belonging to this token no longer exists.",
             )
-
         if user_obj.is_active not in ("active", "true", True):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Inactive user account.",
+            raise AppException(
+                error_code=ErrorCode.USER_INACTIVE,
+                message="Inactive user account.",
             )
-
         return user_obj
 
     async def __call__(
-        self, db: DBSession, credentials: AuthCredentials
+        self,
+        db: DBSession,
+        redis: RedisDep,
+        jwt_service: JWTServiceDep,
+        credentials: AuthCredentials,
+        access_cookie: AccessTokenCookie,
     ) -> User | None:
+        header_token = credentials.credentials if credentials is not None else None
         user_obj: User | None = None
 
-        if (credentials is not None) and (len(credentials.credentials) > 0):
-            token = credentials.credentials
-
+        if header_token and header_token.startswith(PAT_PREFIX):
             if "pat" in self.auth_methods:
-                user_obj = await self.get_current_user_by_pat(db, token)
-            elif ("jwt" in self.auth_methods) and user_obj is None:
-                user_obj = await self.get_current_user_by_jwt(db, token)
+                user_obj = await self.get_current_user_by_pat(db, header_token)
+        elif "jwt" in self.auth_methods:
+            token = header_token or access_cookie
+            if token:
+                try:
+                    user_obj = await self.get_current_user_by_jwt(
+                        db, redis, jwt_service, token
+                    )
+                except AppException:
+                    if self.required_not_none:
+                        raise
 
         if (user_obj is None) and self.required_not_none:
             raise AppException(ErrorCode.UNAUTHORIZED)

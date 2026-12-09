@@ -12,9 +12,9 @@ from tree_sitter import Tree
 from app.engine.parser import UnsupportedLanguageError
 from app.engine.parser.languages import get_language_registry
 from app.engine.parser.uast import ImportNode, UASTNode
-from app.engine.scip.index_reader import SymbolTable
-from app.engine.scip.position import LineIndex
-from app.engine.scip.symbol import DescriptorSuffix, parse_symbol
+from app.engine.scip.reader.index_reader import SymbolTable
+from app.engine.scip.reader.position import LineIndex
+from app.engine.scip.reader.symbol import DescriptorSuffix, parse_symbol
 
 logger = logging.getLogger(__name__)
 

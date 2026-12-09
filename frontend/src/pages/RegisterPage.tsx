@@ -6,13 +6,18 @@ import { AuthLayout } from '@/components/AuthLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useRegisterRequestOtpMutation, useRegisterVerifyOtpMutation } from '@/hooks/useAuth';
+import {
+  useRegisterRequestOtpMutation,
+  useRegisterVerifyOtpMutation,
+  useResendRegisterOtpMutation,
+} from '@/hooks/useAuth';
 import { getErrorMessage } from '@/lib/errors';
 
 export function RegisterPage() {
   const navigate = useNavigate();
   const requestOtpMutation = useRegisterRequestOtpMutation();
   const verifyOtpMutation = useRegisterVerifyOtpMutation();
+  const resendOtpMutation = useResendRegisterOtpMutation();
 
   const [step, setStep] = useState<'email' | 'verify'>('email');
   const [email, setEmail] = useState('');
@@ -30,9 +35,12 @@ export function RegisterPage() {
   };
 
   const handleResendOtp = () => {
-    requestOtpMutation.mutate(
+    resendOtpMutation.mutate(
       { email },
-      { onSuccess: () => toast.success('Đã gửi lại mã OTP tới email của bạn.') }
+      {
+        onSuccess: () => toast.success('Đã gửi lại mã OTP tới email của bạn. Mã cũ không còn hiệu lực.'),
+        onError: (error) => toast.error(getErrorMessage(error)),
+      }
     );
   };
 
@@ -181,10 +189,10 @@ export function RegisterPage() {
           <button
             type="button"
             onClick={handleResendOtp}
-            disabled={requestOtpMutation.isPending}
+            disabled={resendOtpMutation.isPending}
             className="text-primary font-medium hover:underline disabled:opacity-50"
           >
-            Gửi lại mã OTP
+            {resendOtpMutation.isPending ? 'Đang gửi...' : 'Gửi lại mã OTP'}
           </button>
         </div>
       </form>
