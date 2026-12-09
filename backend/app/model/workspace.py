@@ -8,8 +8,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .base import Base
 
 if TYPE_CHECKING:
-    from app.model.branch import Branch
-    from app.model.indexing_job import IndexingJob
     from app.model.member import Member
     from app.model.repository import Repository
     from app.model.user import User
@@ -33,17 +31,7 @@ class Workspace(Base):
         "Member", back_populates="workspace", cascade="all, delete-orphan"
     )
     repositories: Mapped[list["Repository"]] = relationship(
-        "Repository",
-        secondary="workspace_repositories",
-        back_populates="workspaces",
-    )
-    branches: Mapped[list["Branch"]] = relationship(
-        "Branch",
-        secondary="workspace_branches",
-        back_populates="workspaces",
-    )
-    indexing_jobs: Mapped[list["IndexingJob"]] = relationship(
-        "IndexingJob", back_populates="workspace", cascade="all, delete-orphan"
+        "Repository", back_populates="workspace", cascade="all, delete-orphan"
     )
 
     @property

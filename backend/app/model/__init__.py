@@ -1,6 +1,5 @@
 """ORM models package initialization."""
 
-from app.model.branch import Branch
 from app.model.indexing_job import IndexingJob
 from app.model.member import Member
 from app.model.pat import PAT
@@ -10,11 +9,8 @@ from app.model.repository import Repository
 from app.model.subrepo_profile import SubrepoProfile
 from app.model.user import User
 from app.model.workspace import Workspace
-from app.model.workspace_branch import WorkspaceBranch
-from app.model.workspace_repository import WorkspaceRepository
 
 __all__ = [
-    "Branch",
     "IndexingJob",
     "Member",
     "PAT",
@@ -24,6 +20,4 @@ __all__ = [
     "SubrepoProfile",
     "User",
     "Workspace",
-    "WorkspaceBranch",
-    "WorkspaceRepository",
 ]

@@ -10,7 +10,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .base import Base
 
 if TYPE_CHECKING:
-    from app.model.branch import Branch
     from app.model.repository import Repository
     from app.model.subrepo_profile import SubrepoProfile
 
@@ -25,11 +24,6 @@ class RepoProfile(Base):
         ForeignKey("repositories.id", ondelete="CASCADE"),
         unique=True,
         nullable=False,
-        index=True,
-    )
-    branch_id: Mapped[int | None] = mapped_column(
-        ForeignKey("branches.id", ondelete="SET NULL"),
-        nullable=True,
         index=True,
     )
 
@@ -64,7 +58,6 @@ class RepoProfile(Base):
     repository: Mapped["Repository"] = relationship(
         "Repository", back_populates="profile"
     )
-    branch: Mapped["Branch | None"] = relationship("Branch")
     subrepo_profiles: Mapped[list["SubrepoProfile"]] = relationship(
         "SubrepoProfile",
         back_populates="repo_profile",

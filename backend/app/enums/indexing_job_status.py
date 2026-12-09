@@ -2,8 +2,6 @@ from enum import StrEnum
 
 
 class IndexingJobStatus(StrEnum):
-    PENDING = "PENDING"
     PROCESSING = "PROCESSING"
-    COMPLETED = "COMPLETED"
+    SUCCESS = "SUCCESS"
     FAILED = "FAILED"
-    CANCELLED = "CANCELLED"
