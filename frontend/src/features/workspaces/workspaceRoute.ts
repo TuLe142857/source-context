@@ -4,6 +4,8 @@ import { ApiError, ErrorCode } from '@/api/types/common';
 
 export interface WorkspaceOutletContext {
   workspace: WorkspaceResponse;
+  /** Opens the Add repository dialog owned by the workspace header. */
+  openAddRepository: () => void;
 }
 
 /** The workspace loaded by WorkspaceLayout, for its tab routes. */

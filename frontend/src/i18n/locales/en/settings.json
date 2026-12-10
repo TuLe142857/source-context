@@ -1,0 +1,179 @@
+{
+  "account": {
+    "title": "Account",
+    "details": "Details",
+    "username": "Username",
+    "email": "Email",
+    "fullName": "Full name",
+    "github": "GitHub",
+    "githubNone": "Not connected",
+    "manage": "Manage",
+    "readOnly": "Editing account details is not supported yet.",
+    "password": "Password",
+    "passwordSubtitle": "Change the password you use to sign in to source-context.",
+    "current": "Current password",
+    "forgot": "Forgot it?",
+    "newPassword": "New password",
+    "passwordHint": "At least 8 characters, different from the current one.",
+    "confirm": "Confirm new password",
+    "submit": "Update password",
+    "cancel": "Cancel",
+    "done": "Password updated.",
+    "samePassword": "The new password must be different from the current one."
+  },
+  "tokens": {
+    "title": "Personal access tokens",
+    "subtitle": "Personal tokens that let the MCP server and AI tools access your workspaces.",
+    "create": "Create token",
+    "createdTitle": "Token “{{name}}” created",
+    "createdHint": "Copy it now. For security, it will not be shown again.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Could not copy. Select the text and copy it yourself.",
+    "dismiss": "I have saved it",
+    "columns": {
+      "name": "Name",
+      "token": "Token",
+      "created": "Created",
+      "lastUsed": "Last used",
+      "expires": "Expires",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "never": "Never",
+    "notUsed": "Never",
+    "status": {
+      "active": "Active",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "revoke": "Revoke",
+    "empty": {
+      "title": "No tokens yet",
+      "description": "Create a token so the MCP server and coding agents can reach your workspaces."
+    },
+    "dialog": {
+      "title": "Create token",
+      "description": "For the MCP server or AI tools. The token is shown only once after you create it.",
+      "name": "Token name",
+      "nameHint": "Name it after the machine or tool, for example “work-laptop”.",
+      "expires": "Expires in",
+      "days": "days",
+      "expiresHint": "From 1 to 3650 days. Leave empty for a token that never expires.",
+      "submit": "Create token"
+    },
+    "revokeDialog": {
+      "title": "Revoke token “{{name}}”?",
+      "description": "The token stops working right away. The MCP server and tools using it lose access.",
+      "submit": "Revoke token",
+      "done": "Token revoked"
+    }
+  },
+  "guide": {
+    "title": "Connect a coding agent",
+    "subtitle": "Install uv, save your token for the MCP server, then add the server to your coding agent.",
+    "s1": "Install uv",
+    "s1d": "The MCP server runs with uvx: the first run downloads the source-context-mcp package from PyPI, no separate install needed.",
+    "uvLink": "uv installation guide",
+    "s2": "Save the server URL and token",
+    "s2d": "When you set the token, the CLI prompts for it and hides what you paste.",
+    "pasteToken": "paste the token you created",
+    "check": "check (token is masked)",
+    "s3": "Add it to your coding agent",
+    "s3d": "Pick the agent you use and where the setting applies.",
+    "agent": "Coding agent",
+    "scope": "Scope",
+    "scopes": {
+      "global": "Global",
+      "project": "Project · shared",
+      "local": "Project · private"
+    },
+    "scopeHelp": {
+      "global": "Available in every project on your machine. Only for you.",
+      "project": "Shared by your whole team, for this project only. The file lives in the repository: commit it so every teammate uses it.",
+      "local": "This project only, and only for you. Nothing is committed."
+    },
+    "savedAt": "Saved in",
+    "terminal": "Terminal",
+    "terminalRoot": "Terminal · at the repository root",
+    "orFile": "Or edit the file directly",
+    "generated": "Generated content",
+    "exclude": "Keep the file out of git, on your machine only",
+    "where": {
+      "claudeGlobal": "~/.claude.json (top-level mcpServers)",
+      "claudeLocal": "~/.claude.json (this project’s entry)",
+      "antigravityLocal": ".agents/mcp_config.json (not committed)",
+      "codexGlobal": "~/.codex/config.toml",
+      "codexLocal": ".codex/config.toml (not committed)"
+    },
+    "notes": {
+      "checkClaude": "Check: run claude mcp list, or type /mcp in Claude Code.",
+      "approve": "The first time each teammate opens the project, Claude Code asks them to approve the servers in .mcp.json.",
+      "noToken": "The file holds no token: each teammate does steps 1–2 with their own token.",
+      "localDefault": "Local is the default scope when --scope is left out. No file is created in the repository.",
+      "antigravityUi": "In the Antigravity IDE: agent panel … menu › MCP Servers › Manage MCP Servers › View raw config.",
+      "antigravityWorkspace": "Applies to this workspace only.",
+      "exclude": "This agent has no private project scope: use the project file and keep it out of git with .git/info/exclude (which is never committed).",
+      "checkCodex": "Check: type /mcp in Codex. The CLI, IDE extension and app share this file.",
+      "trust": "Codex reads .codex/config.toml only when the project is trusted."
+    },
+    "optional": "Optional: map a code folder to its workspace so the agent finds the repository faster:"
+  },
+  "github": {
+    "title": "GitHub App",
+    "subtitle": "Receive push events from GitHub to update head commits and re-index repositories automatically.",
+    "connection": "GitHub connection",
+    "personal": "Personal account",
+    "installation": "Installation {{id}}",
+    "connected": "Connected",
+    "notConnected": "Not connected",
+    "access": "Repository access",
+    "accessValue_one": "{{count}} selected repository",
+    "accessValue_other": "{{count}} selected repositories",
+    "since": "Connected since",
+    "lastEvent": "Last event",
+    "manage": "Manage on GitHub",
+    "manageHint": "Add or remove repositories, review permissions, uninstall the App.",
+    "unlink": "Unlink",
+    "unlinkTitle": "Unlink the GitHub App?",
+    "unlinkDescription": "Push events stop updating your repositories. The App stays installed on GitHub; uninstall it there if you no longer need it.",
+    "unlinkSubmit": "Unlink",
+    "unlinked": "GitHub App unlinked",
+    "activity": "Recent activity",
+    "activitySubtitle": "Push events GitHub delivered to source-context.",
+    "columns": {
+      "time": "Time",
+      "repository": "Repository",
+      "branch": "Branch",
+      "commit": "Commit",
+      "result": "Result"
+    },
+    "results": {
+      "indexed": "Head updated · Indexed",
+      "indexing": "Head updated · Indexing",
+      "autoOff": "Head updated · Auto-index is off",
+      "skipped": "Skipped · Branch not tracked"
+    },
+    "note": "Only repositories the App can access receive push events. Missing one? Add it on the GitHub management page.",
+    "setupTitle": "Connect GitHub to source-context",
+    "setupLead": "Install the GitHub App on your GitHub account or organization so source-context knows when your code changes.",
+    "benefits": {
+      "b1": "Head commits update automatically on every push to a tracked branch.",
+      "b2": "Repositories with “Auto-index” on are re-indexed automatically.",
+      "b3": "You choose which repositories the App can access, on GitHub."
+    },
+    "install": "Install GitHub App",
+    "installHint": "You will be taken to github.com. After installing, GitHub brings you back here.",
+    "how": "How it works",
+    "steps": {
+      "s1": "Install on GitHub",
+      "s1d": "Pick your personal account or an organization.",
+      "s2": "Choose repositories",
+      "s2d": "Allow all of them, or only the ones you select.",
+      "s3": "Back to source-context",
+      "s3d": "The connection is linked to your account."
+    },
+    "setupNote": "You can work without it: head commits then update only when you sync a repository yourself.",
+    "loadError": "Could not load the GitHub connection"
+  }
+}

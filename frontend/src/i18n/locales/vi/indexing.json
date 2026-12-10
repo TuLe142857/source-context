@@ -1,0 +1,34 @@
+{
+  "autoRefresh": "Tự cập nhật mỗi 5 giây khi có job đang chạy.",
+  "indexOutdated": "Lập chỉ mục phần cũ",
+  "columns": {
+    "job": "Job",
+    "repository": "Repository",
+    "commit": "Commit",
+    "progress": "Tiến độ",
+    "status": "Trạng thái",
+    "updated": "Cập nhật"
+  },
+  "status": {
+    "PROCESSING": "Đang chạy",
+    "SUCCESS": "Hoàn tất",
+    "FAILED": "Lỗi"
+  },
+  "viewError": "Xem lỗi",
+  "range": "{{from}}–{{to}} trong {{total}} job",
+  "previous": "Trang trước",
+  "next": "Trang sau",
+  "empty": {
+    "title": "Chưa có lần lập chỉ mục nào",
+    "description": "Lịch sử sẽ hiện ở đây khi một repository được lập chỉ mục."
+  },
+  "progressLabel": "Tiến độ lập chỉ mục",
+  "error": {
+    "title": "Lập chỉ mục thất bại",
+    "time": "Thời gian",
+    "stoppedAt": "dừng ở {{percent}}%",
+    "noLog": "Backend không trả về thông báo lỗi.",
+    "reindex": "Lập chỉ mục lại",
+    "reindexStarted": "Đã bắt đầu lập chỉ mục"
+  }
+}

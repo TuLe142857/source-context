@@ -1,0 +1,10 @@
+{
+  "required": "Trường này là bắt buộc.",
+  "email": "Nhập địa chỉ email hợp lệ.",
+  "otp": "Nhập mã gồm 6 chữ số.",
+  "passwordMin": "Ít nhất 8 ký tự.",
+  "passwordMismatch": "Mật khẩu nhập lại không khớp.",
+  "nameMax": "Tối đa 100 ký tự.",
+  "githubUrl": "Nhập URL repository GitHub, ví dụ https://github.com/owner/repo.",
+  "expiresRange": "Nhập số nguyên từ 1 đến 3650."
+}

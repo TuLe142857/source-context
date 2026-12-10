@@ -12,5 +12,134 @@
   },
   "loadError": {
     "title": "Could not load the workspace"
+  },
+  "list": {
+    "title": "Workspaces",
+    "subtitle": "Group GitHub repositories so their source code is indexed and searched together.",
+    "create": "New workspace",
+    "search": "Search workspaces",
+    "filterLabel": "Filter",
+    "filter": {
+      "all": "All",
+      "owned": "Owned by me",
+      "shared": "Shared with me"
+    },
+    "columns": {
+      "name": "Name",
+      "repositories": "Repositories",
+      "members": "Members",
+      "index": "Index",
+      "updated": "Updated"
+    },
+    "count_one": "{{count}} workspace",
+    "count_other": "{{count}} workspaces",
+    "noMatch": "No workspace matches “{{query}}”.",
+    "empty": {
+      "title": "No workspaces yet",
+      "description": "Create a workspace to add GitHub repositories and start indexing.",
+      "note": "Invited to someone else’s workspace? It shows up here automatically."
+    },
+    "hint": {
+      "title": "Connect a coding agent over MCP.",
+      "body": "Create a token so Claude Code, Antigravity or Codex can search the code in your workspaces.",
+      "cta": "Create token",
+      "dismiss": "Dismiss"
+    }
+  },
+  "indexSummary": {
+    "indexing": "Indexing · {{done}}/{{total}}",
+    "indexed": "Indexed",
+    "outdated_one": "Outdated · {{count}} repository",
+    "outdated_other": "Outdated · {{count}} repositories",
+    "failed_one": "Failed · {{count}} repository",
+    "failed_other": "Failed · {{count}} repositories"
+  },
+  "create": {
+    "title": "New workspace",
+    "description": "A workspace groups repositories so they are indexed and searched together.",
+    "name": "Workspace name",
+    "descriptionLabel": "Description",
+    "optional": "(optional)",
+    "descriptionPlaceholder": "A short description of this workspace",
+    "submit": "Create workspace",
+    "created": "Workspace created"
+  },
+  "github": {
+    "connected": "GitHub App connected to @{{username}}.",
+    "connectedNoName": "GitHub App connected.",
+    "pending": "GitHub just installed the App (installation #{{id}}). Link this installation to your account?",
+    "dismiss": "Dismiss",
+    "link": "Link",
+    "linkFailed": "Could not link the GitHub App. Try installing it again from the GitHub App page.",
+    "openSettings": "Open GitHub App page"
+  },
+  "header": {
+    "owner": "Owner: {{name}}",
+    "created": "Created {{date}}",
+    "indexOutdated": "Index outdated",
+    "addRepository": "Add repository",
+    "indexStarted": "Started {{started}}, skipped {{skipped}}",
+    "indexNothing": "Nothing to index: every repository is up to date."
+  },
+  "overview": {
+    "details": "Details",
+    "name": "Name",
+    "owner": "Owner",
+    "you": "you",
+    "description": "Description",
+    "github": "GitHub App",
+    "githubConnected": "Connected",
+    "githubDisconnected": "Not connected",
+    "repositories": "Repositories",
+    "viewAll": "View all",
+    "members": "Members",
+    "manage": "Manage",
+    "readOnly": "Renaming a workspace or editing its description is not supported yet.",
+    "indexing": "Indexing",
+    "indexed": "Indexed",
+    "running": "Running",
+    "needReindex": "Need re-indexing",
+    "history": "View indexing history →",
+    "danger": "Danger zone",
+    "deleteTitle": "Delete workspace",
+    "deleteDescription": "Deletes the workspace with all of its repositories, projects and indexes. This cannot be undone.",
+    "deleteAction": "Delete workspace…",
+    "ownerOnly": "Only the owner sees this section."
+  },
+  "delete": {
+    "title": "Delete workspace “{{name}}”?",
+    "warning_one": "{{count}} repository and every index will be deleted. Other members lose access. This cannot be undone.",
+    "warning_other": "{{count}} repositories and every index will be deleted. Other members lose access. This cannot be undone.",
+    "typeBefore": "Type",
+    "typeAfter": "to confirm",
+    "submit": "Delete workspace",
+    "deleted": "Workspace deleted"
+  },
+  "members": {
+    "add": "Add a member",
+    "email": "Email",
+    "emailPlaceholder": "you@example.com",
+    "submit": "Add",
+    "hint": "They need a source-context account. Members can view and search every repository in the workspace.",
+    "added": "Member added",
+    "count_one": "{{count}} member",
+    "count_other": "{{count}} members",
+    "columns": {
+      "member": "Member",
+      "email": "Email",
+      "role": "Role",
+      "actions": "Actions"
+    },
+    "you": "you",
+    "owner": "Owner",
+    "member": "Member",
+    "remove": "Remove from workspace",
+    "removeTitle": "Remove {{name}} from the workspace?",
+    "removeDescription": "{{email}} can no longer view or search any repository in {{workspace}}. You can add them again later.",
+    "removeSubmit": "Remove member",
+    "removed": "Member removed",
+    "leaveTitle": "Leave {{workspace}}?",
+    "leaveDescription": "You can no longer view or search its repositories until a member adds you again.",
+    "leaveSubmit": "Leave workspace"
   }
 }

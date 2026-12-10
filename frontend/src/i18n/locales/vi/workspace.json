@@ -12,5 +12,134 @@
   },
   "loadError": {
     "title": "Không tải được workspace"
+  },
+  "list": {
+    "title": "Workspace",
+    "subtitle": "Nhóm các repository GitHub để lập chỉ mục và tìm kiếm mã nguồn cùng nhau.",
+    "create": "Tạo workspace",
+    "search": "Tìm workspace",
+    "filterLabel": "Lọc",
+    "filter": {
+      "all": "Tất cả",
+      "owned": "Của tôi",
+      "shared": "Được chia sẻ"
+    },
+    "columns": {
+      "name": "Tên",
+      "repositories": "Repository",
+      "members": "Thành viên",
+      "index": "Chỉ mục",
+      "updated": "Cập nhật"
+    },
+    "count_one": "{{count}} workspace",
+    "count_other": "{{count}} workspace",
+    "noMatch": "Không có workspace nào khớp “{{query}}”.",
+    "empty": {
+      "title": "Chưa có workspace",
+      "description": "Tạo workspace để thêm repository GitHub và bắt đầu lập chỉ mục.",
+      "note": "Được mời vào workspace của người khác? Workspace đó sẽ tự hiện ở đây."
+    },
+    "hint": {
+      "title": "Kết nối coding agent qua MCP.",
+      "body": "Tạo token để Claude Code, Antigravity hoặc Codex tìm kiếm mã nguồn trong workspace của bạn.",
+      "cta": "Tạo token",
+      "dismiss": "Ẩn gợi ý"
+    }
+  },
+  "indexSummary": {
+    "indexing": "Đang lập chỉ mục · {{done}}/{{total}}",
+    "indexed": "Đã lập chỉ mục",
+    "outdated_one": "Cũ · {{count}} repository",
+    "outdated_other": "Cũ · {{count}} repository",
+    "failed_one": "Lỗi · {{count}} repository",
+    "failed_other": "Lỗi · {{count}} repository"
+  },
+  "create": {
+    "title": "Tạo workspace",
+    "description": "Workspace nhóm các repository để lập chỉ mục và tìm kiếm cùng nhau.",
+    "name": "Tên workspace",
+    "descriptionLabel": "Mô tả",
+    "optional": "(không bắt buộc)",
+    "descriptionPlaceholder": "Mô tả ngắn về workspace này",
+    "submit": "Tạo workspace",
+    "created": "Đã tạo workspace"
+  },
+  "github": {
+    "connected": "Đã kết nối GitHub App với tài khoản @{{username}}.",
+    "connectedNoName": "Đã kết nối GitHub App.",
+    "pending": "GitHub vừa cài App cho bản cài đặt #{{id}}. Liên kết bản cài đặt này với tài khoản của bạn?",
+    "dismiss": "Bỏ qua",
+    "link": "Liên kết",
+    "linkFailed": "Không liên kết được GitHub App. Thử cài lại từ trang GitHub App.",
+    "openSettings": "Mở trang GitHub App"
+  },
+  "header": {
+    "owner": "Chủ sở hữu: {{name}}",
+    "created": "Tạo ngày {{date}}",
+    "indexOutdated": "Lập chỉ mục phần cũ",
+    "addRepository": "Thêm repository",
+    "indexStarted": "Đã bắt đầu {{started}}, bỏ qua {{skipped}}",
+    "indexNothing": "Không có gì cần lập chỉ mục: mọi repository đều đã mới nhất."
+  },
+  "overview": {
+    "details": "Thông tin",
+    "name": "Tên",
+    "owner": "Chủ sở hữu",
+    "you": "bạn",
+    "description": "Mô tả",
+    "github": "GitHub App",
+    "githubConnected": "Đã kết nối",
+    "githubDisconnected": "Chưa kết nối",
+    "repositories": "Repository",
+    "viewAll": "Xem tất cả",
+    "members": "Thành viên",
+    "manage": "Quản lý",
+    "readOnly": "Hiện chưa hỗ trợ đổi tên hoặc mô tả workspace.",
+    "indexing": "Lập chỉ mục",
+    "indexed": "Đã lập chỉ mục",
+    "running": "Đang chạy",
+    "needReindex": "Cần lập chỉ mục lại",
+    "history": "Xem lịch sử lập chỉ mục →",
+    "danger": "Vùng nguy hiểm",
+    "deleteTitle": "Xoá workspace",
+    "deleteDescription": "Xoá workspace cùng toàn bộ repository, project và chỉ mục. Không thể hoàn tác.",
+    "deleteAction": "Xoá workspace…",
+    "ownerOnly": "Chỉ chủ sở hữu thấy mục này."
+  },
+  "delete": {
+    "title": "Xoá workspace “{{name}}”?",
+    "warning_one": "{{count}} repository và toàn bộ chỉ mục sẽ bị xoá. Các thành viên khác sẽ mất quyền truy cập. Không thể hoàn tác.",
+    "warning_other": "{{count}} repository và toàn bộ chỉ mục sẽ bị xoá. Các thành viên khác sẽ mất quyền truy cập. Không thể hoàn tác.",
+    "typeBefore": "Nhập",
+    "typeAfter": "để xác nhận",
+    "submit": "Xoá workspace",
+    "deleted": "Đã xoá workspace"
+  },
+  "members": {
+    "add": "Thêm thành viên",
+    "email": "Email",
+    "emailPlaceholder": "you@example.com",
+    "submit": "Thêm",
+    "hint": "Người được thêm cần có tài khoản source-context. Thành viên xem và tìm kiếm được mọi repository trong workspace.",
+    "added": "Đã thêm thành viên",
+    "count_one": "{{count}} thành viên",
+    "count_other": "{{count}} thành viên",
+    "columns": {
+      "member": "Thành viên",
+      "email": "Email",
+      "role": "Vai trò",
+      "actions": "Thao tác"
+    },
+    "you": "bạn",
+    "owner": "Chủ sở hữu",
+    "member": "Thành viên",
+    "remove": "Xoá khỏi workspace",
+    "removeTitle": "Xoá {{name}} khỏi workspace?",
+    "removeDescription": "{{email}} sẽ không xem hoặc tìm kiếm được repository nào trong {{workspace}} nữa. Có thể thêm lại sau.",
+    "removeSubmit": "Xoá thành viên",
+    "removed": "Đã xoá thành viên",
+    "leaveTitle": "Rời {{workspace}}?",
+    "leaveDescription": "Bạn sẽ không xem hoặc tìm kiếm được repository của workspace này cho tới khi được thêm lại.",
+    "leaveSubmit": "Rời workspace"
   }
 }

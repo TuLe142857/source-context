@@ -61,9 +61,5 @@
     "title": "Đã có lỗi xảy ra",
     "description": "Một lỗi không mong muốn đã dừng trang này. Tải lại trang hoặc quay về danh sách workspace.",
     "reload": "Tải lại trang"
-  },
-  "placeholder": {
-    "title": "Chưa khả dụng",
-    "description": "Trang này đang được làm lại và sẽ có trong bản cập nhật sau."
   }
 }

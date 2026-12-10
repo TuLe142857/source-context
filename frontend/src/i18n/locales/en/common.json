@@ -61,9 +61,5 @@
     "title": "Something went wrong",
     "description": "An unexpected error stopped this page. Reload it, or go back to your workspaces.",
     "reload": "Reload page"
-  },
-  "placeholder": {
-    "title": "Not available yet",
-    "description": "This page is being rebuilt and will be back in a later update."
   }
 }

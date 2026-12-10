@@ -5,7 +5,7 @@ import { Delayed } from '@/components/patterns/Delayed';
 import { LoadError } from '@/components/patterns/LoadError';
 import { PageContainer } from '@/components/patterns/PageContainer';
 import { PageSkeleton } from '@/components/patterns/PageSkeleton';
-import { useCurrentUserQuery } from '@/hooks/useAuth';
+import { useCurrentUserQuery } from '@/features/auth/useAuth';
 import { CurrentUserContext } from './CurrentUserContext';
 
 /**

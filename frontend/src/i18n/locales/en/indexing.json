@@ -1,0 +1,34 @@
+{
+  "autoRefresh": "Refreshes every 5 seconds while a job is running.",
+  "indexOutdated": "Index outdated",
+  "columns": {
+    "job": "Job",
+    "repository": "Repository",
+    "commit": "Commit",
+    "progress": "Progress",
+    "status": "Status",
+    "updated": "Updated"
+  },
+  "status": {
+    "PROCESSING": "Running",
+    "SUCCESS": "Succeeded",
+    "FAILED": "Failed"
+  },
+  "viewError": "View error",
+  "range": "{{from}}–{{to}} of {{total}} jobs",
+  "previous": "Previous page",
+  "next": "Next page",
+  "empty": {
+    "title": "No indexing runs yet",
+    "description": "Runs show up here once a repository is indexed."
+  },
+  "progressLabel": "Indexing progress",
+  "error": {
+    "title": "Indexing failed",
+    "time": "Time",
+    "stoppedAt": "stopped at {{percent}}%",
+    "noLog": "The backend returned no error message.",
+    "reindex": "Re-index",
+    "reindexStarted": "Indexing started"
+  }
+}

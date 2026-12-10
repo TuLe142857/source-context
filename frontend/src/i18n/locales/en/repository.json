@@ -1,0 +1,108 @@
+{
+  "status": {
+    "INDEXED": "Indexed",
+    "INDEXING": "Indexing",
+    "OUTDATED": "Outdated",
+    "FAILED": "Failed",
+    "UNINDEXED": "Not indexed"
+  },
+  "counts": {
+    "INDEXED": "{{count}} indexed",
+    "INDEXING": "{{count}} running",
+    "OUTDATED": "{{count}} outdated",
+    "FAILED": "{{count}} failed",
+    "UNINDEXED": "{{count}} not indexed"
+  },
+  "card": {
+    "autoIndex": "Auto-index",
+    "autoIndexHint": "Index automatically on every push to the branch",
+    "index": "Index",
+    "reindex": "Re-index",
+    "retry": "Retry",
+    "running": "Running…",
+    "needProject": "Add a project first",
+    "actions": "Actions for {{name}}",
+    "fetch": "Fetch latest commit",
+    "fetchHint": "Check the branch on GitHub",
+    "openGitHub": "Open on GitHub",
+    "delete": "Delete repository…",
+    "behind": "New commits on branch",
+    "viewError": "View error",
+    "projects": "Projects",
+    "noProjects": "No projects yet. Add a folder to index to get started.",
+    "addProject": "Add project",
+    "editProject": "Edit project {{path}}",
+    "deleteProject": "Delete project {{path}}",
+    "indexedAt": "indexed at {{sha}}",
+    "progress": "Indexing progress",
+    "indexStarted": "Indexing started",
+    "autoOn": "Auto-index on",
+    "autoOff": "Auto-index off",
+    "noNewCommits": "No new commits",
+    "noNewCommitsBody": "Branch {{branch}} is already at its latest commit.",
+    "headUpdated": "Head updated",
+    "headUpdatedBody": "{{branch}} is now at {{sha}}."
+  },
+  "projectStatus": {
+    "INDEXED": "Indexed",
+    "OUTDATED": "Outdated",
+    "UNINDEXED": "Not indexed",
+    "INDEXING": "Indexing"
+  },
+  "empty": {
+    "title": "No repositories yet",
+    "description": "Add a branch of a GitHub repository to index its code.",
+    "note": "Private repositories need the GitHub App to have access."
+  },
+  "github": {
+    "connected": "GitHub App connected: pushes to tracked branches update the head commit automatically.",
+    "disconnected": "Connect the GitHub App to add private repositories and index on every push.",
+    "manage": "Manage",
+    "connect": "Connect"
+  },
+  "add": {
+    "title": "Add repository",
+    "urlSubtitle": "Paste the repository’s GitHub URL.",
+    "url": "GitHub URL",
+    "urlHint": "Private repositories need the GitHub App to have access.",
+    "continue": "Continue",
+    "branchSubtitle": "Pick the branch to track. Each branch is its own repository in the workspace.",
+    "change": "Change",
+    "branch": "Branch",
+    "search": "Search branches",
+    "default": "default",
+    "added": "added",
+    "branchCount_one": "{{count}} branch · Each branch can be added once.",
+    "branchCount_other": "{{count}} branches · Each branch can be added once.",
+    "noBranch": "No branch matches.",
+    "back": "Back",
+    "submit": "Add repository",
+    "done": "Repository added",
+    "branchesFailed": "Could not load branches",
+    "pickBranch": "Pick a branch."
+  },
+  "delete": {
+    "title": "Delete repository?",
+    "description_one": "{{name}} · {{branch}} is removed from the workspace with its {{count}} project and its index. This cannot be undone.",
+    "description_other": "{{name}} · {{branch}} is removed from the workspace with its {{count}} projects and its index. This cannot be undone.",
+    "submit": "Delete repository",
+    "done": "Repository deleted"
+  },
+  "project": {
+    "addTitle": "Add project",
+    "addSubtitle": "A folder to index in {{repository}}",
+    "editTitle": "Edit project",
+    "path": "Path",
+    "pathHint": "Relative to the repository root. Leave empty for the whole repository.",
+    "language": "Language",
+    "editNote": "Changing the path or language means this project has to be indexed again.",
+    "add": "Add project",
+    "save": "Save",
+    "added": "Project added",
+    "saved": "Project saved",
+    "deleteTitle": "Delete project “{{path}}”?",
+    "deleteDescription": "Its index is removed from {{repository}}. You can add the folder again later.",
+    "deleteSubmit": "Delete project",
+    "deleted": "Project deleted"
+  }
+}

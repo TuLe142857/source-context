@@ -97,7 +97,12 @@ describe('app shell', () => {
     it('sends /settings to the account page, and the old password route too', async () => {
       const first = renderApp('/settings');
       await waitFor(() => expect(first.router.state.location.pathname).toBe('/settings/account'));
-      expect(breadcrumb().getByRole('link', { name: 'Settings' })).toBeInTheDocument();
+      expect(
+        await within(await screen.findByRole('navigation', { name: 'Breadcrumb' })).findByRole(
+          'link',
+          { name: 'Settings' }
+        )
+      ).toBeInTheDocument();
       expect(breadcrumb().getByText('Account')).toHaveAttribute('aria-current', 'page');
       first.unmount();
 

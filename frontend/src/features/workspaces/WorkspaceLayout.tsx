@@ -1,28 +1,39 @@
+import { useState } from 'react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { BeApiTag } from '@/components/patterns/BeApiTag';
 import { Delayed } from '@/components/patterns/Delayed';
 import { LoadError } from '@/components/patterns/LoadError';
 import { NotFoundState } from '@/components/patterns/NotFoundState';
 import { PageHeader } from '@/components/patterns/PageHeader';
 import { PageSkeleton } from '@/components/patterns/PageSkeleton';
 import { TabNav } from '@/components/patterns/TabNav';
-import { useRepositoriesQuery } from '@/hooks/useRepositories';
-import { useWorkspaceMembersQuery, useWorkspaceQuery } from '@/hooks/useWorkspaces';
-import { useGitHubReturn } from './useGitHubReturn';
+import { Button } from '@/components/ui/button';
+import { useCurrentUser } from '@/features/auth/useCurrentUser';
+import { GitHubReturnBanner } from '@/features/github/GitHubReturnBanner';
+import { useIndexOutdated } from '@/features/indexing/useIndexOutdated';
+import { AddRepositoryDialog } from '@/features/repositories/components/AddRepositoryDialog';
+import { useRepositoriesQuery } from '@/features/repositories/useRepositories';
+import { formatDate } from '@/lib/format';
+import { mockWorkspaceCreatedAt } from '@/mocks/beApi';
+import { useWorkspaceMembersQuery, useWorkspaceQuery } from './useWorkspaces';
 import {
   isWorkspaceNotFound,
   useWorkspaceIdParam,
   type WorkspaceOutletContext,
 } from './workspaceRoute';
 
-/** `/workspaces/:id/*`: workspace title and the four tab links; each tab is its own route. */
+/** `/workspaces/:id/*`: header (title, owner, actions) and the four tab links. */
 export function WorkspaceLayout() {
   const { t } = useTranslation('workspace');
+  const user = useCurrentUser();
   const id = useWorkspaceIdParam();
   const workspaceQuery = useWorkspaceQuery(id ?? Number.NaN);
   const repositoriesQuery = useRepositoriesQuery(id ?? Number.NaN);
   const membersQuery = useWorkspaceMembersQuery(id ?? Number.NaN);
-  useGitHubReturn(id);
+  const indexOutdated = useIndexOutdated(id ?? Number.NaN);
+  const [addOpen, setAddOpen] = useState(false);
 
   if (id === null || isWorkspaceNotFound(workspaceQuery.error)) {
     return <NotFoundState title={t('notFound.title')} description={t('notFound.description')} />;
@@ -46,10 +57,41 @@ export function WorkspaceLayout() {
   }
 
   const workspace = workspaceQuery.data;
-  const context: WorkspaceOutletContext = { workspace };
+  const owner = membersQuery.data?.find((member) => member.user_id === workspace.owner_id);
+  const ownerName =
+    workspace.owner_id === user.id
+      ? user.full_name || user.username
+      : (owner?.full_name ?? owner?.username ?? owner?.email);
+  const context: WorkspaceOutletContext = { workspace, openAddRepository: () => setAddOpen(true) };
+
   return (
     <>
-      <PageHeader title={workspace.workspace_name} description={workspace.description} />
+      <GitHubReturnBanner workspaceId={workspace.id} />
+      <PageHeader
+        title={workspace.workspace_name}
+        description={workspace.description}
+        meta={
+          <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            {ownerName && <span>{t('header.owner', { name: ownerName })} ·</span>}
+            <span>
+              {t('header.created', { date: formatDate(mockWorkspaceCreatedAt(workspace.id)) })}
+            </span>
+            <BeApiTag field="created_at" />
+          </span>
+        }
+        actions={
+          <>
+            <Button onClick={indexOutdated.run} disabled={indexOutdated.pending}>
+              <RefreshCw aria-hidden />
+              {t('header.indexOutdated')}
+            </Button>
+            <Button variant="primary" onClick={() => setAddOpen(true)}>
+              <Plus aria-hidden />
+              {t('header.addRepository')}
+            </Button>
+          </>
+        }
+      />
       <TabNav
         label={t('sections')}
         items={[
@@ -64,6 +106,12 @@ export function WorkspaceLayout() {
         ]}
       />
       <Outlet context={context} />
+      <AddRepositoryDialog
+        workspaceId={workspace.id}
+        tracked={repositoriesQuery.data ?? []}
+        open={addOpen}
+        onOpenChange={setAddOpen}
+      />
     </>
   );
 }

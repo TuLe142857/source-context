@@ -1,0 +1,179 @@
+{
+  "account": {
+    "title": "Tài khoản",
+    "details": "Thông tin",
+    "username": "Tên đăng nhập",
+    "email": "Email",
+    "fullName": "Họ và tên",
+    "github": "GitHub",
+    "githubNone": "Chưa kết nối",
+    "manage": "Quản lý",
+    "readOnly": "Hiện chưa hỗ trợ chỉnh sửa thông tin tài khoản.",
+    "password": "Mật khẩu",
+    "passwordSubtitle": "Đổi mật khẩu dùng để đăng nhập vào source-context.",
+    "current": "Mật khẩu hiện tại",
+    "forgot": "Quên mật khẩu?",
+    "newPassword": "Mật khẩu mới",
+    "passwordHint": "Ít nhất 8 ký tự, khác mật khẩu hiện tại.",
+    "confirm": "Nhập lại mật khẩu mới",
+    "submit": "Cập nhật mật khẩu",
+    "cancel": "Huỷ",
+    "done": "Đã cập nhật mật khẩu.",
+    "samePassword": "Mật khẩu mới phải khác mật khẩu hiện tại."
+  },
+  "tokens": {
+    "title": "Personal Access Token",
+    "subtitle": "Token cá nhân để MCP server và công cụ AI truy cập workspace của bạn.",
+    "create": "Tạo token",
+    "createdTitle": "Đã tạo token “{{name}}”",
+    "createdHint": "Hãy sao chép ngay. Vì lý do bảo mật, token sẽ không hiển thị lại.",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "copyFailed": "Không sao chép được. Hãy chọn đoạn văn bản rồi tự sao chép.",
+    "dismiss": "Tôi đã lưu token",
+    "columns": {
+      "name": "Tên",
+      "token": "Token",
+      "created": "Ngày tạo",
+      "lastUsed": "Dùng lần cuối",
+      "expires": "Hết hạn",
+      "status": "Trạng thái",
+      "actions": "Thao tác"
+    },
+    "never": "Không bao giờ",
+    "notUsed": "Chưa dùng",
+    "status": {
+      "active": "Hoạt động",
+      "expired": "Đã hết hạn",
+      "revoked": "Đã thu hồi"
+    },
+    "revoke": "Thu hồi",
+    "empty": {
+      "title": "Chưa có token",
+      "description": "Tạo token để MCP server và coding agent truy cập workspace của bạn."
+    },
+    "dialog": {
+      "title": "Tạo token",
+      "description": "Dùng cho MCP server hoặc công cụ AI. Token chỉ hiện một lần sau khi tạo.",
+      "name": "Tên token",
+      "nameHint": "Đặt theo máy hoặc công cụ dùng token, ví dụ “work-laptop”.",
+      "expires": "Hết hạn sau",
+      "days": "ngày",
+      "expiresHint": "Từ 1 đến 3650 ngày. Để trống nếu token không hết hạn.",
+      "submit": "Tạo token"
+    },
+    "revokeDialog": {
+      "title": "Thu hồi token “{{name}}”?",
+      "description": "Token ngừng hoạt động ngay. MCP server và công cụ đang dùng token này sẽ mất quyền truy cập.",
+      "submit": "Thu hồi token",
+      "done": "Đã thu hồi token"
+    }
+  },
+  "guide": {
+    "title": "Kết nối coding agent",
+    "subtitle": "Cài uv, lưu token cho MCP server, rồi thêm server vào coding agent.",
+    "s1": "Cài uv",
+    "s1d": "MCP server chạy bằng uvx: lần chạy đầu sẽ tự tải gói source-context-mcp từ PyPI, không cần cài riêng.",
+    "uvLink": "Hướng dẫn cài uv",
+    "s2": "Lưu địa chỉ server và token",
+    "s2d": "Khi đặt token, CLI sẽ hỏi và ẩn giá trị bạn dán.",
+    "pasteToken": "dán token vừa tạo",
+    "check": "kiểm tra (token được che)",
+    "s3": "Thêm vào coding agent",
+    "s3d": "Chọn agent bạn dùng và phạm vi áp dụng.",
+    "agent": "Coding agent",
+    "scope": "Phạm vi",
+    "scopes": {
+      "global": "Toàn cục",
+      "project": "Project · chia sẻ",
+      "local": "Project · riêng"
+    },
+    "scopeHelp": {
+      "global": "Dùng được ở mọi project trên máy bạn. Chỉ mình bạn.",
+      "project": "Cấu hình dùng chung cho cả team, chỉ áp dụng cho project này. File nằm trong repo: hãy commit để mọi thành viên cùng dùng.",
+      "local": "Chỉ project hiện tại và chỉ mình bạn. Không commit lên git."
+    },
+    "savedAt": "Lưu tại",
+    "terminal": "Terminal",
+    "terminalRoot": "Terminal · tại thư mục gốc repo",
+    "orFile": "Hoặc sửa file trực tiếp",
+    "generated": "Nội dung được tạo",
+    "exclude": "Loại file khỏi git, chỉ trên máy bạn",
+    "where": {
+      "claudeGlobal": "~/.claude.json (mcpServers chung)",
+      "claudeLocal": "~/.claude.json (mục của project này)",
+      "antigravityLocal": ".agents/mcp_config.json (không commit)",
+      "codexGlobal": "~/.codex/config.toml",
+      "codexLocal": ".codex/config.toml (không commit)"
+    },
+    "notes": {
+      "checkClaude": "Kiểm tra: chạy claude mcp list, hoặc gõ /mcp trong Claude Code.",
+      "approve": "Lần đầu mở project, Claude Code hỏi từng thành viên có cho phép server trong .mcp.json không.",
+      "noToken": "File không chứa token: mỗi thành viên tự làm bước 1–2 với token của mình.",
+      "localDefault": "Local là phạm vi mặc định khi không truyền --scope. Không có file nào được tạo trong repo.",
+      "antigravityUi": "Trong Antigravity IDE: menu … của khung agent › MCP Servers › Manage MCP Servers › View raw config.",
+      "antigravityWorkspace": "Chỉ áp dụng cho workspace này.",
+      "exclude": "Agent này không có phạm vi riêng cho project: dùng file của project nhưng loại khỏi git bằng .git/info/exclude (file này không được commit).",
+      "checkCodex": "Kiểm tra: gõ /mcp trong Codex. CLI, IDE extension và app dùng chung file này.",
+      "trust": "Codex chỉ đọc .codex/config.toml khi project đã được đánh dấu tin cậy (trusted)."
+    },
+    "optional": "Tuỳ chọn: gắn thư mục code với workspace để agent tìm repository nhanh hơn:"
+  },
+  "github": {
+    "title": "GitHub App",
+    "subtitle": "Nhận sự kiện push từ GitHub để tự cập nhật commit và lập chỉ mục lại repository.",
+    "connection": "Kết nối GitHub",
+    "personal": "Tài khoản cá nhân",
+    "installation": "Bản cài đặt {{id}}",
+    "connected": "Đã kết nối",
+    "notConnected": "Chưa kết nối",
+    "access": "Quyền truy cập",
+    "accessValue_one": "{{count}} repository được chọn",
+    "accessValue_other": "{{count}} repository được chọn",
+    "since": "Kết nối từ",
+    "lastEvent": "Sự kiện gần nhất",
+    "manage": "Quản lý trên GitHub",
+    "manageHint": "Thêm hoặc bớt repository, xem quyền, gỡ cài đặt App.",
+    "unlink": "Huỷ liên kết",
+    "unlinkTitle": "Huỷ liên kết GitHub App?",
+    "unlinkDescription": "Sự kiện push sẽ không còn cập nhật repository của bạn. App vẫn được cài trên GitHub; gỡ ở đó nếu không cần nữa.",
+    "unlinkSubmit": "Huỷ liên kết",
+    "unlinked": "Đã huỷ liên kết GitHub App",
+    "activity": "Hoạt động gần đây",
+    "activitySubtitle": "Các sự kiện push GitHub đã gửi tới source-context.",
+    "columns": {
+      "time": "Thời gian",
+      "repository": "Repository",
+      "branch": "Nhánh",
+      "commit": "Commit",
+      "result": "Kết quả"
+    },
+    "results": {
+      "indexed": "Đã cập nhật commit · Đã lập chỉ mục",
+      "indexing": "Đã cập nhật commit · Đang lập chỉ mục",
+      "autoOff": "Đã cập nhật commit · Tự động đang tắt",
+      "skipped": "Bỏ qua · Nhánh không được theo dõi"
+    },
+    "note": "Chỉ repository mà App được cấp quyền mới nhận sự kiện push. Repository chưa nhận được? Thêm nó trong trang quản lý trên GitHub.",
+    "setupTitle": "Kết nối GitHub với source-context",
+    "setupLead": "Cài GitHub App lên tài khoản hoặc tổ chức GitHub của bạn để source-context biết khi nào mã nguồn thay đổi.",
+    "benefits": {
+      "b1": "Tự cập nhật commit mới nhất khi có push lên nhánh đang theo dõi.",
+      "b2": "Tự lập chỉ mục lại các repository đang bật “Tự động”.",
+      "b3": "Bạn chọn App được truy cập repository nào, ngay trên GitHub."
+    },
+    "install": "Cài đặt GitHub App",
+    "installHint": "Bạn sẽ được chuyển tới github.com. Cài xong, GitHub đưa bạn quay lại trang này.",
+    "how": "Cách hoạt động",
+    "steps": {
+      "s1": "Cài App trên GitHub",
+      "s1d": "Chọn tài khoản cá nhân hoặc tổ chức để cài.",
+      "s2": "Chọn repository",
+      "s2d": "Cho phép tất cả, hoặc chỉ những repository bạn chọn.",
+      "s3": "Quay lại source-context",
+      "s3d": "Kết nối được gắn với tài khoản của bạn."
+    },
+    "setupNote": "Chưa kết nối vẫn dùng được: commit chỉ cập nhật khi bạn bấm đồng bộ trên từng repository.",
+    "loadError": "Không tải được kết nối GitHub"
+  }
+}

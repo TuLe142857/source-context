@@ -2,7 +2,6 @@ import { KeyRound, LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { UserResponse } from '@/api/types/auth';
 import { logoutApi } from '@/api/auth.api';
 import { GitHubIcon } from '@/components/patterns/GitHubIcon';
 import {
@@ -17,17 +16,10 @@ import {
 import { StatusDot } from '@/components/ui/status-dot';
 import { useCurrentUser } from '@/features/auth/useCurrentUser';
 import { isLanguage } from '@/i18n/config';
+import { initials } from '@/lib/initials';
 import { useLanguage } from '@/i18n/useLanguage';
 import { parseThemePreference } from '@/theme/theme';
 import { useTheme } from '@/theme/useTheme';
-
-function initials(user: UserResponse): string {
-  const source = user.full_name?.trim() || user.username;
-  const words = source.split(/\s+/).filter(Boolean);
-  const letters =
-    words.length > 1 ? `${words[0][0]}${words[words.length - 1][0]}` : source.slice(0, 2);
-  return letters.toUpperCase();
-}
 
 /**
  * Avatar menu (requirements §6.3): who is signed in, Account · Tokens · GitHub App, theme and
@@ -55,7 +47,7 @@ export function UserMenu() {
         aria-label={t('userMenu.label')}
         className="inline-flex size-9 flex-none cursor-pointer items-center justify-center rounded-full border bg-subtle text-small font-semibold aria-expanded:border-fg"
       >
-        {initials(user)}
+        {initials(user.full_name, user.username)}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-70 max-w-[calc(100vw-1rem)]">
         <div className="min-w-0 px-2.5 pt-2 pb-1.5">

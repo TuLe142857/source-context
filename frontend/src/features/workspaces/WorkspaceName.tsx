@@ -1,5 +1,5 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import { useWorkspaceQuery } from '@/hooks/useWorkspaces';
+import { useWorkspaceQuery } from '@/features/workspaces/useWorkspaces';
 
 /** Breadcrumb label: the workspace name from the shared query cache. */
 export function WorkspaceName({ id }: { id: number }) {

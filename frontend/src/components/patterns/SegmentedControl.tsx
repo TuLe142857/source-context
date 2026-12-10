@@ -16,6 +16,8 @@ interface SegmentedControlProps<T extends string> {
   options: readonly SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;
+  /** `sm`: 28px (theme, language); `md`: 32px text buttons (list filters). */
+  size?: 'sm' | 'md';
   className?: string;
 }
 
@@ -28,6 +30,7 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  size = 'sm',
   className,
 }: SegmentedControlProps<T>) {
   return (
@@ -48,8 +51,15 @@ export function SegmentedControl<T extends string>({
             title={iconOnly ? option.label : undefined}
             onClick={() => onChange(option.value)}
             className={cn(
-              'inline-flex h-7 cursor-pointer items-center justify-center rounded-[5px] text-muted transition-colors hover:text-fg',
-              iconOnly ? 'w-7' : 'px-2 text-small font-semibold',
+              'inline-flex cursor-pointer items-center justify-center rounded-[5px] text-muted transition-colors hover:text-fg',
+              size === 'sm' ? 'h-7' : 'h-8',
+              iconOnly
+                ? size === 'sm'
+                  ? 'w-7'
+                  : 'w-8'
+                : size === 'sm'
+                  ? 'px-2 text-small font-semibold'
+                  : 'px-3',
               selected && 'bg-subtle text-fg'
             )}
           >
