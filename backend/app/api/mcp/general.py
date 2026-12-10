@@ -8,8 +8,6 @@ from app.core import (
 )
 from app.schemas.general import (
     ProjectsRequest,
-    RepositoryOverviewRequest,
-    RepositoryOverviewResponse,
     RepositoryRequest,
 )
 from app.schemas.project import ProjectResponse
@@ -22,6 +20,7 @@ router = APIRouter(prefix="/general", tags=["General"])
 
 @router.get(
     "/workspaces",
+    deprecated=True,
     response_model=ResponseSuccessSchema[list[WorkspaceResponse]],
     responses=build_error_docs(
         ErrorCode.UNAUTHORIZED,
@@ -38,6 +37,7 @@ async def get_workspaces(
 
 @router.post(
     "/repositories",
+    deprecated=True,
     response_model=ResponseSuccessSchema[list[SimpleRepositoryResponse]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
@@ -57,6 +57,7 @@ async def get_repositories(
 
 @router.post(
     "/projects",
+    deprecated=True,
     response_model=ResponseSuccessSchema[list[ProjectResponse]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
@@ -72,26 +73,3 @@ async def get_projects(
 ) -> APIResponse:
     projects = await general_service.get_projects(repository_id=payload.repository_id)
     return APIResponse.ok(data=projects)
-
-
-@router.post(
-    "/repository-overview",
-    response_model=ResponseSuccessSchema[RepositoryOverviewResponse],
-    responses=build_error_docs(
-        ErrorCode.RESOURCE_NOT_FOUND,
-        ErrorCode.FORBIDDEN,
-        ErrorCode.UNAUTHORIZED,
-        ErrorCode.UNKNOWN_ERROR,
-    ),
-    summary="Get repository overview and technical profile",
-)
-async def get_repository_overview(
-    payload: RepositoryOverviewRequest,
-    general_service: GeneralServiceDep,
-) -> APIResponse:
-    overview = await general_service.get_repository_overview(
-        repository_id=payload.repository_id,
-        workspace_id=payload.workspace_id,
-        include_readme=payload.include_readme,
-    )
-    return APIResponse.ok(data=overview)

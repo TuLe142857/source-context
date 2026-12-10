@@ -64,39 +64,3 @@ def register_tools(mcp: MCPServer) -> None:
     ) -> Any:
         res = await client.post("/general/projects", {"repository_id": repository_id})
         return res.result()
-
-    @mcp.tool(
-        description="Get a comprehensive technical overview and architecture summary of a repository in ONE single "
-        "call. Returns summary, primary language, frameworks, tech stack, sub-projects (e.g. backend/frontend), "
-        "key entrypoints, and directory structure map. "
-        "Call this at the start of exploring or analyzing a repository, once you have its repository_id (from "
-        "get_path_mapping, or list_repositories if not mapped), before listing files or reading directories. "
-        "It gives the architectural blueprint and entrypoints, reducing exploratory tool calls and tokens."
-    )
-    async def get_repository_overview(
-        client: ApiClientDep,
-        repository_id: Annotated[int, Field(description="Repository ID.", ge=1)],
-        workspace_id: Annotated[
-            int | None,
-            Field(
-                default=None,
-                description="Optional Workspace ID. If omitted, resolved across accessible workspaces.",
-                ge=1,
-            ),
-        ] = None,
-        include_readme: Annotated[
-            bool,
-            Field(
-                default=False,
-                description="Whether to include full raw README markdown (default False to conserve tokens).",
-            ),
-        ] = False,
-    ) -> Any:
-        req_body: dict[str, Any] = {
-            "repository_id": repository_id,
-            "include_readme": include_readme,
-        }
-        if workspace_id is not None:
-            req_body["workspace_id"] = workspace_id
-        res = await client.post("/general/repository-overview", req_body)
-        return res.result()

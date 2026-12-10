@@ -1,17 +1,12 @@
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.model.user import User
-from app.core import AppException, ErrorCode
 from app.model.project import Project
-from app.model.repo_profile import RepoProfile
 from app.model.repository import Repository
 from app.model.workspace import Workspace
-from app.schemas.general import RepositoryOverviewResponse
 from app.schemas.project import ProjectResponse
 from app.schemas.repository import SimpleRepositoryResponse
-from app.schemas.subrepo_profile import SubrepoProfileResponse
 from app.schemas.workspace import WorkspaceResponse
 from app.services.access_control import (
     assert_repository_access,
@@ -74,78 +69,3 @@ class GeneralService:
             .order_by(Project.path, Project.language)
         )
         return [build_project_response(p, repo) for p in projects]
-
-    async def get_repository_overview(
-        self,
-        repository_id: int,
-        workspace_id: int | None = None,
-        include_readme: bool = False,
-    ) -> RepositoryOverviewResponse:
-        """Retrieves a comprehensive architectural overview and technical profile of a repository.
-
-        Args:
-            repository_id (int): Target repository ID.
-            workspace_id (int | None, optional): Optional workspace ID. Defaults to None.
-            include_readme (bool, optional): Whether to include full readme content. Defaults to False.
-
-        Returns:
-            RepositoryOverviewResponse: Detailed technical profile, subprojects, tech stack, and entrypoints.
-
-        Raises:
-            AppException: If repository is not found or not accessible.
-        """
-        await assert_repository_access(
-            self.session,
-            self.current_agent,
-            repository_id=repository_id,
-            workspace_id=workspace_id,
-        )
-
-        stmt = (
-            select(Repository)
-            .where(Repository.id == repository_id)
-            .options(
-                selectinload(Repository.profile).selectinload(
-                    RepoProfile.subrepo_profiles
-                )
-            )
-        )
-
-        results = await self.session.scalars(stmt)
-        repo = results.first()
-        if repo is None:
-            raise AppException(
-                error_code=ErrorCode.RESOURCE_NOT_FOUND,
-                message=f"Repository ID {repository_id} not found or inaccessible.",
-            )
-
-        if repo.profile is not None:
-            profile = repo.profile
-            return RepositoryOverviewResponse(
-                repository_id=repo.id,
-                name=repo.name,
-                git_url=repo.git_url,
-                profile_available=True,
-                branch_name=profile.branch_name,
-                commit_sha=profile.commit_sha,
-                primary_language=profile.primary_language,
-                summary=profile.summary,
-                license_name=profile.license_name,
-                topics=profile.topics,
-                languages_breakdown=profile.languages_breakdown,
-                readme_content=profile.readme_content if include_readme else None,
-                subprojects=[
-                    SubrepoProfileResponse.model_validate(sub)
-                    for sub in profile.subrepo_profiles
-                ],
-                extra_info=profile.extra_info,
-                analyzed_at=profile.analyzed_at,
-            )
-
-        return RepositoryOverviewResponse(
-            repository_id=repo.id,
-            name=repo.name,
-            git_url=repo.git_url,
-            profile_available=False,
-            branch_name=repo.branch_name,
-        )

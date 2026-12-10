@@ -7,9 +7,6 @@
                 "run"
             ],
             "tools": {
-                "get_repository_overview": {
-                    "eager": true
-                },
                 "search_code_snippets": {
                     "eager": true
                 },

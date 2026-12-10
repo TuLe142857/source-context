@@ -2,7 +2,7 @@
 
 This module provides services and utilities to authenticate via GitHub App installation tokens,
 inspect authorized repositories, fetch branch metadata, clone or download private/public repositories,
-and execute post-download processing hooks.
+and download sources.
 """
 
 from collections.abc import Sequence
@@ -29,69 +29,8 @@ from app.repository_manager.exceptions import (
     GitHubAppApiError,
     GitHubAppAuthenticationError,
 )
-from app.repository_manager.profile_extractor.models import RepoProfileResult
-from app.repository_manager.profile_extractor.service import RepoProfileService
 
 logger = logging.getLogger(__name__)
-
-
-# ==============================================================================
-# HOOK XỬ LÝ SAU KHI TẢI REPO (DELEGATES TO PROFILE_EXTRACTOR SERVICE)
-# ==============================================================================
-def post_download_metadata_hook(
-    destination: Path,
-    repository_url: str | None = None,
-    branch_name: str | None = None,
-    commit_sha: str | None = None,
-    extra_info: dict[str, Any] | None = None,
-    subprojects: list[tuple[str, str, str]] | None = None,
-) -> dict[str, Any]:
-    """Hook xử lý sau khi clone hoặc tải repository về hoàn tất.
-
-    Delegates to RepoProfileService to extract repository metadata and subprojects.
-
-    Args:
-        destination (Path): Đường dẫn thư mục cục bộ chứa mã nguồn repository.
-        repository_url (str | None, optional): Git clone URL của repository. Defaults to None.
-        branch_name (str | None, optional): Tên branch vừa tải về. Defaults to None.
-        commit_sha (str | None, optional): Commit hash hiện tại. Defaults to None.
-        extra_info (dict[str, Any] | None, optional): Thông tin phụ thêm nếu có. Defaults to None.
-        subprojects (list[tuple[str, str, str]] | None, optional): Danh sách (name, root_dir, language).
-
-    Returns:
-        dict[str, Any]: Dữ liệu thông tin cơ bản và profile được bóc tách từ repository.
-    """
-    profiler = RepoProfileService()
-    profile = profiler.profile_repository(
-        destination=destination,
-        repository_url=repository_url,
-        branch_name=branch_name or "main",
-        commit_sha=commit_sha or "HEAD",
-        subprojects=subprojects,
-    )
-
-    metadata: dict[str, Any] = {
-        "repository_url": profile.repository_url,
-        "branch_name": profile.branch_name,
-        "commit_sha": profile.commit_sha,
-        "local_path": str(destination),
-        "primary_language": profile.primary_language,
-        "summary": profile.summary,
-        "readme_content": profile.readme_content,
-        "license_name": profile.license_name,
-        "topics": profile.topics,
-        "languages_breakdown": profile.languages_breakdown,
-        "subrepos": [s.model_dump() for s in profile.subrepos],
-        "extra_info": profile.extra_info,
-    }
-
-    logger.info(
-        "post_download_metadata_hook hoàn thành cho %s: %d subrepos, language=%s",
-        destination.name,
-        len(profile.subrepos),
-        profile.primary_language,
-    )
-    return metadata
 
 
 class RepositoryManager:
@@ -502,61 +441,6 @@ class RepositoryManager:
                 exc,
             )
         return None
-
-    def get_repo_profile(
-        self,
-        owner: str,
-        repo: str,
-        branch: str | None = None,
-        token_or_installation_id: str | int | None = None,
-        *,
-        installation_id: int | None = None,
-        token: str | None = None,
-    ) -> RepoProfileResult:
-        """Extracts technical profile for a repository using GitHub API (Zero-Clone).
-
-        Args:
-            owner (str): Repository owner.
-            repo (str): Repository name.
-            branch (str | None, optional): Target branch. If None, resolves default branch. Defaults to None.
-            token_or_installation_id (str | int | None, optional): Token or installation ID. Defaults to None.
-            installation_id (int | None, optional): Explicit installation ID keyword argument. Defaults to None.
-            token (str | None, optional): Explicit token keyword argument. Defaults to None.
-
-        Returns:
-            RepoProfileResult: Technical profile extracted via GitHub API.
-        """
-        auth_target = token or installation_id or token_or_installation_id
-        resolved_token: str | None = None
-        if isinstance(auth_target, int):
-            resolved_token = self.get_installation_token(auth_target)
-        elif isinstance(auth_target, str):
-            resolved_token = auth_target
-
-        details = self.get_repo_details(
-            owner, repo, token_or_installation_id=auth_target
-        )
-        target_branch = branch or details.get("default_branch", "main")
-        description = details.get("description")
-
-        commit_sha = (
-            self.get_branch_commit_sha(
-                owner,
-                repo,
-                target_branch,
-                token_or_installation_id=auth_target,
-            )
-            or "HEAD"
-        )
-
-        return RepoProfileService().profile_github_repository(
-            owner=owner,
-            repo=repo,
-            branch=target_branch,
-            token=resolved_token,
-            commit_sha=commit_sha,
-            summary=description,
-        )
 
     def build_authenticated_clone_url(self, git_url: str, token: str) -> str:
         """Build an authenticated clone URL using x-access-token for GitHub.
@@ -974,33 +858,4 @@ def download_repo_tarball(
         branch=branch,
         token=token,
         output_path=output_path,
-    )
-
-
-def get_repo_profile(
-    owner: str,
-    repo: str,
-    branch: str | None = None,
-    token: str | None = None,
-    installation_id: int | None = None,
-) -> RepoProfileResult:
-    """Trích xuất thông tin kỹ thuật (tech stack, framework, commands) trực tiếp qua GitHub API.
-
-    Args:
-        owner (str): Chủ sở hữu repository.
-        repo (str): Tên repository.
-        branch (str | None, optional): Nhánh phân tích. Defaults to None (default branch).
-        token (str | None, optional): Installation access token. Defaults to None.
-        installation_id (int | None, optional): GitHub App installation ID. Defaults to None.
-
-    Returns:
-        RepoProfileResult: Hồ sơ kỹ thuật của repository.
-    """
-    manager = RepositoryManager()
-    return manager.get_repo_profile(
-        owner=owner,
-        repo=repo,
-        branch=branch,
-        token=token,
-        installation_id=installation_id,
     )

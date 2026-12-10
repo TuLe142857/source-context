@@ -1,12 +1,11 @@
 import asyncio
-from datetime import datetime, timezone
 import logging
 from pathlib import Path
 import re
 from typing import Any
 from celery import shared_task  # type: ignore[import-untyped]
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.embedding.cache import get_vector_cache
 from app.embedding.code_enricher import get_code_enricher
@@ -22,18 +21,12 @@ from app.engine.graph import build_call_graph_for_project, save_file_node
 from app.engine.graph.model import ProjectNodeModel
 from app.model.indexing_job import IndexingJob
 from app.model.project import Project
-from app.model.repo_profile import RepoProfile
-from app.model.subrepo_profile import SubrepoProfile
 from app.model.repository import Repository
 from app.util.repository_path import repository_source_path
 from app.engine.parser import UnsupportedLanguageError
 from app.engine.parser.languages import get_language_registry
 from app.engine.parser.uast import UASTNode
-from app.repository_manager import (
-    RepositoryManager,
-    post_download_metadata_hook,
-)
-from app.repository_manager.profile_extractor import extract_subproject_profile
+from app.repository_manager import RepositoryManager
 from app.engine.scip.proto import scip_pb2
 from app.engine.scip.indexer.sandbox import get_scip_sandbox_registry
 
@@ -91,179 +84,6 @@ async def download_repository_source_stage(
         metadata.commit_sha,
     )
     return destination, metadata.commit_sha
-
-
-async def extract_repo_profile_stage(
-    repo_id: int,
-    destination: Path,
-    commit_sha: str,
-    session: AsyncSession | None = None,
-) -> None:
-    """Stage: Extracts and saves repository-level and subproject-level profiles.
-
-    Runs in an isolated database transaction so that extracted profiles are committed
-    and persisted even if subsequent indexing stages fail. Skips extraction if a
-    repository profile already exists for this repository with the exact same commit SHA.
-
-    Args:
-        repo_id (int): Target repository ID.
-        destination (Path): Local filesystem path where branch source is cloned.
-        commit_sha (str): Commit SHA of the cloned branch.
-        session (AsyncSession | None, optional): Optional database session. If None,
-            a new session is created from database.async_session_factory() to ensure
-            transaction isolation. Defaults to None.
-    """
-    if session is None:
-        async with database.async_session_factory() as profile_session:
-            await _run_profile_extraction(
-                repo_id=repo_id,
-                destination=destination,
-                commit_sha=commit_sha,
-                db=profile_session,
-            )
-    else:
-        await _run_profile_extraction(
-            repo_id=repo_id,
-            destination=destination,
-            commit_sha=commit_sha,
-            db=session,
-        )
-
-
-async def _run_profile_extraction(
-    repo_id: int,
-    destination: Path,
-    commit_sha: str,
-    db: AsyncSession,
-) -> None:
-    """Internal helper to execute profile extraction and commit changes.
-
-    Args:
-        repo_id (int): Target repository ID.
-        destination (Path): Cloned branch source directory.
-        commit_sha (str): Commit SHA.
-        db (AsyncSession): Dedicated session for this transaction.
-    """
-    repo = await db.get(Repository, repo_id)
-    if repo is None:
-        logger.warning(
-            "Cannot extract repo profile: Repository with ID %d not found.", repo_id
-        )
-        return
-
-    commit_sha_val = commit_sha or "HEAD"
-
-    # Bước 1: Kiểm tra commit hash, nếu đã tồn tại bản ghi với cùng commit_sha thì bỏ qua
-    profile_stmt = select(RepoProfile).where(RepoProfile.repository_id == repo.id)
-    profile_res = await db.execute(profile_stmt)
-    existing_profile = profile_res.scalar_one_or_none()
-
-    if existing_profile is not None and existing_profile.commit_sha == commit_sha_val:
-        logger.info(
-            "Repo profile for repository %s (id=%d) with commit %s already exists. Skipping extraction.",
-            repo.name,
-            repo.id,
-            commit_sha_val,
-        )
-        return
-
-    # Lấy danh sách sub-projects user đã cấu hình cho branch này
-    proj_stmt = select(Project).where(Project.repo_id == repo.id)
-    branch_projects = list((await db.execute(proj_stmt)).scalars().all())
-    subproj_tuples = [
-        (
-            p.path or ".",
-            p.path or ".",
-            p.language.value if hasattr(p.language, "value") else str(p.language),
-        )
-        for p in branch_projects
-    ]
-
-    post_download_metadata = post_download_metadata_hook(
-        destination=destination,
-        repository_url=repo.git_url,
-        branch_name=repo.branch_name,
-        commit_sha=commit_sha_val,
-        subprojects=subproj_tuples,
-    )
-    logger.info("Hook xử lý sau khi tải repo hoàn tất: %s", post_download_metadata)
-
-    # Lưu/cập nhật RepoProfile
-    if existing_profile is not None:
-        existing_profile.branch_name = repo.branch_name
-        existing_profile.commit_sha = commit_sha_val
-        existing_profile.primary_language = post_download_metadata.get(
-            "primary_language", "unknown"
-        )
-        existing_profile.summary = post_download_metadata.get("summary")
-        existing_profile.readme_content = post_download_metadata.get("readme_content")
-        existing_profile.license_name = post_download_metadata.get("license_name")
-        existing_profile.topics = post_download_metadata.get("topics", [])
-        existing_profile.languages_breakdown = post_download_metadata.get(
-            "languages_breakdown", {}
-        )
-        existing_profile.extra_info = post_download_metadata.get("extra_info", {}) or {}
-        existing_profile.analyzed_at = datetime.now(timezone.utc)
-        profile_record = existing_profile
-    else:
-        new_profile = RepoProfile(
-            repository_id=repo.id,
-            branch_name=repo.branch_name,
-            commit_sha=commit_sha_val,
-            primary_language=post_download_metadata.get("primary_language", "unknown"),
-            summary=post_download_metadata.get("summary"),
-            readme_content=post_download_metadata.get("readme_content"),
-            license_name=post_download_metadata.get("license_name"),
-            topics=post_download_metadata.get("topics", []),
-            languages_breakdown=post_download_metadata.get("languages_breakdown", {}),
-            extra_info=post_download_metadata.get("extra_info", {}) or {},
-        )
-        db.add(new_profile)
-        await db.flush()
-        profile_record = new_profile
-
-    # Trích xuất và lưu SubrepoProfile cho từng sub-project của user
-    if branch_projects:
-        await db.execute(
-            delete(SubrepoProfile).where(
-                SubrepoProfile.repo_profile_id == profile_record.id
-            )
-        )
-        for proj in branch_projects:
-            proj_path = destination / proj.path
-            lang_str = (
-                proj.language.value
-                if hasattr(proj.language, "value")
-                else str(proj.language)
-            )
-            sub_res = extract_subproject_profile(
-                local_dir=proj_path,
-                language=lang_str,
-                name=proj.path or ".",
-                root_dir=proj.path or ".",
-            )
-            subrepo = SubrepoProfile(
-                repo_profile_id=profile_record.id,
-                project_id=proj.id,
-                name=sub_res.name,
-                root_dir=sub_res.root_dir,
-                language=sub_res.language,
-                project_type=sub_res.project_type,
-                frameworks=sub_res.frameworks,
-                tech_stack=sub_res.tech_stack,
-                key_entrypoints=sub_res.key_entrypoints,
-                directory_map=sub_res.directory_map,
-                extra_info=sub_res.extra_info,
-            )
-            db.add(subrepo)
-
-    await db.commit()
-    logger.info(
-        "Successfully saved RepoProfile and SubrepoProfiles for repository %s (id=%d, commit: %s)",
-        repo.name,
-        repo.id,
-        commit_sha_val,
-    )
 
 
 async def parse_tree_sitter_ast_stage(
@@ -609,20 +429,6 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
         destination, commit_sha = await download_repository_source_stage(
             repo=repo, commit_sha=job.commit_sha, db=db
         )
-
-        # Profile extraction stage: run in isolated transaction so it is persisted even if subsequent stages fail
-        try:
-            await extract_repo_profile_stage(
-                repo_id=repo.id,
-                destination=destination,
-                commit_sha=commit_sha,
-            )
-        except Exception as profile_exc:
-            logger.exception(
-                "Profile extraction failed for repo_id=%d: %s",
-                repo.id,
-                profile_exc,
-            )
 
         projects = list(
             await db.scalars(select(Project).where(Project.repo_id == repo.id))

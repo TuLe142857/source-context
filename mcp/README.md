@@ -208,8 +208,6 @@ Tools are like functions that this MCP server exposes to your coding agent. This
 - `list_repositories(workspace_id)` - List all repositories in a workspace. Each repository is one tracked branch of
 a GitHub repository (`branch_name`), so a GitHub repository tracked on two branches appears twice.
 - `list_projects(repository_id)` - List all projects of a repository.
-- `get_repository_overview(repository_id, workspace_id?, include_readme?)` - One-call overview of a repository:
-summary, languages, frameworks, sub-projects, entrypoints and directory map.
 
 ### Graph (code structure & relationships)
 Tools marked with `file` / `symbol` accept a file path/name or a symbol name instead of an ID; pass

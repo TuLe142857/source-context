@@ -27,8 +27,7 @@ trigger: always_on
 ## 4. Quy Trình Khám Phá Dự Án Mới (Khi Chưa Biết Context)
 Chỉ thực hiện khi bắt đầu khám phá một dự án mới hoàn toàn chưa rõ cấu trúc:
 1. **Xác định Repository:** Nếu chưa có `repository_id`, gọi `list_workspaces` $\rightarrow$ `list_repositories`.
-2. **Tổng quan kiến trúc một chạm:** Gọi ngay `get_repository_overview(repository_id)` để nắm toàn bộ tech stack, framework, entrypoints và directory map trong **1 lần gọi**.
-3. **Chuyển ngay sang truy vấn trực tiếp:** Sau khi có bức tranh kiến trúc, dùng ngay `get_file_structure` hoặc `search_in_repo_and_branch` cho các file/chức năng cần tìm hiểu. Không gọi lại các tool listing.
+2. **Chuyển ngay sang truy vấn trực tiếp:** Dùng ngay `get_file_structure` hoặc `search_in_repo_and_branch` cho các file/chức năng cần tìm hiểu. Không gọi lại các tool listing.
 
 ## 5. Quy Tắc Tiết Kiệm Token & Tin Tưởng Đồ Thị (Anti-Paranoia)
 - **Tin tưởng kết quả phân tích Graph & AST:** Khi các tool đồ thị (`analyze_impact`, `find_node_usages`, `find_node_callees`, `get_file_structure`) trả về kết quả, hãy sử dụng trực tiếp kết quả đó để trả lời.
