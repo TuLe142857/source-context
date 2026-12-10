@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Workspace · Indexing history</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.sc{--bg:#fafafa;--surface:#ffffff;--subtle:#f1f1f1;--border:#e3e3e3;--fg:#171717;--muted:#636363;--accent:#2457d6;--ok:#16743b;--warn:#955800;--err:#c42727;color-scheme:light}
+.sc.dark{--bg:#0b0b0b;--surface:#131313;--subtle:#1c1c1c;--border:#2b2b2b;--fg:#ededed;--muted:#a0a0a0;--accent:#80a6ff;--ok:#5cd18a;--warn:#e5ae4a;--err:#ff7f7f;color-scheme:dark}
+.sc{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--fg);font-size:13px;line-height:1.6}
+.sc a{color:var(--fg)}.sc a:hover{color:var(--accent)}
+.sc button,.sc input{font:inherit;color:inherit}
+.sc :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sc .be{display:inline-flex;align-items:center;height:18px;padding:0 6px;margin-left:6px;border:1px dashed var(--warn);border-radius:4px;color:var(--warn);font-size:10px;font-weight:500;line-height:1;white-space:nowrap;vertical-align:middle;text-transform:none;letter-spacing:0}
+.sc .in{width:100%;height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+.sc .in:focus{border-color:var(--fg);outline:none;box-shadow:0 0 0 3px var(--subtle)}
+.sc .btn.btn-d,.sc .btn.btn-d:hover{background:var(--err);color:var(--surface);border-color:var(--err)}.sc .btn.btn-d:hover{opacity:.88}
+.sc .ib{width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.sc .ib:hover{background:var(--subtle);color:var(--fg)}
+.sc .mi{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:8px 10px;border:0;border-radius:6px;background:transparent;text-decoration:none;color:var(--fg);cursor:pointer;text-align:left}
+.sc .mi:hover{background:var(--subtle);color:var(--fg)}
+.sc .mi-err,.sc .mi-err:hover{color:var(--err)}
+.sc .btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:6px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-weight:500;white-space:nowrap;text-decoration:none}
+.sc .btn:hover{background:var(--subtle)}
+.sc .btn-p{background:var(--fg);color:var(--bg);border-color:var(--fg)}.sc .btn-p:hover{background:var(--fg);color:var(--bg);opacity:.86}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
+.t th{font-weight:500;color:var(--muted);text-align:left;font-size:12px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--bg)}
+.t td{padding:14px 16px;border-bottom:1px solid var(--border);vertical-align:top}
+.t tbody tr:last-child td{border-bottom:0}
+.t tbody tr:hover td{background:var(--subtle)}
+</style>
+</helmet>
+<div class="{{cls}}" style="position: relative; min-height: 1000px; display: flex; flex-direction: column">
+<sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}"><div aria-hidden="true" onClick="{{closeMenu}}" style="position: absolute; inset: 0; z-index: 25"></div></sc-if>
+<header style="position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--border); background: var(--surface)">
+<div style="max-width: 1120px; margin: 0 auto; padding: 10px 24px; min-height: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; color: var(--fg)"><span aria-hidden="true" style="width: 22px; height: 22px; border-radius: 5px; background: var(--fg); color: var(--bg); display: inline-flex; align-items: center; justify-content: center; font-size: 11px">sc</span>source-context</a>
+<nav aria-label="Breadcrumb" style="flex: 1 1 auto; min-width: 0; margin-left: -12px; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="color: var(--border)">/</span><a href="Main.dc.html" style="color: var(--muted); text-decoration: none">{{t.navWs}}</a><span aria-hidden="true" style="color: var(--border)">/</span><span aria-current="page" style="color: var(--fg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">source-context</span></nav>
+<div style="position: relative; display: flex; align-items: center">
+<button type="button" aria-label="{{t.account}}" aria-haspopup="menu" aria-expanded="{{menuExp}}" aria-controls="user-menu" onClick="{{toggleMenu}}" style="width: 36px; height: 36px; border-radius: 50%; border: 1px solid {{avRing}}; background: var(--subtle); cursor: pointer; font-size: 12px; font-weight: 600">AN</button>
+<sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}">
+<div id="user-menu" role="menu" aria-label="{{t.account}}" style="position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 280px; box-sizing: border-box; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .12)">
+<div style="padding: 8px 10px 6px; min-width: 0"><div style="font-weight: 600">An Nguyễn</div><div style="color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">an.nguyen@example.com</div></div>
+<div role="separator" style="height: 1px; background: var(--border); margin: 6px -6px"></div>
+<a role="menuitem" href="ChangePassword.dc.html" class="mi"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--muted); flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>{{t.mnAccount}}</a>
+<a role="menuitem" href="Tokens.dc.html" class="mi"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--muted); flex: none"><circle cx="7.5" cy="15.5" r="4.5"></circle><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2.5 2.5"></path></svg>{{t.mnTokens}}</a>
+<a role="menuitem" href="{{gh.href}}" class="mi"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--muted); flex: none"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"></path></svg>GitHub App<span style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted)"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: {{gh.dot}}"></span>{{gh.label}}</span></a>
+<div role="separator" style="height: 1px; background: var(--border); margin: 6px -6px"></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 4px 10px"><span style="color: var(--muted)">{{t.theme}}</span><div role="group" aria-label="{{t.theme}}" style="display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px"><button type="button" aria-label="{{t.light}}" aria-pressed="{{tl.on}}" onClick="{{tl.pick}}" style="width: 28px; height: 28px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{tl.bg}}; color: {{tl.fg}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg></button><button type="button" aria-label="{{t.dark}}" aria-pressed="{{td.on}}" onClick="{{td.pick}}" style="width: 28px; height: 28px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{td.bg}}; color: {{td.fg}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></button><button type="button" aria-label="{{t.system}}" aria-pressed="{{ts.on}}" onClick="{{ts.pick}}" style="width: 28px; height: 28px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{ts.bg}}; color: {{ts.fg}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg></button></div></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 4px 10px"><span style="color: var(--muted)">{{t.language}}</span><div role="group" aria-label="{{t.language}}" style="display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px"><button type="button" aria-pressed="{{lv.on}}" onClick="{{lv.pick}}" style="height: 28px; padding: 0 8px; font-size: 12px; font-weight: 600; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{lv.bg}}; color: {{lv.fg}}">VI</button><button type="button" aria-pressed="{{le.on}}" onClick="{{le.pick}}" style="height: 28px; padding: 0 8px; font-size: 12px; font-weight: 600; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{le.bg}}; color: {{le.fg}}">EN</button></div></div>
+<div role="separator" style="height: 1px; background: var(--border); margin: 6px -6px"></div>
+<a role="menuitem" href="Login.dc.html" class="mi mi-err"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg>{{t.mnLogout}}</a>
+</div>
+</sc-if>
+</div>
+</div>
+</header>
+<main style="flex: 1 1 auto; width: 100%; max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px">
+<div style="min-width: 0">
+<h1 style="margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600">source-context</h1>
+<p style="margin: 6px 0 0; color: var(--muted); max-width: 600px">{{t.desc}}</p>
+<p style="margin: 8px 0 0; font-size: 12px; color: var(--muted)">{{t.meta}}<span class="be" title="Backend API chưa trả về: created_at">requires BE API: created_at</span></p>
+</div>
+</div>
+<nav aria-label="{{t.sections}}" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border)">
+<a href="WorkspaceOverview.dc.html" style="height: 40px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); text-decoration: none">{{t.tabOverview}}</a>
+<a href="Repositories.dc.html" style="height: 40px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); text-decoration: none">{{t.tabRepos}} <span style="color: var(--muted); font-weight: 400">5</span></a>
+<a href="WorkspaceMembers.dc.html" style="height: 40px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); text-decoration: none">{{t.tabMembers}} <span style="color: var(--muted); font-weight: 400">3</span></a>
+<a href="WorkspaceJobs.dc.html" aria-current="page" style="height: 40px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-bottom: 2px solid var(--fg); margin-bottom: -1px; font-weight: 600; text-decoration: none">{{t.tabJobs}}</a>
+</nav>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<p style="margin: 0; color: var(--muted); display: inline-flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>{{t.jb11}}</p>
+<button type="button" class="btn"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><path d="M21 3v5h-5"></path></svg>{{t.jb12}}</button>
+</div>
+<table class="t">
+<thead><tr><th scope="col" style="width: 9%">Job</th><th scope="col" style="width: 27%">Repository</th><th scope="col" style="width: 12%">Commit</th><th scope="col" style="width: 22%">{{t.jb13}}</th><th scope="col" style="width: 15%">{{t.jb14}}</th><th scope="col" style="width: 15%">{{t.jb15}}</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-weight: 600; text-align: left">#131</th><td><div style="font-weight: 500">ptit-lab/frontend</div><div style="color: var(--muted); font-size: 12px">develop</div></td><td style="color: var(--muted)">7be03d4</td><td><div style="display: flex; align-items: center; gap: 10px"><div style="width: 120px; height: 4px; border-radius: 2px; background: var(--subtle); overflow: hidden"><div style="width: 62%; height: 100%; background: var(--accent)"></div></div><span style="font-size: 12px; color: var(--muted)">62%</span></div></td><td><span style="display: inline-flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none"></span>{{t.jb1}}</span></td><td style="color: var(--muted)">{{t.jb5}}</td></tr>
+<tr><th scope="row" style="font-weight: 600; text-align: left">#130</th><td><div style="font-weight: 500">ptit-lab/docs-site</div><div style="color: var(--muted); font-size: 12px">main</div></td><td style="color: var(--muted)">e33f0a1</td><td><div style="display: flex; align-items: center; gap: 10px"><div style="width: 120px; height: 4px; border-radius: 2px; background: var(--subtle); overflow: hidden"><div style="width: 40%; height: 100%; background: var(--err)"></div></div><span style="font-size: 12px; color: var(--muted)">40%</span></div></td><td><span style="display: inline-flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--err); flex: none"></span>{{t.jb3}}</span><div><a href="Dialogs.dc.html" style="font-size: 12px; color: var(--err)">{{t.jb4}}</a></div></td><td style="color: var(--muted)">{{t.jb6}}</td></tr>
+<tr><th scope="row" style="font-weight: 600; text-align: left">#129</th><td><div style="font-weight: 500">ptit-lab/backend</div><div style="color: var(--muted); font-size: 12px">main</div></td><td style="color: var(--muted)">a1c9e2f</td><td><div style="display: flex; align-items: center; gap: 10px"><div style="width: 120px; height: 4px; border-radius: 2px; background: var(--subtle); overflow: hidden"><div style="width: 100%; height: 100%; background: var(--ok)"></div></div><span style="font-size: 12px; color: var(--muted)">100%</span></div></td><td><span style="display: inline-flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none"></span>{{t.jb2}}</span></td><td style="color: var(--muted)">{{t.jb7}}</td></tr>
+<tr><th scope="row" style="font-weight: 600; text-align: left">#128</th><td><div style="font-weight: 500">ptit-lab/mcp-server</div><div style="color: var(--muted); font-size: 12px">main</div></td><td style="color: var(--muted)">3b7e1c0</td><td><div style="display: flex; align-items: center; gap: 10px"><div style="width: 120px; height: 4px; border-radius: 2px; background: var(--subtle); overflow: hidden"><div style="width: 100%; height: 100%; background: var(--ok)"></div></div><span style="font-size: 12px; color: var(--muted)">100%</span></div></td><td><span style="display: inline-flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none"></span>{{t.jb2}}</span></td><td style="color: var(--muted)">{{t.jb8}}</td></tr>
+<tr><th scope="row" style="font-weight: 600; text-align: left">#127</th><td><div style="font-weight: 500">ptit-lab/backend</div><div style="color: var(--muted); font-size: 12px">main</div></td><td style="color: var(--muted)">9d04b2e</td><td><div style="display: flex; align-items: center; gap: 10px"><div style="width: 120px; height: 4px; border-radius: 2px; background: var(--subtle); overflow: hidden"><div style="width: 100%; height: 100%; background: var(--ok)"></div></div><span style="font-size: 12px; color: var(--muted)">100%</span></div></td><td><span style="display: inline-flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none"></span>{{t.jb2}}</span></td><td style="color: var(--muted)">{{t.jb9}}</td></tr>
+<tr><th scope="row" style="font-weight: 600; text-align: left">#126</th><td><div style="font-weight: 500">ptit-lab/frontend</div><div style="color: var(--muted); font-size: 12px">develop</div></td><td style="color: var(--muted)">51ac0f9</td><td><div style="display: flex; align-items: center; gap: 10px"><div style="width: 120px; height: 4px; border-radius: 2px; background: var(--subtle); overflow: hidden"><div style="width: 100%; height: 100%; background: var(--ok)"></div></div><span style="font-size: 12px; color: var(--muted)">100%</span></div></td><td><span style="display: inline-flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none"></span>{{t.jb2}}</span></td><td style="color: var(--muted)">{{t.jb10}}</td></tr>
+</tbody>
+</table>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted)">
+<span>{{t.jb16}}</span>
+<div style="display: flex; gap: 4px"><button type="button" class="ib" disabled="" aria-label="{{t.jb17}}" style="width: 32px; height: 32px; border: 1px solid var(--border); opacity: .5; cursor: default"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg></button><button type="button" class="ib" aria-label="{{t.jb18}}" style="width: 32px; height: 32px; border: 1px solid var(--border)"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg></button></div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark","system"],"default":"light"},"lang":{"editor":"enum","options":["vi","en"],"default":"vi"},"menu":{"editor":"enum","options":["open","closed"],"default":"closed"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  dict() {
+    return {
+      vi: { navWs: 'Workspace', navTokens: 'Token', theme: 'Giao diện', light: 'Sáng', dark: 'Tối', system: 'Theo hệ thống', language: 'Ngôn ngữ', account: 'Tài khoản', jb1: 'Đang chạy', jb2: 'Hoàn tất', jb3: 'Lỗi', jb4: 'Xem lỗi', jb5: '12 giây trước', jb6: '25 phút trước', jb7: '1 giờ trước', jb8: 'Hôm qua', jb9: 'Hôm qua', jb10: '2 ngày trước', jb11: 'Tự cập nhật mỗi 5 giây khi có job đang chạy.', jb12: 'Lập chỉ mục phần cũ', jb13: 'Tiến độ', jb14: 'Trạng thái', jb15: 'Cập nhật', jb16: '1–6 trong 42 job', jb17: 'Trang trước', jb18: 'Trang sau', mnAccount: 'Tài khoản', mnTokens: 'Token', mnGhOn: 'Đã kết nối', mnGhOff: 'Chưa kết nối', mnLogout: 'Đăng xuất', desc: 'Backend, MCP server và web app của dự án Source Context.', meta: 'Chủ sở hữu: An Nguyễn · Tạo ngày 02/09/2026', reindex: 'Lập chỉ mục phần cũ', add: 'Thêm repository', sections: 'Các mục của workspace', tabOverview: 'Tổng quan', tabRepos: 'Repository', tabMembers: 'Thành viên', tabJobs: 'Lịch sử lập chỉ mục', cIndexed: '1 đã lập chỉ mục', cIndexing: '1 đang chạy', cOutdated: '1 cũ', cFailed: '1 lỗi', cNone: '1 chưa lập chỉ mục', hRepo: 'Repository', hBranch: 'Nhánh', hHead: 'Commit', hProjects: 'Project', hAuto: 'Tự động', hStatus: 'Trạng thái', hActions: 'Thao tác', sIndexed: 'Đã lập chỉ mục', sIndexing: 'Đang lập chỉ mục', sOutdated: 'Cũ', sFailed: 'Lỗi', sNone: 'Chưa lập chỉ mục', ago1: '12 phút trước', behind: 'Có commit mới trên nhánh', viewLog: 'Xem lỗi', addProject: '+ Thêm project', ghNote: 'GitHub App đã kết nối: push lên nhánh được theo dõi sẽ tự cập nhật commit.', ghManage: 'Quản lý' },
+      en: { navWs: 'Workspaces', navTokens: 'Tokens', theme: 'Theme', light: 'Light', dark: 'Dark', system: 'System', language: 'Language', account: 'Account', jb1: 'Running', jb2: 'Succeeded', jb3: 'Failed', jb4: 'View error', jb5: '12 s ago', jb6: '25 min ago', jb7: '1 hour ago', jb8: 'Yesterday', jb9: 'Yesterday', jb10: '2 days ago', jb11: 'Refreshes every 5 seconds while a job is running.', jb12: 'Index outdated', jb13: 'Progress', jb14: 'Status', jb15: 'Updated', jb16: '1–6 of 42 jobs', jb17: 'Previous page', jb18: 'Next page', mnAccount: 'Account', mnTokens: 'Tokens', mnGhOn: 'Connected', mnGhOff: 'Not connected', mnLogout: 'Sign out', desc: 'Backend, MCP server and web app of the Source Context project.', meta: 'Owner: An Nguyễn · Created Sep 2, 2026', reindex: 'Index outdated', add: 'Add repository', sections: 'Workspace sections', tabOverview: 'Overview', tabRepos: 'Repositories', tabMembers: 'Members', tabJobs: 'Indexing history', cIndexed: '1 indexed', cIndexing: '1 running', cOutdated: '1 outdated', cFailed: '1 failed', cNone: '1 not indexed', hRepo: 'Repository', hBranch: 'Branch', hHead: 'Head', hProjects: 'Projects', hAuto: 'Auto-index', hStatus: 'Status', hActions: 'Actions', sIndexed: 'Indexed', sIndexing: 'Indexing', sOutdated: 'Outdated', sFailed: 'Failed', sNone: 'Not indexed', ago1: '12 min ago', behind: 'New commits on branch', viewLog: 'View error', addProject: '+ Add project', ghNote: 'GitHub App connected: pushes to tracked branches update the head commit automatically.', ghManage: 'Manage' }
+    };
+  }
+  renderVals() {
+    const st = this.state || {};
+    const pref = st.theme ?? this.props.theme ?? 'light';
+    let dark = pref === 'dark';
+    if (pref === 'system') { try { dark = window.matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) {} }
+    const lang = st.lang ?? this.props.lang ?? 'vi';
+    const seg = (on, pick) => ({ on: on ? 'true' : 'false', bg: on ? 'var(--subtle)' : 'transparent', fg: on ? 'var(--fg)' : 'var(--muted)', pick });
+    const setTheme = (v) => () => this.setState({ theme: v });
+    const setLang = (v) => () => this.setState({ lang: v });
+    const menuOpen = (st.menu ?? this.props.menu ?? 'closed') === 'open';
+    return {
+      cls: dark ? 'sc dark' : 'sc',
+      menuOpen,
+      menuExp: menuOpen ? 'true' : 'false',
+      closeMenu: () => this.setState({ menu: 'closed' }),
+      toggleMenu: () => this.setState({ menu: menuOpen ? 'closed' : 'open' }),
+      avRing: menuOpen ? 'var(--fg)' : 'var(--border)',
+      gh: true ? { href: 'GitHubApp.dc.html', dot: 'var(--ok)', label: this.dict()[lang].mnGhOn } : { href: 'GitHubAppSetup.dc.html', dot: 'var(--muted)', label: this.dict()[lang].mnGhOff },
+      t: this.dict()[lang],
+      tl: seg(pref === 'light', setTheme('light')),
+      td: seg(pref === 'dark', setTheme('dark')),
+      ts: seg(pref === 'system', setTheme('system')),
+      lv: seg(lang === 'vi', setLang('vi')),
+      le: seg(lang === 'en', setLang('en'))
+    };
+  }
+}
+</script>
+</body>
+</html>

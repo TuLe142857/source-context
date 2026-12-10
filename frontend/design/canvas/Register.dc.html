@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Register</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.sc{--bg:#fafafa;--surface:#ffffff;--subtle:#f1f1f1;--border:#e3e3e3;--fg:#171717;--muted:#636363;--accent:#2457d6;--ok:#16743b;--warn:#955800;--err:#c42727;color-scheme:light}
+.sc.dark{--bg:#0b0b0b;--surface:#131313;--subtle:#1c1c1c;--border:#2b2b2b;--fg:#ededed;--muted:#a0a0a0;--accent:#80a6ff;--ok:#5cd18a;--warn:#e5ae4a;--err:#ff7f7f;color-scheme:dark}
+.sc{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--fg);font-size:13px;line-height:1.6}
+.sc a{color:var(--fg)}.sc a:hover{color:var(--accent)}
+.sc button,.sc input{font:inherit;color:inherit}
+.sc :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sc .in{width:100%;height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+.sc .in:focus{border-color:var(--fg);outline:none;box-shadow:0 0 0 3px var(--subtle)}
+.sc .btn-p{display:flex;align-items:center;justify-content:center;width:100%;height:44px;border:0;border-radius:6px;background:var(--fg);color:var(--bg);font-weight:600;text-decoration:none;cursor:pointer}.sc .btn-p:hover{color:var(--bg);opacity:.86}
+.sc .lnk{padding:0;border:0;background:none;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+</style>
+</helmet>
+<div class="{{cls}}" style="min-height: 1000px; display: flex; flex-direction: column">
+<header style="padding: 16px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<a href="Login.dc.html" style="display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none"><span aria-hidden="true" style="width: 22px; height: 22px; border-radius: 5px; background: var(--fg); color: var(--bg); display: inline-flex; align-items: center; justify-content: center; font-size: 11px">sc</span>source-context</a>
+<div style="display: flex; align-items: center; gap: 8px">
+<div role="group" aria-label="{{t.theme}}" style="display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px">
+<button type="button" aria-label="{{t.light}}" aria-pressed="{{tl.on}}" onClick="{{tl.pick}}" style="width: 30px; height: 30px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{tl.bg}}; color: {{tl.fg}}"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg></button>
+<button type="button" aria-label="{{t.dark}}" aria-pressed="{{td.on}}" onClick="{{td.pick}}" style="width: 30px; height: 30px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{td.bg}}; color: {{td.fg}}"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></button>
+<button type="button" aria-label="{{t.system}}" aria-pressed="{{ts.on}}" onClick="{{ts.pick}}" style="width: 30px; height: 30px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{ts.bg}}; color: {{ts.fg}}"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg></button>
+</div>
+<div role="group" aria-label="{{t.language}}" style="display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px">
+<button type="button" aria-pressed="{{lv.on}}" onClick="{{lv.pick}}" style="height: 30px; padding: 0 8px; border: 0; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 600; background: {{lv.bg}}; color: {{lv.fg}}">VI</button>
+<button type="button" aria-pressed="{{le.on}}" onClick="{{le.pick}}" style="height: 30px; padding: 0 8px; border: 0; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 600; background: {{le.bg}}; color: {{le.fg}}">EN</button>
+</div>
+</div>
+</header>
+<main style="flex: 1 1 auto; display: flex; align-items: center; justify-content: center; padding: 32px 16px 80px">
+<div style="width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted)">
+<span>{{stepLabel}}</span>
+<span aria-hidden="true" style="flex: 1 1 auto; display: flex; gap: 4px"><span style="flex: 1 1 0; height: 3px; border-radius: 2px; background: var(--fg)"></span><span style="flex: 1 1 0; height: 3px; border-radius: 2px; background: {{bar2}}"></span></span>
+</div>
+<sc-if value="{{isStep1}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 28px">
+<div>
+<h1 style="margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600">{{t.title1}}</h1>
+<p style="margin: 6px 0 0; color: var(--muted)">{{t.sub1}}</p>
+</div>
+<form style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="reg-email" style="font-weight: 500">Email</label>
+<input id="reg-email" class="in" type="email" autocomplete="email" value="an.nguyen@example.com">
+</div>
+<button type="button" class="btn-p" onClick="{{toStep2}}" style="margin-top: 8px">{{t.send}}</button>
+</form>
+</div>
+</sc-if>
+<sc-if value="{{isStep2}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 24px">
+<div>
+<h1 style="margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600">{{t.title2}}</h1>
+<p style="margin: 6px 0 0; color: var(--muted)">{{t.sent}} <span style="color: var(--fg); font-weight: 500">an.nguyen@example.com</span> · <button type="button" class="lnk" onClick="{{toStep1}}" style="color: var(--muted)">{{t.change}}</button></p>
+</div>
+<form style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="reg-otp" style="font-weight: 500">{{t.otp}}</label>
+<input id="reg-otp" class="in" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="4827" placeholder="······" style="height: 52px; font-size: 22px; font-weight: 600; letter-spacing: 0.6em; text-align: center; padding-left: 0.6em">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted)"><span>{{t.expires}}</span><span>{{t.noCode}} <button type="button" class="lnk" disabled="" style="color: var(--muted); cursor: default">{{t.resend}} 0:42</button></span></div>
+</div>
+<div style="height: 1px; background: var(--border); margin: 4px 0"></div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="reg-name" style="font-weight: 500">{{t.name}} <span style="font-weight: 400; color: var(--muted)">{{t.optional}}</span></label>
+<input id="reg-name" class="in" type="text" autocomplete="name" value="An Nguyễn">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="reg-user" style="font-weight: 500">{{t.username}}</label>
+<input id="reg-user" class="in" type="text" autocomplete="username" value="an.nguyen">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="reg-pw" style="font-weight: 500">{{t.pw}}</label>
+<input id="reg-pw" class="in" type="password" autocomplete="new-password" value="••••••••••">
+<span style="font-size: 12px; color: var(--muted)">{{t.pwHint}}</span>
+</div>
+<a href="Main.dc.html" class="btn-p" style="margin-top: 8px">{{t.create}}</a>
+</form>
+</div>
+</sc-if>
+<p style="margin: 0; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted)">{{t.have}} <a href="Login.dc.html" style="font-weight: 600">{{t.signin}}</a></p>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark","system"],"default":"light"},"lang":{"editor":"enum","options":["vi","en"],"default":"vi"},"step":{"editor":"enum","options":["1","2"],"default":"2"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  dict() {
+    return {
+      vi: { theme: 'Giao diện', light: 'Sáng', dark: 'Tối', system: 'Theo hệ thống', language: 'Ngôn ngữ', step: 'Bước', title1: 'Tạo tài khoản', sub1: 'Nhập email của bạn. Chúng tôi sẽ gửi mã xác thực 6 số.', send: 'Gửi mã xác thực', title2: 'Xác thực email', sent: 'Đã gửi mã tới', change: 'Đổi email', otp: 'Mã xác thực', expires: 'Mã hết hạn sau 5 phút.', noCode: 'Chưa nhận được?', resend: 'Gửi lại sau', name: 'Họ và tên', optional: '(không bắt buộc)', username: 'Tên đăng nhập', pw: 'Mật khẩu', pwHint: 'Ít nhất 8 ký tự.', create: 'Tạo tài khoản', have: 'Đã có tài khoản?', signin: 'Đăng nhập' },
+      en: { theme: 'Theme', light: 'Light', dark: 'Dark', system: 'System', language: 'Language', step: 'Step', title1: 'Create an account', sub1: 'Enter your email. We will send you a 6-digit verification code.', send: 'Send code', title2: 'Verify your email', sent: 'Code sent to', change: 'Change email', otp: 'Verification code', expires: 'The code expires in 5 minutes.', noCode: 'No code?', resend: 'Resend in', name: 'Full name', optional: '(optional)', username: 'Username', pw: 'Password', pwHint: 'At least 8 characters.', create: 'Create account', have: 'Already have an account?', signin: 'Sign in' }
+    };
+  }
+  renderVals() {
+    const st = this.state || {};
+    const pref = st.theme ?? this.props.theme ?? 'light';
+    let dark = pref === 'dark';
+    if (pref === 'system') { try { dark = window.matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) {} }
+    const lang = st.lang ?? this.props.lang ?? 'vi';
+    const step = st.step ?? this.props.step ?? '2';
+    const t = this.dict()[lang];
+    const seg = (on, pick) => ({ on: on ? 'true' : 'false', bg: on ? 'var(--subtle)' : 'transparent', fg: on ? 'var(--fg)' : 'var(--muted)', pick });
+    const setTheme = (v) => () => this.setState({ theme: v });
+    const setLang = (v) => () => this.setState({ lang: v });
+    return {
+      cls: dark ? 'sc dark' : 'sc',
+      t,
+      isStep1: step === '1',
+      isStep2: step === '2',
+      stepLabel: t.step + ' ' + step + '/2',
+      bar2: step === '2' ? 'var(--fg)' : 'var(--border)',
+      toStep1: () => this.setState({ step: '1' }),
+      toStep2: () => this.setState({ step: '2' }),
+      tl: seg(pref === 'light', setTheme('light')),
+      td: seg(pref === 'dark', setTheme('dark')),
+      ts: seg(pref === 'system', setTheme('system')),
+      lv: seg(lang === 'vi', setLang('vi')),
+      le: seg(lang === 'en', setLang('en'))
+    };
+  }
+}
+</script>
+</body>
+</html>

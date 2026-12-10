@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>GitHub App not connected</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.sc{--bg:#fafafa;--surface:#ffffff;--subtle:#f1f1f1;--border:#e3e3e3;--fg:#171717;--muted:#636363;--accent:#2457d6;--ok:#16743b;--warn:#955800;--err:#c42727;color-scheme:light}
+.sc.dark{--bg:#0b0b0b;--surface:#131313;--subtle:#1c1c1c;--border:#2b2b2b;--fg:#ededed;--muted:#a0a0a0;--accent:#80a6ff;--ok:#5cd18a;--warn:#e5ae4a;--err:#ff7f7f;color-scheme:dark}
+.sc{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--fg);font-size:13px;line-height:1.6}
+.sc a{color:var(--fg)}.sc a:hover{color:var(--accent)}
+.sc button,.sc input{font:inherit;color:inherit}
+.sc :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sc .be{display:inline-flex;align-items:center;height:18px;padding:0 6px;margin-left:6px;border:1px dashed var(--warn);border-radius:4px;color:var(--warn);font-size:10px;font-weight:500;line-height:1;white-space:nowrap;vertical-align:middle;text-transform:none;letter-spacing:0}
+.sc .si{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:6px;color:var(--muted);text-decoration:none;white-space:nowrap;overflow:hidden}
+.sc .si:hover{background:var(--subtle);color:var(--fg)}
+.sc .si[aria-current="page"]{background:var(--subtle);color:var(--fg);font-weight:600}
+.sc .sbt{width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.sc .sbt:hover{background:var(--subtle);color:var(--fg)}
+.sc .mi{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:8px 10px;border:0;border-radius:6px;background:transparent;text-decoration:none;color:var(--fg);cursor:pointer;text-align:left}
+.sc .mi:hover{background:var(--subtle);color:var(--fg)}
+.sc .mi-err,.sc .mi-err:hover{color:var(--err)}
+.sc .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-weight:600;white-space:nowrap;text-decoration:none;box-sizing:border-box}
+.sc .btn-p{background:var(--fg);color:var(--bg);border-color:var(--fg)}.sc .btn-p:hover{background:var(--fg);color:var(--bg);opacity:.86}
+</style>
+</helmet>
+<div class="{{cls}}" style="position: relative; min-height: 1000px; display: flex; flex-direction: column">
+<sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}"><div aria-hidden="true" onClick="{{closeMenu}}" style="position: absolute; inset: 0; z-index: 25"></div></sc-if>
+<sc-if value="{{sb.overlay}}" hint-placeholder-val="{{ false }}"><div aria-hidden="true" onClick="{{sb.close}}" style="position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, .24)"></div></sc-if>
+<header style="position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--border); background: var(--surface)">
+<div style="max-width: 1120px; margin: 0 auto; padding: 10px 24px; min-height: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; color: var(--fg)"><span aria-hidden="true" style="width: 22px; height: 22px; border-radius: 5px; background: var(--fg); color: var(--bg); display: inline-flex; align-items: center; justify-content: center; font-size: 11px">sc</span>source-context</a>
+<nav aria-label="Breadcrumb" style="flex: 1 1 auto; min-width: 0; margin-left: -12px; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="color: var(--border)">/</span><a href="ChangePassword.dc.html" style="color: var(--muted); text-decoration: none">{{t.settings}}</a><span aria-hidden="true" style="color: var(--border)">/</span><span aria-current="page" style="color: var(--fg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">GitHub App</span></nav>
+<div style="position: relative; display: flex; align-items: center">
+<button type="button" aria-label="{{t.account}}" aria-haspopup="menu" aria-expanded="{{menuExp}}" aria-controls="user-menu" onClick="{{toggleMenu}}" style="width: 36px; height: 36px; border-radius: 50%; border: 1px solid {{avRing}}; background: var(--subtle); cursor: pointer; font-size: 12px; font-weight: 600">AN</button>
+<sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}">
+<div id="user-menu" role="menu" aria-label="{{t.account}}" style="position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 280px; box-sizing: border-box; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .12)">
+<div style="padding: 8px 10px 6px; min-width: 0"><div style="font-weight: 600">An Nguyễn</div><div style="color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">an.nguyen@example.com</div></div>
+<div role="separator" style="height: 1px; background: var(--border); margin: 6px -6px"></div>
+<a role="menuitem" href="ChangePassword.dc.html" class="mi"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--muted); flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>{{t.mnAccount}}</a>
+<a role="menuitem" href="Tokens.dc.html" class="mi"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--muted); flex: none"><circle cx="7.5" cy="15.5" r="4.5"></circle><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2.5 2.5"></path></svg>{{t.mnTokens}}</a>
+<a role="menuitem" href="{{gh.href}}" class="mi"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--muted); flex: none"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"></path></svg>GitHub App<span style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted)"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: {{gh.dot}}"></span>{{gh.label}}</span></a>
+<div role="separator" style="height: 1px; background: var(--border); margin: 6px -6px"></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 4px 10px"><span style="color: var(--muted)">{{t.theme}}</span><div role="group" aria-label="{{t.theme}}" style="display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px"><button type="button" aria-label="{{t.light}}" aria-pressed="{{tl.on}}" onClick="{{tl.pick}}" style="width: 28px; height: 28px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{tl.bg}}; color: {{tl.fg}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg></button><button type="button" aria-label="{{t.dark}}" aria-pressed="{{td.on}}" onClick="{{td.pick}}" style="width: 28px; height: 28px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{td.bg}}; color: {{td.fg}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></button><button type="button" aria-label="{{t.system}}" aria-pressed="{{ts.on}}" onClick="{{ts.pick}}" style="width: 28px; height: 28px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{ts.bg}}; color: {{ts.fg}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg></button></div></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 4px 10px"><span style="color: var(--muted)">{{t.language}}</span><div role="group" aria-label="{{t.language}}" style="display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px"><button type="button" aria-pressed="{{lv.on}}" onClick="{{lv.pick}}" style="height: 28px; padding: 0 8px; font-size: 12px; font-weight: 600; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{lv.bg}}; color: {{lv.fg}}">VI</button><button type="button" aria-pressed="{{le.on}}" onClick="{{le.pick}}" style="height: 28px; padding: 0 8px; font-size: 12px; font-weight: 600; border: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: {{le.bg}}; color: {{le.fg}}">EN</button></div></div>
+<div role="separator" style="height: 1px; background: var(--border); margin: 6px -6px"></div>
+<a role="menuitem" href="Login.dc.html" class="mi mi-err"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg>{{t.mnLogout}}</a>
+</div>
+</sc-if>
+</div>
+</div>
+</header>
+<div style="flex: 1 1 auto; width: 100%; max-width: 1120px; margin: 0 auto; padding: {{sb.pad}}; box-sizing: border-box; display: flex; align-items: flex-start; gap: {{sb.gap}}">
+<aside style="align-self: stretch; flex: none; margin: {{sb.asideMargin}}; padding: {{sb.asidePad}}; border-right: 1px solid var(--border)">
+<nav aria-label="{{t.settings}}" style="position: sticky; top: 81px; align-self: flex-start; z-index: {{sb.z}}; flex: none; width: {{sb.w}}; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; margin-bottom: 6px; padding-left: {{sb.headPad}}">
+<sc-if value="{{sb.labels}}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; color: var(--muted)">{{t.settings}}</span></sc-if>
+<button type="button" class="sbt" aria-label="{{sb.toggleLabel}}" title="{{sb.toggleLabel}}" aria-expanded="{{sb.exp}}" onClick="{{sb.toggle}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg></button>
+</div>
+<a href="ChangePassword.dc.html" class="si" aria-label="{{t.account}}" title="{{t.account}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg><sc-if value="{{sb.labels}}" hint-placeholder-val="{{ true }}"><span>{{t.account}}</span></sc-if></a>
+<a href="Tokens.dc.html" class="si" aria-label="{{t.navTokens}}" title="{{t.navTokens}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="7.5" cy="15.5" r="4.5"></circle><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2.5 2.5"></path></svg><sc-if value="{{sb.labels}}" hint-placeholder-val="{{ true }}"><span>{{t.navTokens}}</span></sc-if></a>
+<a href="GitHubApp.dc.html" class="si" aria-current="page" aria-label="GitHub App" title="GitHub App"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"></path></svg><sc-if value="{{sb.labels}}" hint-placeholder-val="{{ true }}"><span>GitHub App</span></sc-if></a>
+<sc-if value="{{sb.overlay}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: -8px; top: -8px; width: 248px; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .16)">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; margin-bottom: 6px; padding-left: 10px"><span style="font-size: 12px; color: var(--muted)">{{t.settings}}</span><button type="button" class="sbt" aria-label="{{sb.toggleLabel}}" title="{{sb.toggleLabel}}" aria-expanded="{{sb.exp}}" onClick="{{sb.toggle}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg></button></div>
+<a href="ChangePassword.dc.html" class="si" aria-label="{{t.account}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg><span>{{t.account}}</span></a>
+<a href="Tokens.dc.html" class="si" aria-label="{{t.navTokens}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="7.5" cy="15.5" r="4.5"></circle><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2.5 2.5"></path></svg><span>{{t.navTokens}}</span></a>
+<a href="GitHubApp.dc.html" class="si" aria-current="page" aria-label="GitHub App"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"></path></svg><span>GitHub App</span></a>
+</div>
+</sc-if>
+</nav>
+</aside>
+<main style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<div>
+<h1 style="margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600">GitHub App</h1>
+<p style="margin: 6px 0 0; color: var(--muted); max-width: 600px">{{t.sub}}</p>
+</div>
+<section aria-labelledby="gh-connect" style="display: flex; flex-direction: column; gap: 24px; padding: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface)">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+<span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg></span>
+<span style="display: inline-flex; align-items: center; gap: 8px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--muted)"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--muted); box-sizing: border-box"></span>{{t.notConnected}}</span>
+</div>
+<div>
+<h2 id="gh-connect" style="margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600">{{t.title}}</h2>
+<p style="margin: 6px 0 0; color: var(--muted); max-width: 560px">{{t.lead}}</p>
+</div>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px">
+<li style="display: flex; gap: 12px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 3px; color: var(--ok)"><path d="M20 6 9 17l-5-5"></path></svg><span>{{t.b1}}</span></li>
+<li style="display: flex; gap: 12px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 3px; color: var(--ok)"><path d="M20 6 9 17l-5-5"></path></svg><span>{{t.b2}}</span></li>
+<li style="display: flex; gap: 12px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 3px; color: var(--ok)"><path d="M20 6 9 17l-5-5"></path></svg><span>{{t.b3}}</span></li>
+</ul>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding-top: 24px; border-top: 1px solid var(--border)">
+<a href="GitHubApp.dc.html" class="btn btn-p">{{t.install}}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"></path></svg></a><span class="be" title="Backend API chưa trả về: installation_url">requires BE API: installation_url</span>
+<span style="flex: 1 1 280px; font-size: 12px; color: var(--muted)">{{t.installHint}}</span>
+</div>
+</section>
+<section aria-labelledby="gh-how" style="display: flex; flex-direction: column; gap: 12px; padding-top: 8px">
+<h2 id="gh-how" style="margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600">{{t.how}}</h2>
+<ol style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<li style="display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--border); border-radius: 8px"><span style="font-size: 12px; color: var(--muted)">01</span><span style="font-weight: 600">{{t.s1}}</span><span style="font-size: 12px; color: var(--muted)">{{t.s1d}}</span></li>
+<li style="display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--border); border-radius: 8px"><span style="font-size: 12px; color: var(--muted)">02</span><span style="font-weight: 600">{{t.s2}}</span><span style="font-size: 12px; color: var(--muted)">{{t.s2d}}</span></li>
+<li style="display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--border); border-radius: 8px"><span style="font-size: 12px; color: var(--muted)">03</span><span style="font-weight: 600">{{t.s3}}</span><span style="font-size: 12px; color: var(--muted)">{{t.s3d}}</span></li>
+</ol>
+<p style="margin: 0; font-size: 12px; color: var(--muted)">{{t.note}}</p>
+</section>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark","system"],"default":"light"},"lang":{"editor":"enum","options":["vi","en"],"default":"vi"},"menu":{"editor":"enum","options":["open","closed"],"default":"closed"},"layout":{"editor":"enum","options":["desktop","narrow"],"default":"desktop"},"sidebar":{"editor":"enum","options":["expanded","collapsed"],"default":"expanded"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  dict() {
+    return {
+      vi: { navWs: 'Workspace', navTokens: 'Token', theme: 'Giao diện', light: 'Sáng', dark: 'Tối', system: 'Theo hệ thống', language: 'Ngôn ngữ', account: 'Tài khoản', sbCollapse: 'Thu gọn thanh bên', sbExpand: 'Mở rộng thanh bên', mnAccount: 'Tài khoản', mnTokens: 'Token', mnGhOn: 'Đã kết nối', mnGhOff: 'Chưa kết nối', mnLogout: 'Đăng xuất', settings: 'Cài đặt', sub: 'Nhận sự kiện push từ GitHub để tự cập nhật commit và lập chỉ mục lại repository.', notConnected: 'Chưa kết nối', title: 'Kết nối GitHub với source-context', lead: 'Cài GitHub App lên tài khoản hoặc tổ chức GitHub của bạn để source-context biết khi nào mã nguồn thay đổi.', b1: 'Tự cập nhật commit mới nhất khi có push lên nhánh đang theo dõi.', b2: 'Tự lập chỉ mục lại các repository đang bật “Tự động”.', b3: 'Bạn chọn App được truy cập repository nào, ngay trên GitHub.', install: 'Cài đặt GitHub App', installHint: 'Bạn sẽ được chuyển tới github.com. Cài xong, GitHub đưa bạn quay lại trang này.', how: 'Cách hoạt động', s1: 'Cài App trên GitHub', s1d: 'Chọn tài khoản cá nhân hoặc tổ chức để cài.', s2: 'Chọn repository', s2d: 'Cho phép tất cả, hoặc chỉ những repository bạn chọn.', s3: 'Quay lại source-context', s3d: 'Kết nối được gắn với tài khoản của bạn.', note: 'Chưa kết nối vẫn dùng được: commit chỉ cập nhật khi bạn bấm đồng bộ trên từng repository.' },
+      en: { navWs: 'Workspaces', navTokens: 'Tokens', theme: 'Theme', light: 'Light', dark: 'Dark', system: 'System', language: 'Language', account: 'Account', sbCollapse: 'Collapse sidebar', sbExpand: 'Expand sidebar', mnAccount: 'Account', mnTokens: 'Tokens', mnGhOn: 'Connected', mnGhOff: 'Not connected', mnLogout: 'Sign out', settings: 'Settings', sub: 'Receive push events from GitHub to update head commits and re-index repositories automatically.', notConnected: 'Not connected', title: 'Connect GitHub to source-context', lead: 'Install the GitHub App on your GitHub account or organization so source-context knows when your code changes.', b1: 'Head commits update automatically on every push to a tracked branch.', b2: 'Repositories with “Auto-index” on are re-indexed automatically.', b3: 'You choose which repositories the App can access, on GitHub.', install: 'Install GitHub App', installHint: 'You will be taken to github.com. After installing, GitHub brings you back here.', how: 'How it works', s1: 'Install on GitHub', s1d: 'Pick your personal account or an organization.', s2: 'Choose repositories', s2d: 'Allow all of them, or only the ones you select.', s3: 'Back to source-context', s3d: 'The connection is linked to your account.', note: 'You can work without it: head commits then update only when you sync a repository yourself.' }
+    };
+  }
+  renderVals() {
+    const st = this.state || {};
+    const pref = st.theme ?? this.props.theme ?? 'light';
+    let dark = pref === 'dark';
+    if (pref === 'system') { try { dark = window.matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) {} }
+    const lang = st.lang ?? this.props.lang ?? 'vi';
+    const seg = (on, pick) => ({ on: on ? 'true' : 'false', bg: on ? 'var(--subtle)' : 'transparent', fg: on ? 'var(--fg)' : 'var(--muted)', pick });
+    const setTheme = (v) => () => this.setState({ theme: v });
+    const setLang = (v) => () => this.setState({ lang: v });
+    const menuOpen = (st.menu ?? this.props.menu ?? 'closed') === 'open';
+    return {
+      cls: dark ? 'sc dark' : 'sc',
+      sb: (() => {
+        const layout = this.props.layout ?? 'desktop';
+        const narrow = layout === 'narrow';
+        const open = (st.sb ?? this.props.sidebar ?? (narrow ? 'collapsed' : 'expanded')) === 'expanded';
+        const labels = open && !narrow;
+        const overlay = open && narrow;
+        const tt = this.dict()[lang];
+        return {
+          labels, overlay,
+          w: labels ? '220px' : '40px',
+          headPad: labels ? '10px' : '4px',
+          z: overlay ? '21' : '1',
+          gap: labels ? '32px' : '20px',
+          pad: narrow ? '24px 16px 48px' : '40px 24px 64px',
+          asideMargin: narrow ? '-24px 0 -48px' : '-40px 0 -64px',
+          asidePad: (narrow ? '24px ' : '40px ') + (labels ? '16px ' : '12px ') + (narrow ? '48px' : '64px') + ' 0',
+          exp: open ? 'true' : 'false',
+          toggleLabel: open ? tt.sbCollapse : tt.sbExpand,
+          toggle: () => this.setState({ sb: open ? 'collapsed' : 'expanded' }),
+          close: () => this.setState({ sb: 'collapsed' })
+        };
+      })(),
+      menuOpen,
+      menuExp: menuOpen ? 'true' : 'false',
+      closeMenu: () => this.setState({ menu: 'closed' }),
+      toggleMenu: () => this.setState({ menu: menuOpen ? 'closed' : 'open' }),
+      avRing: menuOpen ? 'var(--fg)' : 'var(--border)',
+      gh: false ? { href: 'GitHubApp.dc.html', dot: 'var(--ok)', label: this.dict()[lang].mnGhOn } : { href: 'GitHubAppSetup.dc.html', dot: 'var(--muted)', label: this.dict()[lang].mnGhOff },
+      t: this.dict()[lang],
+      tl: seg(pref === 'light', setTheme('light')),
+      td: seg(pref === 'dark', setTheme('dark')),
+      ts: seg(pref === 'system', setTheme('system')),
+      lv: seg(lang === 'vi', setLang('vi')),
+      le: seg(lang === 'en', setLang('en'))
+    };
+  }
+}
+</script>
+</body>
+</html>

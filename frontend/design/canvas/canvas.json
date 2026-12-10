@@ -1,0 +1,234 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-10T09:00:00Z"
+  },
+  "title": "Source Context UI",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Workspaces",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Repositories.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1500,
+      "title": "Workspace · Repositories",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Tokens.dc.html": {
+      "x": 0,
+      "y": 1620,
+      "w": 1440,
+      "h": 1900,
+      "title": "Settings · Tokens",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Login.dc.html": {
+      "x": 1520,
+      "y": 1620,
+      "w": 1440,
+      "h": 900,
+      "title": "Sign in",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Foundations.dc.html": {
+      "x": 0,
+      "y": 3960,
+      "w": 1440,
+      "h": 4200,
+      "title": "Foundations (/_ds)",
+      "expand": "fill"
+    },
+    "ChangePassword.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Settings · Account",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Register.dc.html": {
+      "x": 3040,
+      "y": 1620,
+      "w": 1440,
+      "h": 1000,
+      "title": "Register (email → OTP)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "ForgotPassword.dc.html": {
+      "x": 4560,
+      "y": 1620,
+      "w": 1440,
+      "h": 1000,
+      "title": "Forgot password (3 steps)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "GitHubApp.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Settings · GitHub App (connected)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "GitHubAppSetup.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Settings · GitHub App (not connected)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "TokensNarrow.dc.html": {
+      "x": 6080,
+      "y": 1620,
+      "w": 768,
+      "h": 2700,
+      "title": "Settings · Tokens · < 1024px (sidebar collapsed)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "TokensNarrowOpen.dc.html": {
+      "x": 6928,
+      "y": 1620,
+      "w": 768,
+      "h": 2700,
+      "title": "Settings · Tokens · < 1024px (sidebar open, overlay)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "WorkspaceOverview.dc.html": {
+      "x": 1520,
+      "y": 4500,
+      "w": 1440,
+      "h": 1000,
+      "title": "Workspace · Overview tab",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "WorkspaceMembers.dc.html": {
+      "x": 3040,
+      "y": 4500,
+      "w": 1440,
+      "h": 1000,
+      "title": "Workspace · Members tab",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "WorkspaceJobs.dc.html": {
+      "x": 4560,
+      "y": 4500,
+      "w": 1440,
+      "h": 1000,
+      "title": "Workspace · Indexing history tab",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Dialogs.dc.html": {
+      "x": 6080,
+      "y": 4500,
+      "w": 1440,
+      "h": 3600,
+      "title": "Dialogs",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "States.dc.html": {
+      "x": 7600,
+      "y": 4500,
+      "w": 1440,
+      "h": 3200,
+      "title": "States · toast, banner, empty, loading, error",
+      "expand": "fill",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Repositories.dc.html",
+    "Tokens.dc.html",
+    "Login.dc.html",
+    "Foundations.dc.html",
+    "ChangePassword.dc.html",
+    "Register.dc.html",
+    "ForgotPassword.dc.html",
+    "GitHubApp.dc.html",
+    "GitHubAppSetup.dc.html",
+    "TokensNarrow.dc.html",
+    "TokensNarrowOpen.dc.html",
+    "WorkspaceOverview.dc.html",
+    "WorkspaceMembers.dc.html",
+    "WorkspaceJobs.dc.html",
+    "Dialogs.dc.html",
+    "States.dc.html"
+  ],
+  "notes": {
+    "screens": {
+      "x": 0,
+      "y": -300,
+      "text": "App screens · light/dark · VI/EN",
+      "kind": "title1",
+      "maxW": 9200,
+      "w": 240
+    },
+    "ghapi": {
+      "x": 7600,
+      "y": 0,
+      "w": 420,
+      "text": "GitHub App · API\n\nThật (GET /webhooks/status): is_connected, github_username, github_installation_id, manage_url\nHuỷ liên kết: DELETE /webhooks/unlink\n\nMock (chưa có API): loại tài khoản, số repository được cấp quyền, ngày kết nối, sự kiện gần nhất, bảng Hoạt động gần đây\n\nNút Cài đặt cần installation_url: route GET /github/installation chưa được đăng ký (service đã có get_installation_info)",
+      "fill": "yellow"
+    },
+    "foundations": {
+      "x": 0,
+      "y": 3700,
+      "text": "Foundations · tokens & components",
+      "kind": "title1",
+      "maxW": 1440,
+      "w": 240
+    },
+    "sidebar": {
+      "x": 7776,
+      "y": 1620,
+      "w": 420,
+      "text": "Settings sidebar · responsive\n\n≥ 1024px: mở sẵn (220px), nút ▯ để thu gọn còn cột icon (40px), nội dung giãn ra.\n\n< 1024px: mặc định cột icon (tooltip + aria-label). Bấm ▯ → panel mở đè lên nội dung, có nền mờ; đóng khi chọn mục, bấm ra ngoài hoặc Esc.\n\nLưu trạng thái thu gọn/mở rộng (desktop) vào localStorage.\n\nKhông dùng flex-wrap: sidebar luôn ở bên trái.",
+      "fill": "yellow"
+    },
+    "row3": {
+      "x": 1520,
+      "y": 4260,
+      "text": "Workspace tabs · Dialogs · States",
+      "kind": "title1",
+      "maxW": 7520,
+      "w": 240
+    }
+  },
+  "designSystems": [],
+  "attachments": {},
+  "noteOrder": [
+    "screens",
+    "ghapi",
+    "foundations",
+    "sidebar",
+    "row3"
+  ]
+}
