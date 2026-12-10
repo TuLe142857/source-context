@@ -27,6 +27,7 @@ import {
 } from '@/features/github/useGitHub';
 import { formatDate, formatRelativeTime } from '@/lib/format';
 import { notify } from '@/lib/notify';
+import { useErrorMessage } from '@/lib/useErrorMessage';
 import { mockGitHubConnection, type MockWebhookResult } from '@/mocks/beApi';
 
 const resultTone: Record<MockWebhookResult, StatusTone> = {
@@ -177,6 +178,7 @@ function Connected({
 
 function Setup() {
   const { t } = useTranslation('settings');
+  const errorMessage = useErrorMessage();
   const installation = useGitHubInstallationQuery();
   const installUrl = installation.data?.installation_url;
   const steps = (['s1', 's2', 's3'] as const).map((key, index) => ({
@@ -225,7 +227,11 @@ function Setup() {
               <ExternalLink aria-hidden />
             </Button>
           )}
-          {!installUrl && <BeApiTag field="installation_url" />}
+          {installation.isError && (
+            <span role="alert" className="text-small text-err">
+              {errorMessage(installation.error)}
+            </span>
+          )}
           <span className="text-small text-muted">{t('github.installHint')}</span>
         </div>
       </section>

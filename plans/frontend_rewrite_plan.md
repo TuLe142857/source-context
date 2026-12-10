@@ -264,7 +264,8 @@ Redux hiện chỉ dùng ở 6 file: `main.tsx`, `lib/session.ts`, `hooks/useAut
 **Câu hỏi còn mở với backend** (chi tiết: requirements §10)
 - `WorkspaceResponse` thiếu số repository, số thành viên, tóm tắt chỉ mục, `created_at`, `updated_at`.
 - `PATResponse` thiếu `created_at`.
-- GitHub App: thiếu route `GET /github/installation` (`installation_url`; nút Cài đặt đang bị khoá) và các trường thông tin kết nối, danh sách sự kiện webhook; `link_installation` chưa kiểm tra quyền sở hữu.
+- GitHub App: thiếu các trường thông tin kết nối (loại tài khoản, số repo, ngày kết nối, sự kiện gần nhất) và danh sách sự kiện webhook; `link_installation` chưa kiểm tra quyền sở hữu. (`GET /github/installation` đã có: nút Cài đặt dùng `installation_url` thật.)
+- `backend/openapi/openapi.json` bị git-ignore và chỉ là bản tải về máy: phải tải lại từ backend đang chạy trước khi `npm run gen:api` (bản cũ ngày 09/12 thiếu route trên và còn trường `auto_index`/`index_now` đã bị bỏ khỏi `RepositoryCreateRequest`).
 - Chưa có quy tắc độ dài mật khẩu (frontend đang yêu cầu ≥ 8) và giới hạn 1–3650 ngày cho token ở backend.
 
 **Chưa kiểm chứng**

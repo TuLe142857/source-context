@@ -21,13 +21,19 @@ Coding rules shared with the other agents of this repo:
 Run from `frontend/`:
 
 ```bash
-npm run dev      # Vite dev server
-npm run lint     # ESLint
-npm run build    # tsc -b && vite build
+npm run dev      # Vite dev server (needs VITE_API_BASE_URL, see .env.example)
+npm run lint     # ESLint (incl. no literal JSX text) + scripts/check-locales.ts + scripts/check-design.ts
+npm run build    # tsc -b (app, tests, config) && vite build
+npm test         # Vitest once: unit, screen and axe tests against MSW; `npm run test:watch` to watch
+npm run format   # Prettier + prettier-plugin-tailwindcss (`format:check` to verify only)
+npm run gen:api  # regenerate src/api/schema.d.ts from ../backend/openapi/openapi.json
 ```
 
-Phase 0 of the plan adds `npm test` (Vitest), `npm run format` (Prettier) and `npm run gen:api` (openapi-typescript).
-Before finishing any change: `npm run lint && npm run build` (and `npm test` once it exists) must pass.
+Before finishing any change: `npm run lint && npm run build && npm test` must pass.
+`backend/openapi/openapi.json` is git-ignored and only a local download: refresh it from the running backend first
+(`curl -o ../backend/openapi/openapi.json http://localhost:8000/openapi.json`), then run `npm run gen:api` and commit
+`src/api/schema.d.ts`. Never edit `schema.d.ts` by hand.
+Tests live next to the code (`*.test.ts(x)`); mock the API with MSW via `@/test/server` and mount routes with `@/test/renderApp`.
 
 ## Non-negotiable rules
 

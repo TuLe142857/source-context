@@ -122,7 +122,7 @@ function BranchStep({
       return;
     }
     create.mutate(
-      { git_url: remote.git_url, branch_name: branch, auto_index: false, index_now: false },
+      { git_url: remote.git_url, branch_name: branch },
       {
         onSuccess: (repository) => {
           notify.success(t('add.done'), `${repository.name} · ${repository.branch_name}`);

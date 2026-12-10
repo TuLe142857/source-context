@@ -151,15 +151,24 @@ describe('settings', () => {
   });
 
   describe('GitHub App', () => {
-    it('offers the install when not connected (install URL still missing from the API)', async () => {
-      server.use(mswHttp.get(`${API_URL}/webhooks/status`, () => ok({ is_connected: false })));
+    it('links to the App install page when not connected', async () => {
+      const installUrl = 'https://github.com/apps/source-context/installations/new?state=abc';
+      server.use(
+        mswHttp.get(`${API_URL}/webhooks/status`, () => ok({ is_connected: false })),
+        mswHttp.get(`${API_URL}/github/installation`, () =>
+          ok({ app_id: '1', app_name: 'source-context', installation_url: installUrl })
+        )
+      );
       renderApp('/settings/github');
 
       expect(
         await screen.findByRole('heading', { name: 'Connect GitHub to source-context' })
       ).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Install GitHub App/ })).toBeDisabled();
-      expect(screen.getByText('requires BE API: installation_url')).toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: /Install GitHub App/ })).toHaveAttribute(
+        'href',
+        installUrl
+      );
+      expect(screen.queryByText(/requires BE API/)).not.toBeInTheDocument();
     });
 
     it('shows the connection and unlinks it', async () => {

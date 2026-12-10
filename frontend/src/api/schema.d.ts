@@ -509,6 +509,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/github/installation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the GitHub App (id, name) and its installation URL for the current user
+         * @description ``workspace_id`` is where GitHub sends the user back after installing the App.
+         */
+        get: operations["get_github_installation_api_v1_github_installation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/webhooks/github": {
         parameters: {
             query?: never;
@@ -1260,6 +1280,18 @@ export interface components {
             masked_email: string;
         };
         /**
+         * GitHubInstallationInfoResponse
+         * @description GitHub App the backend is configured with, and where to install it.
+         */
+        GitHubInstallationInfoResponse: {
+            /** App Id */
+            app_id: string;
+            /** App Name */
+            app_name: string;
+            /** Installation Url */
+            installation_url: string;
+        };
+        /**
          * GitHubLinkInstallationRequest
          * @description Schema for linking a GitHub App installation ID to the current user.
          */
@@ -1702,6 +1734,8 @@ export interface components {
         /**
          * RepositoryCreateRequest
          * @description Track one branch of a GitHub repository in a workspace.
+         *
+         *     Projects and ``auto_index`` are configured afterwards, on the repository.
          */
         RepositoryCreateRequest: {
             /**
@@ -1714,23 +1748,6 @@ export interface components {
              * @description Branch to track
              */
             branch_name: string;
-            /**
-             * Auto Index
-             * @description Index automatically on GitHub push events
-             * @default false
-             */
-            auto_index: boolean;
-            /**
-             * Projects
-             * @description Projects to create with the repository
-             */
-            projects?: components["schemas"]["ProjectCreateRequest"][];
-            /**
-             * Index Now
-             * @description Start indexing right away; ignored when no project is given
-             * @default false
-             */
-            index_now: boolean;
         };
         /**
          * RepositoryIndexStatus
@@ -1914,6 +1931,22 @@ export interface components {
             success: true;
             /** @description Response data */
             data: components["schemas"]["ForgotPasswordResponse"];
+            /**
+             * Message
+             * @description Optional, message to display to user
+             */
+            message: string | null;
+        };
+        /** ResponseSuccessSchema[GitHubInstallationInfoResponse] */
+        ResponseSuccessSchema_GitHubInstallationInfoResponse_: {
+            /**
+             * Success
+             * @description Always true for success response
+             * @constant
+             */
+            success: true;
+            /** @description Response data */
+            data: components["schemas"]["GitHubInstallationInfoResponse"];
             /**
              * Message
              * @description Optional, message to display to user
@@ -5260,6 +5293,73 @@ export interface operations {
             };
             /** @description Error 401 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseErrorSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Error 500 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseErrorSchema"];
+                };
+            };
+        };
+    };
+    get_github_installation_api_v1_github_installation_get: {
+        parameters: {
+            query?: {
+                workspace_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSuccessSchema_GitHubInstallationInfoResponse_"];
+                };
+            };
+            /** @description Error 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseErrorSchema"];
+                };
+            };
+            /** @description Error 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseErrorSchema"];
+                };
+            };
+            /** @description Error 404 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

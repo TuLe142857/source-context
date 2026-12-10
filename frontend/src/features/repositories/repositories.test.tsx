@@ -193,8 +193,6 @@ describe('repositories', () => {
       expect(body).toEqual({
         git_url: 'https://github.com/ptit-lab/backend',
         branch_name: 'develop',
-        auto_index: false,
-        index_now: false,
       })
     );
   });

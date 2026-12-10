@@ -257,7 +257,7 @@ Frontend vẫn dựng giao diện với dữ liệu mock và gắn nhãn `requir
 | Đầu trang workspace | `created_at` của workspace | Không có |
 | Bảng token | `created_at` của token | `PATResponse` không có |
 | GitHub App (đã kết nối) | loại tài khoản, số repo được cấp quyền, ngày kết nối, sự kiện gần nhất, danh sách sự kiện webhook | Chưa có API (thật: `GET /webhooks/status` trả `is_connected`, `github_username`, `github_installation_id`, `manage_url`) |
-| GitHub App (chưa kết nối) | `installation_url` | Route `GET /github/installation` chưa được đăng ký (service đã có `get_installation_info`) |
+| ~~GitHub App (chưa kết nối)~~ | ~~`installation_url`~~ | **Đã có** (10/12/2026): `GET /github/installation` trả `app_id`, `app_name`, `installation_url`. Bản `openapi.json` cũ (tải trước commit `3324f94`) không có route này. |
 | Tạo token | giới hạn số ngày | Backend chưa kiểm tra; cần validate cả form (zod) và backend |
 | Đăng ký / đổi mật khẩu | quy tắc độ dài mật khẩu ("ít nhất 8 ký tự") | Giả định của design; backend chưa kiểm tra |
 
