@@ -106,7 +106,7 @@ export function RepositoryItem({
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h4 className="font-semibold text-foreground truncate">{repository.name}</h4>
-              <Badge variant="outline" className="gap-1 font-mono text-xs">
+              <Badge className="gap-1 font-mono text-xs">
                 <GitBranch className="w-3 h-3 text-indigo-400" />
                 {repository.branch_name}
               </Badge>
@@ -182,7 +182,7 @@ export function RepositoryItem({
         ) : (
           <p className="text-xs text-muted-foreground">Chưa có sub-project nào được cấu hình.</p>
         )}
-        <Button variant="outline" size="sm" onClick={() => setAddProjectOpen(true)} disabled={indexing}>
+        <Button variant="secondary" size="sm" onClick={() => setAddProjectOpen(true)} disabled={indexing}>
           <Plus className="w-3.5 h-3.5" /> Thêm sub-project
         </Button>
       </div>

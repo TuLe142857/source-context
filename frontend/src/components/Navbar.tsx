@@ -8,16 +8,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useLogout, useSession } from '@/hooks/useAuth';
+import { useLogout } from '@/hooks/useAuth';
+import { useCurrentUser } from '@/features/auth/useCurrentUser';
+import { ThemeToggle } from '@/theme/ThemeToggle';
+import { LanguageToggle } from '@/i18n/LanguageToggle';
 
+// Legacy header, replaced by the new AppLayout in Phase 3.
 export function Navbar() {
-  const { user } = useSession();
+  const user = useCurrentUser();
   const logout = useLogout();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/login', { replace: true });
+    const clearCache = await logout();
+    // Leave the protected pages first, then drop their cached queries.
+    await Promise.resolve(navigate('/login', { replace: true }));
+    clearCache();
   };
 
   return (
@@ -38,7 +44,6 @@ export function Navbar() {
           </div>
         </Link>
 
-        {user && (
           <DropdownMenu>
             <DropdownMenuTrigger className="flex items-center gap-3 px-3 py-1.5 rounded-xl bg-secondary/60 border border-white/10 outline-none">
               <div className="w-8 h-8 rounded-lg bg-indigo-600/30 border border-indigo-400/30 flex items-center justify-center text-indigo-300 font-bold text-sm">
@@ -65,12 +70,16 @@ export function Navbar() {
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => void handleLogout()}>
+              <div className="flex flex-col gap-1 px-1 py-1">
+                <ThemeToggle />
+                <LanguageToggle />
+              </div>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="danger" onClick={() => void handleLogout()}>
                 <LogOut className="w-4 h-4" /> Đăng xuất
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
       </div>
     </header>
   );

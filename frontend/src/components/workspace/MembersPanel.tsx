@@ -71,7 +71,7 @@ export function MembersPanel({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
-        <Button type="submit" disabled={addMutation.isPending}>
+        <Button variant="primary" type="submit" disabled={addMutation.isPending}>
           {addMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
           Thêm
         </Button>

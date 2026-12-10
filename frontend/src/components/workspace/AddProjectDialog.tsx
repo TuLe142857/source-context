@@ -64,7 +64,7 @@ export function AddProjectDialog({ workspaceId, repositoryId, open, onOpenChange
             />
           </div>
           <DialogFooter>
-            <Button type="submit" disabled={createMutation.isPending}>
+            <Button variant="primary" type="submit" disabled={createMutation.isPending}>
               {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Thêm sub-project'}
             </Button>
           </DialogFooter>

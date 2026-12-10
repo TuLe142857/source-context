@@ -4,6 +4,7 @@ import { useCurrentUserQuery } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { getErrorMessage } from '@/lib/errors';
 import { ApiError } from '@/api/types/common';
+import { CurrentUserContext } from '@/features/auth/CurrentUserContext';
 
 /**
  * Gates authenticated routes by asking /auth/me (the session is in HttpOnly
@@ -30,7 +31,7 @@ export function ProtectedRoute() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-4 text-center">
         <p className="text-sm text-muted-foreground">{getErrorMessage(error)}</p>
-        <Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>
+        <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
           {isFetching ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Thử lại'}
         </Button>
       </div>
@@ -41,5 +42,9 @@ export function ProtectedRoute() {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  return <Outlet />;
+  return (
+    <CurrentUserContext value={user}>
+      <Outlet />
+    </CurrentUserContext>
+  );
 }

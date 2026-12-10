@@ -1,0 +1,53 @@
+/*
+ * Design tokens: the single source of truth for colour, type, shape and elevation.
+ * Values come from frontend/DESIGN.md (canvas artboard "Foundations").
+ * Components never use these variables directly: they use the Tailwind names from theme.css.
+ *
+ * `.light` / `.dark` can also scope a subtree (the /_ds page shows both themes side by side).
+ */
+
+:root,
+.light {
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --subtle: #f1f1f1;
+  --border: #e3e3e3;
+  --fg: #171717;
+  --muted: #636363;
+  --accent: #2457d6;
+  --ok: #16743b;
+  --warn: #955800;
+  --err: #c42727;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0b0b0b;
+  --surface: #131313;
+  --subtle: #1c1c1c;
+  --border: #2b2b2b;
+  --fg: #ededed;
+  --muted: #a0a0a0;
+  --accent: #80a6ff;
+  --ok: #5cd18a;
+  --warn: #e5ae4a;
+  --err: #ff7f7f;
+  color-scheme: dark;
+}
+
+:root {
+  /* One family for the whole UI. */
+  --font-family: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Elevation: floating layers only. */
+  --elevation-menu: 0 12px 32px rgb(0 0 0 / 0.12);
+  --elevation-dialog: 0 20px 48px rgb(0 0 0 / 0.18);
+  --elevation-toast: 0 8px 24px rgb(0 0 0 / 0.1);
+  --backdrop: rgb(0 0 0 / 0.28);
+
+  /* Layout */
+  --header-height: 57px;
+  --content-max-width: 1120px;
+  --sidebar-width: 220px;
+  --sidebar-rail-width: 40px;
+}

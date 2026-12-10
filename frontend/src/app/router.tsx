@@ -1,6 +1,6 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
-import { ProtectedRoute } from './ProtectedRoute';
+import { ProtectedRoute } from '@/routes/ProtectedRoute';
 import { LoginPage } from '@/pages/LoginPage';
 import { RegisterPage } from '@/pages/RegisterPage';
 import { WorkspaceListPage } from '@/pages/WorkspaceListPage';
@@ -9,7 +9,20 @@ import { TokensPage } from '@/pages/TokensPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { ChangePasswordPage } from '@/pages/ChangePasswordPage';
 
+/** Living style guide (DESIGN.md), dev builds only; the chunk is not part of production builds. */
+const devRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: '/_ds',
+        lazy: async () => ({
+          Component: (await import('@/dev/DesignSystemPage')).DesignSystemPage,
+        }),
+      },
+    ]
+  : [];
+
 export const router = createBrowserRouter([
+  ...devRoutes,
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },

@@ -1,0 +1,41 @@
+/*
+ * TEMPORARY. Keeps the pre-rewrite pages (src/pages, src/components/workspace, Navbar, AuthLayout)
+ * readable on the new tokens until Phase 4 ports them. Delete this file and its import in
+ * index.css when the last legacy page is gone. New code must not use any name defined here.
+ *
+ * shadcn's `muted` and `accent` are not aliased: in the new system they mean muted text and
+ * the accent colour (see theme.css).
+ */
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--fg);
+  --color-primary: var(--fg);
+  --color-primary-foreground: var(--bg);
+  --color-secondary: var(--subtle);
+  --color-secondary-foreground: var(--fg);
+  --color-muted-foreground: var(--muted);
+  --color-accent-foreground: var(--fg);
+  --color-destructive: var(--err);
+  --color-destructive-foreground: var(--surface);
+  --color-input: var(--border);
+  --color-ring: var(--accent);
+}
+
+.glass-panel,
+.glass-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.glass-card:hover {
+  background: var(--subtle);
+}
+
+.glow-gradient-text {
+  color: var(--fg);
+}

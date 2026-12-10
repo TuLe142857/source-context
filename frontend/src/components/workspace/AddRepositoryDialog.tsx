@@ -94,7 +94,7 @@ export function AddRepositoryDialog({ workspaceId, open, onOpenChange }: AddRepo
               </div>
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={branchesMutation.isPending}>
+              <Button variant="primary" type="submit" disabled={branchesMutation.isPending}>
                 {branchesMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Xem branches'}
               </Button>
             </DialogFooter>
@@ -130,7 +130,7 @@ export function AddRepositoryDialog({ workspaceId, open, onOpenChange }: AddRepo
               <Button type="button" variant="ghost" onClick={() => setRemote(null)}>
                 <ArrowLeft className="w-4 h-4" /> Quay lại
               </Button>
-              <Button type="submit" disabled={createMutation.isPending || !branchName}>
+              <Button variant="primary" type="submit" disabled={createMutation.isPending || !branchName}>
                 {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Thêm repository'}
               </Button>
             </DialogFooter>

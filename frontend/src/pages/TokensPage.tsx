@@ -125,7 +125,7 @@ export function TokensPage() {
             Dùng cho các client bên ngoài (vd. MCP CLI) xác thực với API bằng Bearer token.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
+        <Button variant="primary" onClick={() => setCreateOpen(true)}>
           <Plus className="w-4 h-4" /> Tạo API Key
         </Button>
       </div>
@@ -160,7 +160,7 @@ export function TokensPage() {
                   <TableCell className="text-muted-foreground">{formatDateTime(pat.expires_at)}</TableCell>
                   <TableCell>
                     {pat.is_revoked ? (
-                      <Badge variant="destructive">Đã thu hồi</Badge>
+                      <Badge tone="err">Đã thu hồi</Badge>
                     ) : (
                       <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
                         Hoạt động
@@ -284,7 +284,7 @@ export function TokensPage() {
               </div>
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={createMutation.isPending}>
+              <Button variant="primary" type="submit" disabled={createMutation.isPending}>
                 {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Tạo token'}
               </Button>
             </DialogFooter>
@@ -317,7 +317,7 @@ export function TokensPage() {
             </div>
           )}
           <DialogFooter>
-            <Button onClick={() => setCreatedToken(null)}>Đã lưu, đóng lại</Button>
+            <Button variant="primary" onClick={() => setCreatedToken(null)}>Đã lưu, đóng lại</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

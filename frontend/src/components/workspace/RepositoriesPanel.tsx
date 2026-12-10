@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { RepositoryItem } from './RepositoryItem';
 import { AddRepositoryDialog } from './AddRepositoryDialog';
 import { toast } from 'sonner';
-import { useSession } from '@/hooks/useAuth';
+import { useCurrentUser } from '@/features/auth/useCurrentUser';
 import { useGitHubInstallationQuery } from '@/hooks/useGitHub';
 import type { RepositoryResponse } from '@/api/types/repository';
 import type { WorkspaceResponse } from '@/api/types/workspace';
@@ -34,7 +34,7 @@ export function RepositoriesPanel({
   workspace: WorkspaceResponse;
   repositories: RepositoryResponse[];
 }) {
-  const { user } = useSession();
+  const user = useCurrentUser();
   const [addOpen, setAddOpen] = useState(false);
   const installationQuery = useGitHubInstallationQuery(workspace.id);
   const githubApp = installationQuery.data;
@@ -84,11 +84,11 @@ export function RepositoriesPanel({
         </div>
         <div className="flex shrink-0 gap-3 w-full md:w-auto">
           {isConnected ? (
-            <Button variant="outline" size="sm" className="w-full md:w-auto gap-2" onClick={handleManageApp}>
+            <Button variant="secondary" size="sm" className="w-full md:w-auto gap-2" onClick={handleManageApp}>
               <Settings className="w-4 h-4" /> Quản lý quyền
             </Button>
           ) : (
-            <Button
+            <Button variant="primary"
               size="sm"
               className="w-full md:w-auto gap-2"
               onClick={handleConnectApp}
@@ -106,7 +106,7 @@ export function RepositoriesPanel({
           <h3 className="font-semibold text-foreground">Repositories ({repositories.length})</h3>
           <p className="text-xs text-muted-foreground mt-1">Mỗi repository là một branch được theo dõi.</p>
         </div>
-        <Button size="sm" onClick={() => setAddOpen(true)} className="gap-2">
+        <Button variant="primary" size="sm" onClick={() => setAddOpen(true)} className="gap-2">
           <Plus className="w-4 h-4" /> Thêm repository
         </Button>
       </div>

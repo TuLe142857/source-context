@@ -1,0 +1,28 @@
+{
+  "app": {
+    "name": "source-context"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "vi": "Tiếng Việt"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "copy": "Copy",
+    "copied": "Copied",
+    "retry": "Try again",
+    "more": "More actions"
+  },
+  "beApi": {
+    "tag": "requires BE API: {{field}}",
+    "hint": "The backend does not return this value yet; the value shown is mock data."
+  }
+}

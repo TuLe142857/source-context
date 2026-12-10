@@ -97,7 +97,8 @@ Build on shadcn/ui + Radix; restyle them with the tokens. Reference markup: `des
 | Button | Height 40 (default) or 32 (`sm`), radius 6, weight 500. Variants: **secondary** (`--surface` + border, default), **primary** (`--fg` fill, `--bg` text), **danger** (`--err` fill, `--surface` text; only for the final destructive action), **ghost**, **text-danger** (`--err` text, e.g. *Revoke* in a table). Disabled: 45% opacity, `not-allowed`. Icon 14–16px, gap 6–8px. |
 | Icon button | 28–32px square, `--muted` icon, `--subtle` on hover, **always** `aria-label` (+ `title`). |
 | Input | Height 40, radius 6, `--surface`, border `--border`; focus: border `--fg` + 3px `--subtle` ring. Label above (500), hint below (12, `--muted`), error below (12, `--err`) and border `--err`. |
-| Select | Native-looking dropdown (Radix Select) with a chevron on the right. Use a select, not radios or checkboxes, for language and scope pickers. |
+| Select | Native-looking dropdown (Radix Select) with a chevron on the right. Use a select, not radios or checkboxes, for single choices in forms (e.g. the MCP scope picker). |
+| Segmented control | Group of 2–3 toggle buttons (`aria-pressed`), 28px high, selected = `--subtle`. Only for the theme (3 icons) and language (VI / EN) pickers in the avatar menu and on the auth pages. |
 | Number with unit | Input with the unit (`days` / `ngày`) fixed inside on the right. |
 | Switch | 34×20, on = `--fg` track, off = `--subtle` track + border. Used for *Auto-index*. |
 | Badge | Height 22, radius 11, border, dot + label; status only. |

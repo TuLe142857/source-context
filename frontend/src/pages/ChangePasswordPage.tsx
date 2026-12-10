@@ -88,7 +88,7 @@ export function ChangePasswordPage() {
           />
         </div>
 
-        <Button type="submit" className="w-full" disabled={changeMutation.isPending}>
+        <Button variant="primary" type="submit" className="w-full" disabled={changeMutation.isPending}>
           {changeMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Đổi mật khẩu'}
         </Button>
       </form>

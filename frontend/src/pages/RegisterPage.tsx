@@ -83,7 +83,7 @@ export function RegisterPage() {
             />
           </div>
 
-          <Button type="submit" className="w-full" disabled={requestOtpMutation.isPending}>
+          <Button variant="primary" type="submit" className="w-full" disabled={requestOtpMutation.isPending}>
             {requestOtpMutation.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
@@ -168,7 +168,7 @@ export function RegisterPage() {
           />
         </div>
 
-        <Button type="submit" className="w-full" disabled={verifyOtpMutation.isPending}>
+        <Button variant="primary" type="submit" className="w-full" disabled={verifyOtpMutation.isPending}>
           {verifyOtpMutation.isPending ? (
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : (

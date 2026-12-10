@@ -1,8 +1,6 @@
 import { setSessionExpiredHandler } from '@/api/http';
 import { queryClient } from '@/lib/queryClient';
-import { router } from '@/routes/router';
-import { store } from '@/store';
-import { logout } from '@/store/authSlice';
+import { router } from '@/app/router';
 
 /** Pages reachable without a session: no redirect to /login from these. */
 const PUBLIC_PATHS = ['/login', '/register', '/forgot-password'];
@@ -14,8 +12,6 @@ const PUBLIC_PATHS = ['/login', '/register', '/forgot-password'];
  */
 export function setupSessionHandling(): void {
   setSessionExpiredHandler(() => {
-    store.dispatch(logout());
-
     const { pathname, search, hash } = window.location;
     if (PUBLIC_PATHS.includes(pathname)) {
       queryClient.clear();

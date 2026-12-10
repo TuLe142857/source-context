@@ -1,0 +1,28 @@
+{
+  "app": {
+    "name": "source-context"
+  },
+  "theme": {
+    "label": "Giao diện",
+    "light": "Sáng",
+    "dark": "Tối",
+    "system": "Theo hệ thống"
+  },
+  "language": {
+    "label": "Ngôn ngữ",
+    "en": "English",
+    "vi": "Tiếng Việt"
+  },
+  "actions": {
+    "cancel": "Huỷ",
+    "close": "Đóng",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "retry": "Thử lại",
+    "more": "Thêm thao tác"
+  },
+  "beApi": {
+    "tag": "requires BE API: {{field}}",
+    "hint": "Backend chưa trả về giá trị này; giá trị đang hiển thị là dữ liệu mẫu."
+  }
+}

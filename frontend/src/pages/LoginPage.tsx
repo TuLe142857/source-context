@@ -69,7 +69,7 @@ export function LoginPage() {
           />
         </div>
 
-        <Button type="submit" className="w-full" disabled={loginMutation.isPending}>
+        <Button variant="primary" type="submit" className="w-full" disabled={loginMutation.isPending}>
           {loginMutation.isPending ? (
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : (

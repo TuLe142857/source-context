@@ -13,13 +13,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { useSession } from '@/hooks/useAuth';
+import { useCurrentUser } from '@/features/auth/useCurrentUser';
 import { useDeleteWorkspaceMutation } from '@/hooks/useWorkspaces';
 import type { WorkspaceResponse } from '@/api/types/workspace';
 import { getErrorMessage } from '@/lib/errors';
 
 export function OverviewPanel({ workspace }: { workspace: WorkspaceResponse }) {
-  const { user } = useSession();
+  const user = useCurrentUser();
   const navigate = useNavigate();
   const deleteMutation = useDeleteWorkspaceMutation();
 
@@ -59,7 +59,7 @@ export function OverviewPanel({ workspace }: { workspace: WorkspaceResponse }) {
               Xoá workspace sẽ xoá toàn bộ repository, sub-project, lịch sử index và thành viên bên trong.
             </p>
           </div>
-          <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
+          <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
             <Trash2 className="w-3.5 h-3.5" /> Xoá workspace
           </Button>
         </div>

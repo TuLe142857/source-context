@@ -90,7 +90,7 @@ export function ForgotPasswordPage() {
             />
           </div>
 
-          <Button type="submit" className="w-full" disabled={forgotMutation.isPending}>
+          <Button variant="primary" type="submit" className="w-full" disabled={forgotMutation.isPending}>
             {forgotMutation.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
@@ -168,7 +168,7 @@ export function ForgotPasswordPage() {
           />
         </div>
 
-        <Button type="submit" className="w-full" disabled={resetMutation.isPending}>
+        <Button variant="primary" type="submit" className="w-full" disabled={resetMutation.isPending}>
           {resetMutation.isPending ? (
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : (

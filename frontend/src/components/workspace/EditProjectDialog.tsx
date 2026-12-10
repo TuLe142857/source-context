@@ -69,7 +69,7 @@ export function EditProjectDialog({ workspaceId, project, open, onOpenChange }: 
             />
           </div>
           <DialogFooter>
-            <Button type="submit" disabled={updateMutation.isPending}>
+            <Button variant="primary" type="submit" disabled={updateMutation.isPending}>
               {updateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Lưu thay đổi'}
             </Button>
           </DialogFooter>

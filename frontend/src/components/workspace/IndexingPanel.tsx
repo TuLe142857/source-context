@@ -70,7 +70,7 @@ export function IndexingPanel({
             công mọi repository chưa index, đã cũ hoặc bị lỗi.
           </p>
         </div>
-        <Button size="sm" onClick={handleTrigger} disabled={triggerMutation.isPending}>
+        <Button variant="primary" size="sm" onClick={handleTrigger} disabled={triggerMutation.isPending}>
           {triggerMutation.isPending ? (
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
@@ -135,7 +135,7 @@ export function IndexingPanel({
             Trang {meta.current_page}/{meta.total_pages} · {meta.total_items} job
           </span>
           <Button
-            variant="outline"
+            variant="secondary"
             size="icon-sm"
             title="Trang trước"
             disabled={!meta.has_prev}
@@ -144,7 +144,7 @@ export function IndexingPanel({
             <ChevronLeft className="w-3.5 h-3.5" />
           </Button>
           <Button
-            variant="outline"
+            variant="secondary"
             size="icon-sm"
             title="Trang sau"
             disabled={!meta.has_next}

@@ -19,14 +19,8 @@ import type {
   TokenResponse,
   UserLoginRequest,
 } from '@/api/types/auth';
-import { logout as logoutAction, setUser } from '@/store/authSlice';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
 export const ME_QUERY_KEY = ['auth', 'me'] as const;
-
-export function useSession() {
-  return useAppSelector((state) => state.auth);
-}
 
 /**
  * Loads the current user from the auth cookies. A missing/expired access
@@ -34,15 +28,9 @@ export function useSession() {
  * the query errors with a 401 and the session-expired handler logs out.
  */
 export function useCurrentUserQuery() {
-  const dispatch = useAppDispatch();
-
   return useQuery({
     queryKey: ME_QUERY_KEY,
-    queryFn: async () => {
-      const user = await getMeApi();
-      dispatch(setUser(user));
-      return user;
-    },
+    queryFn: getMeApi,
     retry: false,
     staleTime: 5 * 60 * 1000,
   });
@@ -50,10 +38,8 @@ export function useCurrentUserQuery() {
 
 /** Stores the user returned with freshly issued tokens (the tokens themselves are cookies). */
 function useOnAuthenticated() {
-  const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   return (res: TokenResponse) => {
-    dispatch(setUser(res.user));
     queryClient.setQueryData(ME_QUERY_KEY, res.user);
   };
 }
@@ -107,13 +93,15 @@ export function useChangePasswordMutation() {
   });
 }
 
-/** Revokes the session server-side (clears the cookies), then local state. */
+/**
+ * Revokes the session server-side (clears the cookies). The caller navigates to /login and then
+ * calls the returned `clearCache`, so protected pages unmount before their queries are dropped
+ * (otherwise they would refetch and fail with 401).
+ */
 export function useLogout() {
-  const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   return async () => {
     await logoutApi();
-    dispatch(logoutAction());
-    queryClient.clear();
+    return () => queryClient.clear();
   };
 }

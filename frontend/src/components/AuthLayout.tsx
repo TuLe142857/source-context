@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { FolderGit2, Sparkles } from 'lucide-react';
+import { ThemeToggle } from '@/theme/ThemeToggle';
+import { LanguageToggle } from '@/i18n/LanguageToggle';
 
 interface AuthLayoutProps {
   title: string;
@@ -8,9 +10,14 @@ interface AuthLayoutProps {
   footer?: ReactNode;
 }
 
+// Legacy auth layout, replaced in Phase 3. The theme and language pickers sit top-right (canvas: Login).
 export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProps) {
   return (
     <div className="min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-8 relative overflow-hidden">
+      <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+        <ThemeToggle />
+        <LanguageToggle />
+      </div>
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-purple-600/15 rounded-full blur-3xl pointer-events-none" />
 

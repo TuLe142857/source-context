@@ -93,7 +93,7 @@ export function WorkspaceListPage() {
             Nơi cấu hình repository (theo branch) và sub-project để lập chỉ mục mã nguồn.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
+        <Button variant="primary" onClick={() => setCreateOpen(true)}>
           <Plus className="w-4 h-4" /> Tạo workspace
         </Button>
       </div>
@@ -163,7 +163,7 @@ export function WorkspaceListPage() {
               </div>
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={createMutation.isPending}>
+              <Button variant="primary" type="submit" disabled={createMutation.isPending}>
                 {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Tạo workspace'}
               </Button>
             </DialogFooter>
