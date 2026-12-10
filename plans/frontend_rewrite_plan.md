@@ -247,20 +247,26 @@ Redux hiện chỉ dùng ở 6 file: `main.tsx`, `lib/session.ts`, `hooks/useAut
 
 ## 9. Trạng thái và bước tiếp theo (cập nhật 10/12/2026)
 
-**Đã xong**
-- Plan này và [frontend_rewrite_requirements.md](frontend_rewrite_requirements.md) (yêu cầu đã chốt).
-- Design trên Claude Design: 17 artboard (mọi màn hình, dialog, trạng thái, Foundations) — bản chụp ở `frontend/design/canvas/`, mục lục ở `frontend/design/README.md`.
-- `frontend/DESIGN.md` (quy tắc design), `frontend/CLAUDE.md` (hướng dẫn cho agent), `.agents/rules/02-typescript-coding-rule.md`.
-- Chưa viết dòng code nào cho bản rewrite.
+**Đã xong** (nhánh `frontend`, mỗi phase một commit, chưa push)
+- Phase 0 – công cụ: Prettier, Vitest + Testing Library + MSW, `gen:api` (openapi-typescript).
+- Phase 1 – nền móng: tokens/theme/base CSS, JetBrains Mono, ThemeProvider + script chống nháy, i18n vi/en, bỏ Redux và next-themes, restyle `components/ui`, trang `/_ds`.
+- Phase 2 – lõi dữ liệu: kiểu API lấy từ `schema.d.ts`, lỗi hiển thị theo mã (`errors:*`), `Accept-Language`, test interceptor refresh token.
+- Phase 3 – khung ứng dụng: route theo requirements §6.1, header + breadcrumb + menu avatar, layout Auth/Settings (sidebar thu gọn, overlay < 1024px), 404, error boundary.
+- Phase 4 – port toàn bộ màn hình theo design (auth, workspace, repository/project, lịch sử lập chỉ mục, cài đặt tài khoản/token/GitHub App); dữ liệu backend thiếu lấy từ `src/mocks/beApi.ts` kèm nhãn `requires BE API`; xoá code cũ; `npm run lint` chạy thêm `check-locales`, `check-design` và eslint-plugin-i18next.
+- Phase 5 – rà soát design ở 1440/1024/768/375px × 2 theme × 2 ngôn ngữ: không còn cuộn ngang, bảng rút cột theo bề rộng; `/_ds` có đủ pattern; cập nhật `DESIGN.md`.
+- Phase 6 – hoàn thiện: test tương phản token (≥ 4.5:1 cả hai theme), test axe cho mọi màn hình, README mới, favicon, React Query Devtools (chỉ dev), bỏ file thừa.
 
-**Bước tiếp theo:** Phase 0 (§7), trên nhánh riêng tách từ `frontend`.
+**Còn lại**
+- Merge nhánh vào `master` (cần push và mở PR).
+- E2E smoke bằng Playwright (tuỳ chọn, chưa làm).
+- Mục Commands trong `frontend/CLAUDE.md` chưa cập nhật các lệnh mới (`npm test`, `format`, `gen:api`, lint kèm các check).
 
 **Câu hỏi còn mở với backend** (chi tiết: requirements §10)
 - `WorkspaceResponse` thiếu số repository, số thành viên, tóm tắt chỉ mục, `created_at`, `updated_at`.
 - `PATResponse` thiếu `created_at`.
-- GitHub App: thiếu route `GET /github/installation` (`installation_url`) và các trường thông tin kết nối; `link_installation` chưa kiểm tra quyền sở hữu.
-- Chưa có quy tắc độ dài mật khẩu và giới hạn số ngày hết hạn token ở backend.
+- GitHub App: thiếu route `GET /github/installation` (`installation_url`; nút Cài đặt đang bị khoá) và các trường thông tin kết nối, danh sách sự kiện webhook; `link_installation` chưa kiểm tra quyền sở hữu.
+- Chưa có quy tắc độ dài mật khẩu (frontend đang yêu cầu ≥ 8) và giới hạn 1–3650 ngày cho token ở backend.
 
 **Chưa kiểm chứng**
 - Lệnh `agy mcp add` và `codex mcp add`, và cách dùng `.git/info/exclude` cho phạm vi "Project · riêng" trong hướng dẫn MCP (trang Token). Cần chạy thử trước khi phát hành.
-- Chưa xem bản render của canvas sau các lần sửa cuối (chiều cao artboard Dialogs/States, vị trí menu ⋯).
+- Chưa chạy với backend thật: kiểm tra trên trình duyệt dùng API giả lập.

@@ -24,6 +24,7 @@ const STATUS_ORDER: RepositoryIndexStatus[] = [
 /** `/workspaces/:id/repositories` (canvas: Repositories): one card per tracked branch. */
 export function WorkspaceRepositoriesTab() {
   const { t } = useTranslation('repository');
+  const { t: tw } = useTranslation('workspace');
   const { workspace, openAddRepository } = useWorkspaceOutlet();
   const user = useCurrentUser();
   const query = useRepositoriesQuery(workspace.id);
@@ -59,11 +60,15 @@ export function WorkspaceRepositoriesTab() {
                 ) : null;
               })}
             </div>
-            <div className="flex flex-col gap-3">
+            <section aria-labelledby="repositories-heading" className="flex flex-col gap-3">
+              {/* Keeps the heading order h1 → h2 → card h3 for screen readers. */}
+              <h2 id="repositories-heading" className="sr-only">
+                {tw('tabs.repositories')}
+              </h2>
               {repositories.map((repository) => (
                 <RepositoryCard key={repository.id} repository={repository} />
               ))}
-            </div>
+            </section>
             <div className="flex flex-wrap items-center gap-2.5 text-small text-muted">
               <GitHubIcon size={14} />
               <span>{githubConnected ? t('github.connected') : t('github.disconnected')}</span>
