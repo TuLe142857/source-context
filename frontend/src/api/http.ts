@@ -123,7 +123,7 @@ function shouldRefresh(error: AxiosError): boolean {
     return false;
   }
   const data: unknown = error.response.data;
-  // No envelope (e.g. a proxy 401): still try, the accelet sessionExpiredHandler: SessionExpiredHandler | null = null;ss cookie may just have expired.
+  // No envelope (e.g. a proxy 401): still try, the access cookie may just have expired.
   return !isApiErrorResponse(data) || REFRESHABLE_ERROR_CODES.has(data.error_code);
 }
 
