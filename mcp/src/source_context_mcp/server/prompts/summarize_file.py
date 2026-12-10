@@ -18,7 +18,7 @@ def register_prompts(mcp: MCPServer):
 Summarize the file '{file}'{project_note}.
 
 Step 1: Locate the File:
- - If the exact project or file ID is unclear, use `list_projects` to find the project, then `list_files_in_project` \
+ - If the exact project or file ID is unclear, use `list_resources` to find the project, then `list_files_in_project` \
  to find the matching file.
 
 Step 2: Inspect Structure (Token-Efficient Approach):

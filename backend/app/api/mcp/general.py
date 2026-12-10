@@ -1,4 +1,6 @@
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Query
 
 from app.core import (
     APIResponse,
@@ -6,70 +8,29 @@ from app.core import (
     ResponseSuccessSchema,
     build_error_docs,
 )
-from app.schemas.general import (
-    ProjectsRequest,
-    RepositoryRequest,
-)
-from app.schemas.project import ProjectResponse
-from app.schemas.repository import SimpleRepositoryResponse
-from app.schemas.workspace import WorkspaceResponse
+from app.schemas.general import ResourceWorkspaceNode
 from app.api.deps import GeneralServiceDep
 
 router = APIRouter(prefix="/general", tags=["General"])
 
 
 @router.get(
-    "/workspaces",
-    deprecated=True,
-    response_model=ResponseSuccessSchema[list[WorkspaceResponse]],
-    responses=build_error_docs(
-        ErrorCode.UNAUTHORIZED,
-        ErrorCode.UNKNOWN_ERROR,
-    ),
-    summary="Get user workspaces",
-)
-async def get_workspaces(
-    general_service: GeneralServiceDep,
-) -> APIResponse:
-    workspaces = await general_service.get_workspaces()
-    return APIResponse.ok(data=workspaces)
-
-
-@router.post(
-    "/repositories",
-    deprecated=True,
-    response_model=ResponseSuccessSchema[list[SimpleRepositoryResponse]],
+    "/resources",
+    response_model=ResponseSuccessSchema[list[ResourceWorkspaceNode]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
         ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
-    summary="Get workspace repositories (one per tracked branch)",
+    summary="List the user's workspaces, repositories and projects as one tree",
 )
-async def get_repositories(
-    payload: RepositoryRequest,
+async def list_resources(
     general_service: GeneralServiceDep,
+    workspace_id: Annotated[
+        int | None,
+        Query(ge=1, description="Only return this workspace."),
+    ] = None,
 ) -> APIResponse:
-    repos = await general_service.get_repositories(payload.workspace_id)
-    return APIResponse.ok(data=repos)
-
-
-@router.post(
-    "/projects",
-    deprecated=True,
-    response_model=ResponseSuccessSchema[list[ProjectResponse]],
-    responses=build_error_docs(
-        ErrorCode.RESOURCE_NOT_FOUND,
-        ErrorCode.FORBIDDEN,
-        ErrorCode.UNAUTHORIZED,
-        ErrorCode.UNKNOWN_ERROR,
-    ),
-    summary="Get projects of a repository",
-)
-async def get_projects(
-    payload: ProjectsRequest,
-    general_service: GeneralServiceDep,
-) -> APIResponse:
-    projects = await general_service.get_projects(repository_id=payload.repository_id)
-    return APIResponse.ok(data=projects)
+    resources = await general_service.list_resources(workspace_id=workspace_id)
+    return APIResponse.ok(data=resources)

@@ -9,7 +9,7 @@ trigger: always_on
 
 ## 2. Nguyên Tắc Cốt Lõi: Ưu Tiên Truy Vấn Trực Tiếp (Direct & One-shot First)
 - **Truy vấn trực tiếp bằng tên:** Các tool chính (`get_file_structure`, `get_file_content`, `analyze_impact`, `find_node_usages`, `find_node_callees`) đều hỗ trợ truyền trực tiếp tên file/đường dẫn (`file="utils.py"` hoặc `file="app/api/deps.py"`) hoặc tên biểu tượng (`symbol="get_db"`).
-- **Không tra cứu ID trung gian lãng phí:** Không cần gọi các tool liệt kê (`list_files_in_project`, `list_projects`,...) chỉ để tìm `file_id` hoặc `node_id` khi bạn đã biết tên file hoặc tên hàm/lớp.
+- **Không tra cứu ID trung gian lãng phí:** Không cần gọi các tool liệt kê (`list_files_in_project`, `list_resources`,...) chỉ để tìm `file_id` hoặc `node_id` khi bạn đã biết tên file hoặc tên hàm/lớp.
 - **Tận dụng dữ liệu giàu thông tin:** Kết quả trả về từ `get_file_structure` và `analyze_impact` đã tích hợp sẵn chữ ký (`signature`), tóm tắt chức năng (`summary`), tọa độ dòng (`start_row`, `end_row`), và docstring. **Tuyệt đối không** gọi lặp `get_node_info` hay `get_node_content` cho từng node chỉ để đọc chữ ký hoặc tóm tắt.
 
 ## 3. Bản Đồ Công Cụ Trọng Tâm Theo Mục Đích
@@ -26,7 +26,7 @@ trigger: always_on
 
 ## 4. Quy Trình Khám Phá Dự Án Mới (Khi Chưa Biết Context)
 Chỉ thực hiện khi bắt đầu khám phá một dự án mới hoàn toàn chưa rõ cấu trúc:
-1. **Xác định Repository:** Nếu chưa có `repository_id`, gọi `list_workspaces` $\rightarrow$ `list_repositories`.
+1. **Xác định Repository:** Nếu chưa có `repository_id`, gọi `get_path_mapping`; chỉ khi nó trả về null mới gọi `list_resources` (một lần, trả cả cây workspace → repository → project).
 2. **Chuyển ngay sang truy vấn trực tiếp:** Dùng ngay `get_file_structure` hoặc `search_in_repo_and_branch` cho các file/chức năng cần tìm hiểu. Không gọi lại các tool listing.
 
 ## 5. Quy Tắc Tiết Kiệm Token & Tin Tưởng Đồ Thị (Anti-Paranoia)

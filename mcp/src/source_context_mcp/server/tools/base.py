@@ -13,12 +13,12 @@ def register_tools(mcp: MCPServer) -> None:
     @mcp.tool(
         description="Get the workspace_id and repository_id that the user mapped a local directory to "
         "(with `source-context-mcp map set`). "
-        "Call this at the start, with the absolute path of your project root, before list_workspaces / "
-        "list_repositories: if it returns the IDs you need, use them directly and skip the listing tools. "
+        "Call this at the start, with the absolute path of your project root, before list_resources: "
+        "if it returns the IDs you need, use them directly and skip list_resources. "
         "The path is looked up exactly as given (no parent-directory matching). 'matched' is false when no mapping "
-        "exists for the path. A null value means it is not mapped: use the listing tools for that value. "
+        "exists for the path. A null value means it is not mapped: use list_resources for that value. "
         "A repository_id identifies one tracked branch; if the local checkout is on another branch, use "
-        "list_repositories to find the repository with the matching branch_name."
+        "list_resources to find the repository with the matching git_url and branch_name."
     )
     async def get_path_mapping(
         ctx: Context[AppContext],
@@ -37,30 +37,20 @@ def register_tools(mcp: MCPServer) -> None:
         }
 
     @mcp.tool(
-        description="List all workspaces accessible to the current user. If you only need the workspace of the "
-        "current project, call get_path_mapping first; use this only when it returns a null workspace_id."
+        description="List, in ONE call, everything the current user can access as a tree: workspaces -> "
+        "repositories (git_url + branch_name) -> projects (root directory + language), with IDs. "
+        "Each repository is ONE tracked branch of a GitHub repository, so the same git_url appears once per "
+        "tracked branch. Call get_path_mapping first; use this only when it returns a null workspace_id / "
+        "repository_id, when the local checkout is on another branch than the mapped repository, or when you need "
+        "a project_id. Call it once and reuse the IDs; pass workspace_id to shrink the result."
     )
-    async def list_workspaces(client: ApiClientDep) -> Any:
-        res = await client.get("/general/workspaces", response_model=list)
-        return res.result()
-
-    @mcp.tool(
-        description="List all repositories in a workspace. Each repository is ONE tracked branch of a GitHub "
-        "repository (see branch_name), so the same GitHub repository appears once per tracked branch. "
-        "If you only need the repository of the current project, call get_path_mapping first; use this only "
-        "when it returns a null repository_id."
-    )
-    async def list_repositories(
+    async def list_resources(
         client: ApiClientDep,
-        workspace_id: Annotated[int, Field(description="Workspace ID.", ge=1)],
+        workspace_id: Annotated[
+            int | None,
+            Field(default=None, description="Optional: only return this workspace.", ge=1),
+        ] = None,
     ) -> Any:
-        res = await client.post("/general/repositories", {"workspace_id": workspace_id})
-        return res.result()
-
-    @mcp.tool(description="List all projects (root directory + language) of a repository.")
-    async def list_projects(
-        client: ApiClientDep,
-        repository_id: Annotated[int, Field(description="Repository ID.", ge=1)],
-    ) -> Any:
-        res = await client.post("/general/projects", {"repository_id": repository_id})
+        params = {"workspace_id": workspace_id} if workspace_id is not None else None
+        res = await client.get("/general/resources", params=params, response_model=list)
         return res.result()

@@ -80,9 +80,9 @@ Edit `~/.source_context_mcp/config.json` (Linux/macOS) or `C:\Users\{username}\.
 
 ### Optional: map local directories to a workspace/repository <a name="path-mappings"></a>
 Tell the agent which workspace and repository a folder on your machine belongs to, so it can resolve them with a
-single `get_path_mapping(path)` call instead of `list_workspaces` → `list_repositories`. A repository ID stands for
+single `get_path_mapping(path)` call instead of `list_resources`. A repository ID stands for
 one tracked branch of a GitHub repository: map the folder to the repository of the branch you usually work on. When
-the local checkout is on another branch, the agent looks up the matching repository with `list_repositories`.
+the local checkout is on another branch, the agent looks up the matching repository with `list_resources`.
 
 With the CLI (`PATH` defaults to the current directory):
 ```shell
@@ -203,11 +203,10 @@ Tools are like functions that this MCP server exposes to your coding agent. This
 
 ### General
 - `get_path_mapping(path)` - Get the `workspace_id` and `repository_id` a local directory is mapped to (see
-[path mappings](#path-mappings)). Agents call it first to skip the listing tools below.
-- `list_workspaces()` - List all workspaces accessible to the current user.
-- `list_repositories(workspace_id)` - List all repositories in a workspace. Each repository is one tracked branch of
-a GitHub repository (`branch_name`), so a GitHub repository tracked on two branches appears twice.
-- `list_projects(repository_id)` - List all projects of a repository.
+[path mappings](#path-mappings)). Agents call it first to skip `list_resources`.
+- `list_resources(workspace_id?)` - In one call, every workspace the user can access with its repositories and their
+projects, as a tree with IDs. Each repository is one tracked branch of a GitHub repository
+(`branch_name`), so a GitHub repository tracked on two branches appears twice.
 
 ### Graph (code structure & relationships)
 Tools marked with `file` / `symbol` accept a file path/name or a symbol name instead of an ID; pass

@@ -1,20 +1,21 @@
+from collections import defaultdict
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.model.user import User
 from app.model.project import Project
 from app.model.repository import Repository
+from app.model.user import User
 from app.model.workspace import Workspace
-from app.schemas.project import ProjectResponse
-from app.schemas.repository import SimpleRepositoryResponse
-from app.schemas.workspace import WorkspaceResponse
+from app.schemas.general import (
+    ResourceProjectNode,
+    ResourceRepositoryNode,
+    ResourceWorkspaceNode,
+)
 from app.services.access_control import (
-    assert_repository_access,
     assert_workspace_access,
     get_accessible_workspace_ids,
 )
-from app.services.index_status import get_repository_index_states
-from app.services.repository_service import build_project_response
 
 
 class GeneralService:
@@ -22,50 +23,82 @@ class GeneralService:
         self.session = session
         self.current_agent = current_agent
 
-    async def get_workspaces(self) -> list[WorkspaceResponse]:
-        ws_ids = await get_accessible_workspace_ids(self.session, self.current_agent)
+    async def list_resources(
+        self, workspace_id: int | None = None
+    ) -> list[ResourceWorkspaceNode]:
+        """List the user's workspaces with their repositories and projects.
+
+        Args:
+            workspace_id (int | None, optional): Only return this workspace.
+                Defaults to None (every accessible workspace).
+
+        Returns:
+            list[ResourceWorkspaceNode]: Workspace -> repository -> project tree.
+
+        Raises:
+            AppException: 404 / 403 if ``workspace_id`` is given and not accessible.
+        """
+        if workspace_id is not None:
+            await assert_workspace_access(
+                self.session, self.current_agent, workspace_id
+            )
+            ws_ids = [workspace_id]
+        else:
+            ws_ids = await get_accessible_workspace_ids(
+                self.session, self.current_agent
+            )
         if not ws_ids:
             return []
-        stmt = select(Workspace).where(Workspace.id.in_(ws_ids))
-        results = await self.session.scalars(stmt)
-        workspaces = list(results.all())
-        return [WorkspaceResponse.model_validate(w) for w in workspaces]
 
-    async def get_repositories(
-        self, workspace_id: int
-    ) -> list[SimpleRepositoryResponse]:
-        """List the repositories (one per tracked branch) of a workspace."""
-        await assert_workspace_access(self.session, self.current_agent, workspace_id)
+        workspaces = list(
+            await self.session.scalars(
+                select(Workspace).where(Workspace.id.in_(ws_ids)).order_by(Workspace.id)
+            )
+        )
         repos = list(
             await self.session.scalars(
                 select(Repository)
-                .where(Repository.workspace_id == workspace_id)
-                .order_by(Repository.name, Repository.branch_name)
+                .where(Repository.workspace_id.in_(ws_ids))
+                .order_by(Repository.git_url, Repository.branch_name)
             )
         )
-        states = await get_repository_index_states(self.session, repos)
-        return [
-            SimpleRepositoryResponse(
-                id=r.id,
-                workspace_id=r.workspace_id,
-                name=r.name,
-                git_url=r.git_url,
-                branch_name=r.branch_name,
-                head_commit_sha=r.head_commit_sha,
-                auto_index=r.auto_index,
-                index_status=states[r.id].status,
+        projects: list[Project] = []
+        if repos:
+            projects = list(
+                await self.session.scalars(
+                    select(Project)
+                    .where(Project.repo_id.in_([r.id for r in repos]))
+                    .order_by(Project.path, Project.language)
+                )
             )
-            for r in repos
-        ]
 
-    async def get_projects(self, repository_id: int) -> list[ProjectResponse]:
-        """List the projects of a repository."""
-        repo = await assert_repository_access(
-            self.session, self.current_agent, repository_id
-        )
-        projects = await self.session.scalars(
-            select(Project)
-            .where(Project.repo_id == repo.id)
-            .order_by(Project.path, Project.language)
-        )
-        return [build_project_response(p, repo) for p in projects]
+        projects_by_repo: dict[int, list[ResourceProjectNode]] = defaultdict(list)
+        for p in projects:
+            projects_by_repo[p.repo_id].append(
+                ResourceProjectNode(
+                    id=p.id,
+                    path=p.path,
+                    language=p.language,
+                )
+            )
+
+        repos_by_ws: dict[int, list[ResourceRepositoryNode]] = defaultdict(list)
+        for r in repos:
+            repos_by_ws[r.workspace_id].append(
+                ResourceRepositoryNode(
+                    id=r.id,
+                    git_url=r.git_url,
+                    branch_name=r.branch_name,
+                    projects=projects_by_repo[r.id],
+                )
+            )
+
+        return [
+            ResourceWorkspaceNode(
+                id=w.id,
+                workspace_name=w.workspace_name,
+                description=w.description,
+                repositories=repos_by_ws[w.id],
+            )
+            for w in workspaces
+        ]
