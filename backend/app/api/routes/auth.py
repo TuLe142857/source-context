@@ -14,13 +14,8 @@ from app.api.deps import (
     CurrentUser,
     RefreshTokenCookie,
 )
-from app.core import (
-    APIResponse,
-    AppException,
-    ErrorCode,
-    ResponseSuccessSchema,
-    build_error_docs,
-)
+from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.core import AppException, ErrorCode
 from app.core.config import settings
 from app.schemas.auth import (
     ChangePasswordRequest,

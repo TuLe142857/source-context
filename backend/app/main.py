@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router, mcp_router, health_router
-from app.core.exceptions import register_exception_handlers
+from app.api.exception_handlers import register_exception_handlers
 from app.core.logging import configure_logging
 from app.infra.postgres import database
 from app.infra.qdrant import get_qdrant_client

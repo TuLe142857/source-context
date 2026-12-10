@@ -2,12 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.core import (
-    APIResponse,
-    ErrorCode,
-    ResponseSuccessSchema,
-    build_error_docs,
-)
+from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.core import ErrorCode
 from app.schemas.general import ResourceWorkspaceNode
 from app.api.deps import GeneralServiceDep
 

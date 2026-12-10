@@ -2,7 +2,8 @@ import logging
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
-from app.core import APIResponse, ResponseSuccessSchema, build_error_docs, ErrorCode
+from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.core import ErrorCode
 from app.api.deps import CurrentAgent
 
 from app.api.deps import CodeRetrieverDep, DBSession, GraphServiceDep
