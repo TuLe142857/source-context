@@ -118,8 +118,9 @@ describe('settings', () => {
       );
       renderApp('/settings/tokens');
 
-      expect(await screen.findByText('Expired')).toBeInTheDocument();
-      expect(screen.getByText('Revoked')).toBeInTheDocument();
+      // Status shows in its column and, for phones, under the name (jsdom applies no CSS).
+      expect((await screen.findAllByText('Expired')).length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Revoked').length).toBeGreaterThan(0);
       expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(1);
 
       await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));

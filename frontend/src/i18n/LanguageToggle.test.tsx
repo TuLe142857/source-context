@@ -30,7 +30,8 @@ describe('language', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Tiếng Việt' }));
 
-    expect(screen.getByRole('group', { name: 'Giao diện' })).toBeInTheDocument();
+    // The other namespaces of the new language load first, so the switch lands a tick later.
+    expect(await screen.findByRole('group', { name: 'Giao diện' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tiếng Việt' })).toHaveAttribute(
       'aria-pressed',
       'true'

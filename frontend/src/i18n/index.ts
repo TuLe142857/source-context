@@ -64,6 +64,17 @@ function syncDocumentLanguage(language: string): void {
   }
 }
 
+/** Namespace names of the lazy files, e.g. `workspace`, `settings`. */
+const LAZY_NAMESPACES = [
+  ...new Set(
+    Object.keys(lazyNamespaces).map((path) => path.split('/').pop()!.replace('.json', ''))
+  ),
+];
+
+// Start fetching every namespace of the active language right away, in parallel with the first
+// API calls, so a page never waits for its translations one chunk after another.
+void i18n.loadNamespaces(LAZY_NAMESPACES);
+
 syncDocumentLanguage(i18n.language);
 i18n.on('languageChanged', (language) => {
   syncDocumentLanguage(language);

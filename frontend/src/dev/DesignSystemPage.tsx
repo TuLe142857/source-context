@@ -1,6 +1,17 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, Ellipsis, KeyRound, Pencil, Plus, RefreshCw, Trash2, Link2 } from 'lucide-react';
+import {
+  Download,
+  Ellipsis,
+  KeyRound,
+  Link2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  UserRound,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { RepositoryResponse } from '@/api/types/repository';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -56,6 +67,13 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { Banner } from '@/components/patterns/Banner';
+import { CodeBlock } from '@/components/patterns/CodeBlock';
+import { FormField } from '@/components/patterns/FormField';
+import { LoadError } from '@/components/patterns/LoadError';
+import { PageHeader } from '@/components/patterns/PageHeader';
+import { SidebarLink } from '@/components/patterns/SidebarLink';
+import { TabNav } from '@/components/patterns/TabNav';
+import { RepositoryCard } from '@/features/repositories/components/RepositoryCard';
 import { BeApiTag } from '@/components/patterns/BeApiTag';
 import { DangerZone } from '@/components/patterns/DangerZone';
 import { EmptyState } from '@/components/patterns/EmptyState';
@@ -72,6 +90,28 @@ import { ThemeToggle } from '@/theme/ThemeToggle';
  * the system for developers and is not a product screen. Strings owned by components still go
  * through i18n, so the language switch shows them changing.
  */
+
+const SAMPLE_REPOSITORY: RepositoryResponse = {
+  id: 0,
+  workspace_id: 0,
+  name: 'ptit-lab/backend',
+  git_url: 'https://github.com/ptit-lab/backend',
+  branch_name: 'main',
+  head_commit_sha: 'a1c9e2f0000000',
+  auto_index: true,
+  index_status: 'INDEXING',
+  created_at: '2026-09-02T00:00:00Z',
+  latest_job: {
+    id: 0,
+    repo_id: 0,
+    commit_sha: 'a1c9e2f0000000',
+    status: 'PROCESSING',
+    progress_pct: 62,
+    created_at: '2026-12-10T08:00:00Z',
+    updated_at: '2026-12-10T08:05:00Z',
+  },
+  projects: [{ id: 0, repo_id: 0, path: 'backend/', language: 'python', index_status: 'INDEXED' }],
+};
 
 const COLOR_TOKENS = [
   { name: 'bg', use: 'Page background, table header, card header', swatch: 'bg-bg' },
@@ -487,10 +527,51 @@ function PatternsPanel({ scope }: { scope: Scope }) {
         />
       </Group>
 
-      <p className="text-small text-muted">
-        Repository card, settings sidebar and route tabs are added here when they are built (Phases
-        3–4).
-      </p>
+      <Group label="Tabs · links, one per route">
+        <TabNav
+          label="Example"
+          items={[
+            { to: '/_ds', label: 'Repositories', count: 5 },
+            { to: '/_ds/members', label: 'Members' },
+            { to: '/_ds/history', label: 'History' },
+          ]}
+        />
+      </Group>
+
+      <Group label="Sidebar · expanded / rail">
+        <div className="flex gap-3">
+          <nav
+            aria-label="Settings example"
+            className="flex flex-auto flex-col gap-0.5 border-r pr-3"
+          >
+            <SidebarLink
+              to="/_ds/account"
+              icon={<UserRound aria-hidden />}
+              label="Account"
+              showLabel
+            />
+            <SidebarLink to="/_ds" icon={<KeyRound aria-hidden />} label="Tokens" showLabel />
+          </nav>
+          <nav aria-label="Settings rail example" className="flex w-rail flex-col gap-0.5">
+            <SidebarLink
+              to="/_ds/account"
+              icon={<UserRound aria-hidden />}
+              label="Account"
+              showLabel={false}
+            />
+            <SidebarLink
+              to="/_ds"
+              icon={<KeyRound aria-hidden />}
+              label="Tokens"
+              showLabel={false}
+            />
+          </nav>
+        </div>
+      </Group>
+
+      <Group label="Repository card (actions call the API: dev data only)">
+        <RepositoryCard repository={SAMPLE_REPOSITORY} />
+      </Group>
     </ThemePanel>
   );
 }
@@ -608,6 +689,22 @@ export function DesignSystemPage() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <PatternsPanel scope="light" />
           <PatternsPanel scope="dark" />
+        </div>
+      </Section>
+
+      <Section title="Page patterns">
+        <div className="flex flex-col gap-6 rounded-table border bg-surface p-6">
+          <PageHeader
+            title="Page title"
+            description="One H1 per page, an optional description, meta and actions on the right."
+            meta={<BeApiTag field="created_at" />}
+            actions={<Button variant="primary">Primary action</Button>}
+          />
+          <FormField label="Field label" hint="Hint below the field." error="required">
+            {(control) => <Input {...control} defaultValue="Invalid value" />}
+          </FormField>
+          <LoadError title="Could not load workspaces" onRetry={() => undefined} />
+          <CodeBlock copy="uvx source-context-mcp config show" />
         </div>
       </Section>
 

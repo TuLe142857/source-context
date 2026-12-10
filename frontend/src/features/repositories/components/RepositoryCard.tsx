@@ -258,18 +258,20 @@ export function RepositoryCard({ repository }: { repository: RepositoryResponse 
                   </span>
                 )}
               </span>
-              <IconButton
-                aria-label={t('card.editProject', { path })}
-                onClick={() => setProjectDialog({ mode: 'edit', project })}
-              >
-                <Pencil />
-              </IconButton>
-              <IconButton
-                aria-label={t('card.deleteProject', { path })}
-                onClick={() => setDeletingProject(project)}
-              >
-                <Trash2 />
-              </IconButton>
+              <span className="flex">
+                <IconButton
+                  aria-label={t('card.editProject', { path })}
+                  onClick={() => setProjectDialog({ mode: 'edit', project })}
+                >
+                  <Pencil />
+                </IconButton>
+                <IconButton
+                  aria-label={t('card.deleteProject', { path })}
+                  onClick={() => setDeletingProject(project)}
+                >
+                  <Trash2 />
+                </IconButton>
+              </span>
             </li>
           );
         })}

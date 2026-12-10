@@ -92,12 +92,12 @@ export function TokensSettingsPage() {
             <TableHead className="whitespace-normal max-md:hidden">
               <span className="inline-flex flex-wrap items-center gap-1.5">
                 {t('tokens.columns.created')}
-                <BeApiTag field="created_at" />
+                <BeApiTag field="created_at" wrap />
               </span>
             </TableHead>
             <TableHead className="max-xl:hidden">{t('tokens.columns.lastUsed')}</TableHead>
             <TableHead className="max-md:hidden">{t('tokens.columns.expires')}</TableHead>
-            <TableHead>{t('tokens.columns.status')}</TableHead>
+            <TableHead className="max-md:hidden">{t('tokens.columns.status')}</TableHead>
             <TableHead>
               <span className="sr-only">{t('tokens.columns.actions')}</span>
             </TableHead>
@@ -114,6 +114,12 @@ export function TokensSettingsPage() {
                   <div className="font-mono text-small font-normal text-muted xl:hidden">
                     {token.token_prefix}…
                   </div>
+                  <StatusLabel
+                    tone={statusTone[status]}
+                    className="text-small font-normal md:hidden"
+                  >
+                    {t(`tokens.status.${status}`)}
+                  </StatusLabel>
                 </th>
                 <TableCell className="font-mono text-muted max-xl:hidden">
                   {token.token_prefix}…
@@ -129,7 +135,7 @@ export function TokensSettingsPage() {
                 <TableCell className="whitespace-nowrap max-md:hidden">
                   {expiry ? formatDate(expiry) : t('tokens.never')}
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-md:hidden">
                   <StatusLabel tone={statusTone[status]} className="whitespace-normal">
                     {t(`tokens.status.${status}`)}
                   </StatusLabel>

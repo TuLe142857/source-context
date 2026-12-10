@@ -175,25 +175,25 @@ export function WorkspaceListPage() {
                     <TableHead className="whitespace-normal">
                       <span className="inline-flex flex-wrap items-center gap-1.5">
                         {t('list.columns.repositories')}
-                        <BeApiTag field="repo_count" />
+                        <BeApiTag field="repo_count" wrap />
                       </span>
                     </TableHead>
                     <TableHead className="whitespace-normal">
                       <span className="inline-flex flex-wrap items-center gap-1.5">
                         {t('list.columns.members')}
-                        <BeApiTag field="member_count" />
+                        <BeApiTag field="member_count" wrap />
                       </span>
                     </TableHead>
                     <TableHead className="whitespace-normal">
                       <span className="inline-flex flex-wrap items-center gap-1.5">
                         {t('list.columns.index')}
-                        <BeApiTag field="index summary" />
+                        <BeApiTag field="index summary" wrap />
                       </span>
                     </TableHead>
                     <TableHead className="whitespace-normal">
                       <span className="inline-flex flex-wrap items-center gap-1.5">
                         {t('list.columns.updated')}
-                        <BeApiTag field="updated_at" />
+                        <BeApiTag field="updated_at" wrap />
                       </span>
                     </TableHead>
                   </TableRow>

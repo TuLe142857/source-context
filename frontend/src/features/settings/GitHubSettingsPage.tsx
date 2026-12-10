@@ -117,7 +117,7 @@ function Connected({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t('github.columns.time')}</TableHead>
+              <TableHead className="max-md:hidden">{t('github.columns.time')}</TableHead>
               <TableHead>{t('github.columns.repository')}</TableHead>
               <TableHead className="max-md:hidden">{t('github.columns.branch')}</TableHead>
               <TableHead className="max-xl:hidden">{t('github.columns.commit')}</TableHead>
@@ -127,10 +127,17 @@ function Connected({
           <TableBody>
             {mock.events.map((event) => (
               <TableRow key={event.id}>
-                <TableCell className="whitespace-nowrap text-muted">
+                <TableCell className="whitespace-nowrap text-muted max-md:hidden">
                   {formatRelativeTime(event.at)}
                 </TableCell>
-                <TableCell className="whitespace-nowrap">{event.repository}</TableCell>
+                <TableCell>
+                  <div className="[overflow-wrap:anywhere] md:whitespace-nowrap">
+                    {event.repository}
+                  </div>
+                  <div className="text-small text-muted md:hidden">
+                    {event.branch} · {formatRelativeTime(event.at)}
+                  </div>
+                </TableCell>
                 <TableCell className="max-md:hidden">
                   <Pill>{event.branch}</Pill>
                 </TableCell>
