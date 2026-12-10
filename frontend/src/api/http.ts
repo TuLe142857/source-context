@@ -34,6 +34,19 @@ const authClient = axios.create({
 });
 
 // ---------------------------------------------------------------------------
+// Language
+// ---------------------------------------------------------------------------
+
+/**
+ * Sends the UI language as `Accept-Language` on every request (the backend may translate
+ * later). Wired to i18n in src/lib/apiLanguage.ts, so this module stays free of i18n imports.
+ */
+export function setRequestLanguage(language: string): void {
+  http.defaults.headers.common['Accept-Language'] = language;
+  authClient.defaults.headers.common['Accept-Language'] = language;
+}
+
+// ---------------------------------------------------------------------------
 // Session expiry hook
 // ---------------------------------------------------------------------------
 
@@ -154,8 +167,12 @@ function asErrorCode(value: string): ErrorCode {
 }
 
 function toApiError(error: AxiosError): ApiError {
-  const status = error.response?.status ?? null;
-  const data: unknown = error.response?.data;
+  if (!error.response) {
+    // No answer at all: offline, DNS, CORS or the server is down.
+    return new ApiError(ErrorCode.NETWORK_ERROR, error.message || 'Network error', null);
+  }
+  const status = error.response.status;
+  const data: unknown = error.response.data;
 
   if (isApiErrorResponse(data)) {
     return new ApiError(asErrorCode(data.error_code), data.message ?? 'Request failed', status);
@@ -213,13 +230,8 @@ http.interceptors.response.use(
         await refreshSession();
       } catch {
         expireSession();
-        return Promise.reject(
-          new ApiError(
-            ErrorCode.UNAUTHORIZED_ERROR,
-            'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.',
-            401
-          )
-        );
+        // The UI translates the code (errors:SESSION_EXPIRED).
+        return Promise.reject(new ApiError(ErrorCode.SESSION_EXPIRED, 'Session expired', 401));
       }
       return http(config);
     }

@@ -12,7 +12,8 @@ import {
 } from '@/components/ui/dialog';
 import { ProjectFields } from './ProjectFields';
 import { useCreateProjectMutation } from '@/hooks/useProjects';
-import { formatProjectPath, type SourceLanguage } from '@/api/types/project';
+import type { SourceLanguage } from '@/api/types/project';
+import { formatProjectPath } from '@/lib/format';
 import { getErrorMessage } from '@/lib/errors';
 
 interface AddProjectDialogProps {

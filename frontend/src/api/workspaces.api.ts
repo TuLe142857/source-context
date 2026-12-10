@@ -6,7 +6,10 @@ import type {
   WorkspaceResponse,
 } from './types/workspace';
 
-export function listWorkspacesApi(params?: { skip?: number; limit?: number }): Promise<WorkspaceResponse[]> {
+export function listWorkspacesApi(params?: {
+  skip?: number;
+  limit?: number;
+}): Promise<WorkspaceResponse[]> {
   return http.get<WorkspaceResponse[]>('/workspaces', { params }).then((res) => res.data);
 }
 
@@ -22,8 +25,13 @@ export function deleteWorkspaceApi(workspaceId: number): Promise<void> {
   return http.delete(`/workspaces/${workspaceId}`).then(() => undefined);
 }
 
-export function addWorkspaceMemberApi(workspaceId: number, data: AddMemberRequest): Promise<MemberResponse> {
-  return http.post<MemberResponse>(`/workspaces/${workspaceId}/members`, data).then((res) => res.data);
+export function addWorkspaceMemberApi(
+  workspaceId: number,
+  data: AddMemberRequest
+): Promise<MemberResponse> {
+  return http
+    .post<MemberResponse>(`/workspaces/${workspaceId}/members`, data)
+    .then((res) => res.data);
 }
 
 export function listWorkspaceMembersApi(workspaceId: number): Promise<MemberResponse[]> {

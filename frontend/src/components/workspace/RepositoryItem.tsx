@@ -48,7 +48,8 @@ export function RepositoryItem({
   const label = `${repository.name} @ ${repository.branch_name}`;
   const indexing = isRepositoryIndexing(repository);
   const job = repository.latest_job;
-  const hasProjects = repository.projects.length > 0;
+  const projects = repository.projects ?? [];
+  const hasProjects = projects.length > 0;
 
   const handleIndex = (force = false) => {
     indexMutation.mutate(
@@ -176,7 +177,7 @@ export function RepositoryItem({
 
       <div className="space-y-2">
         {hasProjects ? (
-          repository.projects.map((project) => (
+          projects.map((project) => (
             <ProjectItem key={project.id} workspaceId={workspaceId} project={project} />
           ))
         ) : (

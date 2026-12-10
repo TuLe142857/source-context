@@ -16,7 +16,8 @@ import {
 import { EditProjectDialog } from './EditProjectDialog';
 import { IndexingStatusBadge } from './IndexingStatusBadge';
 import { useDeleteProjectMutation } from '@/hooks/useProjects';
-import { formatProjectPath, type ProjectResponse } from '@/api/types/project';
+import type { ProjectResponse } from '@/api/types/project';
+import { formatProjectPath } from '@/lib/format';
 import { getErrorMessage } from '@/lib/errors';
 
 export function ProjectItem({ workspaceId, project }: { workspaceId: number; project: ProjectResponse }) {

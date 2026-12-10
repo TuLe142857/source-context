@@ -1,3 +1,5 @@
+import type { Schemas } from './schema';
+
 /**
  * Mirrors backend/app/core/response.py and backend/app/core/error_code.py.
  *
@@ -6,14 +8,7 @@
  * endpoints that still return raw payloads pass through unchanged.
  */
 
-export interface PaginationMeta {
-  current_page: number;
-  per_page: number;
-  total_items: number;
-  total_pages: number;
-  has_next: boolean;
-  has_prev: boolean;
-}
+export type PaginationMeta = Schemas['PaginationMeta'];
 
 export interface ApiSuccessResponse<T> {
   success: true;
@@ -37,11 +32,7 @@ export interface Paginated<T> {
   meta: PaginationMeta;
 }
 
-export interface ApiErrorResponse {
-  success: false;
-  error_code: string;
-  message: string | null;
-}
+export type ApiErrorResponse = Schemas['ResponseErrorSchema'];
 
 export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 
@@ -81,16 +72,16 @@ export const ErrorCode = {
   FILE_UPLOAD_FAILED: 'FILE_UPLOAD_FAILED',
   /** Client-side only: FastAPI's default HTTPValidationError shape, not a backend ErrorCode. */
   VALIDATION_ERROR_DETAIL: 'VALIDATION_ERROR_DETAIL',
+  /** Client-side only: no response at all (offline, DNS, CORS, server down). */
+  NETWORK_ERROR: 'NETWORK_ERROR',
+  /** Client-side only: the access token was rejected and could not be refreshed. */
+  SESSION_EXPIRED: 'SESSION_EXPIRED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
 /** One entry of FastAPI's default `HTTPValidationError.detail[]`. */
-export interface ValidationErrorDetail {
-  loc: (string | number)[];
-  msg: string;
-  type: string;
-}
+export type ValidationErrorDetail = Schemas['ValidationError'];
 
 /**
  * Normalized error thrown by the axios response interceptor for every

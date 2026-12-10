@@ -1,13 +1,7 @@
 import { http } from './http';
+import type { GitHubLinkInstallationRequest } from './types/github';
 
-export interface GitHubLinkInstallationPayload {
-  installation_id: number;
-  workspace_id?: number;
-}
-
-export async function linkGitHubInstallation(
-  payload: GitHubLinkInstallationPayload
-) {
+export async function linkGitHubInstallation(payload: GitHubLinkInstallationRequest) {
   const res = await http.post('/webhooks/link', payload);
   return res.data;
 }

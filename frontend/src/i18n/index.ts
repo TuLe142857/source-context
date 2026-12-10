@@ -2,7 +2,9 @@ import i18n from 'i18next';
 import resourcesToBackend from 'i18next-resources-to-backend';
 import { initReactI18next } from 'react-i18next';
 import enCommon from './locales/en/common.json';
+import enErrors from './locales/en/errors.json';
 import viCommon from './locales/vi/common.json';
+import viErrors from './locales/vi/errors.json';
 import {
   DEFAULT_LANGUAGE,
   SUPPORTED_LANGUAGES,
@@ -13,14 +15,14 @@ import {
 
 export const DEFAULT_NAMESPACE = 'common';
 
-/** Every namespace except the bundled `common`, each in its own chunk, loaded on first use. */
+/** Every namespace except the bundled ones, each in its own chunk, loaded on first use. */
 const lazyNamespaces = import.meta.glob<Record<string, unknown>>(
-  ['./locales/*/*.json', '!./locales/*/common.json'],
+  ['./locales/*/*.json', '!./locales/*/common.json', '!./locales/*/errors.json'],
   { import: 'default' }
 );
 
 /**
- * `common` is bundled so the first render never waits. Components that use another namespace
+ * `common` and `errors` are bundled: the first render and any error message never wait. Components that use another namespace
  * render under the <Suspense> in app/providers.tsx while it loads.
  */
 void i18n
@@ -36,14 +38,14 @@ void i18n
   )
   .init({
     resources: {
-      en: { common: enCommon },
-      vi: { common: viCommon },
+      en: { common: enCommon, errors: enErrors },
+      vi: { common: viCommon, errors: viErrors },
     },
     partialBundledLanguages: true,
     lng: readStoredLanguage(),
     fallbackLng: DEFAULT_LANGUAGE,
     supportedLngs: SUPPORTED_LANGUAGES,
-    ns: [DEFAULT_NAMESPACE],
+    ns: [DEFAULT_NAMESPACE, 'errors'],
     defaultNS: DEFAULT_NAMESPACE,
     interpolation: { escapeValue: false },
     returnNull: false,

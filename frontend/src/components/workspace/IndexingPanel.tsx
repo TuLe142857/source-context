@@ -38,9 +38,9 @@ export function IndexingPanel({
     triggerMutation.mutate(
       { only_outdated: true },
       {
-        onSuccess: ({ created, skipped }) => {
+        onSuccess: ({ created = [], skipped = [] }) => {
           const skippedText = skipped
-            .map((s) => `${repoLabels.get(s.repo_id) ?? `#${s.repo_id}`} (${SKIP_REASON_LABELS[s.reason]})`)
+            .map((s) => `${repoLabels.get(s.repo_id) ?? `#${s.repo_id}`} (${SKIP_REASON_LABELS[s.reason as SkipReason] ?? s.reason})`)
             .join(', ');
           if (created.length === 0) {
             toast.info(

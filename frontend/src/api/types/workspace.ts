@@ -1,32 +1,6 @@
-export interface WorkspaceResponse {
-  id: number;
-  workspace_name: string;
-  description?: string | null;
-  owner_id: number;
-  github_installation_id?: number | null;
-}
+import type { Schemas } from './schema';
 
-export interface CreateWorkspaceRequest {
-  workspace_name: string;
-  description?: string | null;
-}
-
-/**
- * `project_id` here is a backend naming artifact — it's actually the
- * workspace-membership row id, not a Project (sub-project) id. Kept verbatim
- * (not renamed client-side) per plans/frontend_dev_plan.md.
- */
-export interface MemberResponse {
-  workspace_id?: number | null;
-  project_id?: number | null;
-  user_id: number;
-  email?: string | null;
-  username?: string | null;
-  full_name?: string | null;
-}
-
-/** Backend accepts either — at least one must be provided. */
-export interface AddMemberRequest {
-  email?: string;
-  user_id?: number;
-}
+export type WorkspaceResponse = Schemas['WorkspaceResponse'];
+export type CreateWorkspaceRequest = Schemas['CreateWorkspaceRequest'];
+export type MemberResponse = Schemas['MemberResponse'];
+export type AddMemberRequest = Schemas['AddMemberRequest'];

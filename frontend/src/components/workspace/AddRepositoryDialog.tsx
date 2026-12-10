@@ -61,7 +61,7 @@ export function AddRepositoryDialog({ workspaceId, open, onOpenChange }: AddRepo
       return;
     }
     createMutation.mutate(
-      { git_url: remote.git_url, branch_name: branchName },
+      { git_url: remote.git_url, branch_name: branchName, auto_index: false, index_now: false },
       {
         onSuccess: (repo) => {
           toast.success(`Đã thêm ${repo.name} @ ${repo.branch_name}.`);
