@@ -75,46 +75,16 @@ Edit `~/.source_context_mcp/config.json` (Linux/macOS) or `C:\Users\{username}\.
 
 > **Upgrading from an older version:** the config file used to be `config.toml`. It is no longer read - move your
 > settings into `config.json`, renamed to lowercase: `SERVER_URL` → `server_url`, `PAT` → `token`. The old
-> `PATH_WORKSPACE` / `PATH_REPO` tables are replaced by `path_mappings` (below). The `config --server-url/--token`,
+> `PATH_WORKSPACE` / `PATH_REPO` tables are no longer used. The `config --server-url/--token`,
 > `show-config` and `config-dir` commands are replaced by `config set`, `config show` and `config file`.
-
-### Optional: map local directories to a workspace/repository <a name="path-mappings"></a>
-Tell the agent which workspace and repository a folder on your machine belongs to, so it can resolve them with a
-single `get_path_mapping(path)` call instead of `list_resources`. A repository ID stands for
-one tracked branch of a GitHub repository: map the folder to the repository of the branch you usually work on. When
-the local checkout is on another branch, the agent looks up the matching repository with `list_resources`.
-
-With the CLI (`PATH` defaults to the current directory):
-```shell
-uvx source-context-mcp map set --workspace-id 1 --repository-id 3   # options left out keep their value
-uvx source-context-mcp map show                                     # what get_path_mapping returns for this directory
-uvx source-context-mcp map list                                     # all mappings
-uvx source-context-mcp map remove                                   # remove the mapping of this directory
-```
-
-Or edit the config file:
-```json
-{
-  "server_url": "http://localhost:8000/mcp/v1",
-  "token": "your token",
-  "path_mappings": {
-    "/home/me/Repos/my-repo": { "workspace_id": 1, "repository_id": 3 },
-    "C:\\Users\\me\\Repos\\work": { "workspace_id": 2 }
-  }
-}
-```
-
-- Each key of `path_mappings` is a local directory path (host path).
-- On Windows, every `\` in the path must be written as `\\` (JSON escaping). A single `\` either breaks the
-  file (e.g. `\U`) or silently changes the path (e.g. `\n` becomes a newline).
-- The path is compared exactly with the path the agent sends (no parent-directory matching, no path
-  normalization), so use the project root path as your agent reports it. The `map` commands store the absolute path
-  without a trailing slash and without resolving symlinks. If the same path appears twice, the last one wins.
-- A field left out of an entry is returned as `null`; the agent then falls back to the listing tools for that value.
+>
+> **Path mappings removed:** the `map` commands, the `path_mappings` config key and the `get_path_mapping` tool are
+> gone. The agent now finds the workspace and repository itself with `list_resources`, matching the local checkout's
+> git remote and branch. An old `path_mappings` key in `config.json` is ignored.
 
 ## Step 3: Add MCP server to your coding agent
 This package is published to PyPI, so it can be run via `uvx source-context-mcp run`. It uses `typer` to wrap the MCP
-server as a CLI (Command-Line Interface), so besides `run` it also exposes the `config` and `map` commands - see
+server as a CLI (Command-Line Interface), so besides `run` it also exposes the `config` commands - see
 [Available CLI Commands](#available-cli-commands) below.
 
 ### Antigravity (IDE & CLI)
@@ -186,12 +156,6 @@ to see this list from the tool itself.
 | `config unset <key>`                                             | Reset a setting to its default.                                                             |
 | `config show`                                                    | Print all settings as JSON (the token is masked).                                           |
 | `config file`                                                    | Print the path of the config file.                                                          |
-| `map set [PATH] [--workspace-id <id>] [--repository-id <id>]`    | Map a directory to a workspace/repository. Options left out keep their value.               |
-| `map show [PATH]`                                                | Print the mapping of a directory, as `get_path_mapping` sees it.                            |
-| `map list`                                                       | Print all mappings.                                                                         |
-| `map remove [PATH]`                                              | Remove the mapping of a directory.                                                          |
-
-`PATH` defaults to the current directory.
 
 Global option (on the base `source-context-mcp` command):
 - `--version` - print the installed package version and exit.
@@ -202,11 +166,10 @@ Global option (on the base `source-context-mcp` command):
 Tools are like functions that this MCP server exposes to your coding agent. This server provides the following tools:
 
 ### General
-- `get_path_mapping(path)` - Get the `workspace_id` and `repository_id` a local directory is mapped to (see
-[path mappings](#path-mappings)). Agents call it first to skip `list_resources`.
 - `list_resources(workspace_id?)` - In one call, every workspace the user can access with its repositories and their
 projects, as a tree with IDs. Each repository is one tracked branch of a GitHub repository
-(`branch_name`), so a GitHub repository tracked on two branches appears twice.
+(`branch_name`), so a GitHub repository tracked on two branches appears twice. Agents call it first to find the
+IDs of the repository they work in, by matching the local checkout's git remote and branch.
 
 ### Graph (code structure & relationships)
 Tools marked with `file` / `symbol` accept a file path/name or a symbol name instead of an ID; pass

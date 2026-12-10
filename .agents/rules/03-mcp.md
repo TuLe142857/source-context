@@ -26,7 +26,7 @@ trigger: always_on
 
 ## 4. Quy Trình Khám Phá Dự Án Mới (Khi Chưa Biết Context)
 Chỉ thực hiện khi bắt đầu khám phá một dự án mới hoàn toàn chưa rõ cấu trúc:
-1. **Xác định Repository:** Nếu chưa có `repository_id`, gọi `get_path_mapping`; chỉ khi nó trả về null mới gọi `list_resources` (một lần, trả cả cây workspace → repository → project).
+1. **Xác định Repository:** Nếu chưa có `repository_id`, gọi `list_resources` một lần (trả cả cây workspace → repository → project) rồi chọn repository có `git_url` và `branch_name` khớp với `git remote get-url origin` và `git branch --show-current`. Nếu nhiều repository cùng khớp, hỏi user.
 2. **Chuyển ngay sang truy vấn trực tiếp:** Dùng ngay `get_file_structure` hoặc `search_in_repo_and_branch` cho các file/chức năng cần tìm hiểu. Không gọi lại các tool listing.
 
 ## 5. Quy Tắc Tiết Kiệm Token & Tin Tưởng Đồ Thị (Anti-Paranoia)
