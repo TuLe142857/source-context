@@ -1,0 +1,16 @@
+{
+  "sections": "Workspace sections",
+  "tabs": {
+    "overview": "Overview",
+    "repositories": "Repositories",
+    "members": "Members",
+    "indexing": "Indexing history"
+  },
+  "notFound": {
+    "title": "Workspace not found",
+    "description": "This workspace does not exist, was deleted, or you are no longer a member."
+  },
+  "loadError": {
+    "title": "Could not load the workspace"
+  }
+}

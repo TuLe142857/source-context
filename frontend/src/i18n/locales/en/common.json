@@ -18,11 +18,52 @@
     "close": "Close",
     "copy": "Copy",
     "copied": "Copied",
-    "retry": "Try again",
+    "retry": "Retry",
     "more": "More actions"
   },
   "beApi": {
     "tag": "requires BE API: {{field}}",
     "hint": "The backend does not return this value yet; the value shown is mock data."
+  },
+  "nav": {
+    "home": "source-context home",
+    "breadcrumb": "Breadcrumb",
+    "workspaces": "Workspaces",
+    "settings": "Settings",
+    "account": "Account",
+    "tokens": "Tokens",
+    "github": "GitHub App"
+  },
+  "userMenu": {
+    "label": "Account",
+    "githubConnected": "Connected",
+    "githubDisconnected": "Not connected",
+    "signOut": "Sign out"
+  },
+  "sidebar": {
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar"
+  },
+  "session": {
+    "expired": "Your session has expired. Sign in again to continue; you will return to the page you were on."
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Page not found",
+    "description": "This page does not exist or has moved.",
+    "back": "Back to workspaces"
+  },
+  "loadError": {
+    "title": "Could not load this page",
+    "description": "Check your connection and try again."
+  },
+  "routeError": {
+    "title": "Something went wrong",
+    "description": "An unexpected error stopped this page. Reload it, or go back to your workspaces.",
+    "reload": "Reload page"
+  },
+  "placeholder": {
+    "title": "Not available yet",
+    "description": "This page is being rebuilt and will be back in a later update."
   }
 }

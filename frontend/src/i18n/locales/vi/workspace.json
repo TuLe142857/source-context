@@ -1,0 +1,16 @@
+{
+  "sections": "Các mục của workspace",
+  "tabs": {
+    "overview": "Tổng quan",
+    "repositories": "Repository",
+    "members": "Thành viên",
+    "indexing": "Lịch sử lập chỉ mục"
+  },
+  "notFound": {
+    "title": "Không tìm thấy workspace",
+    "description": "Workspace này không tồn tại, đã bị xoá, hoặc bạn không còn là thành viên."
+  },
+  "loadError": {
+    "title": "Không tải được workspace"
+  }
+}

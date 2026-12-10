@@ -20,7 +20,10 @@ export function setupSessionHandling(): void {
     // Navigate first so protected pages unmount before their queries are cleared
     // (otherwise they would refetch and fail again).
     void router
-      .navigate('/login', { replace: true, state: { from: { pathname, search, hash } } })
+      .navigate('/login', {
+        replace: true,
+        state: { from: { pathname, search, hash }, sessionExpired: true },
+      })
       .then(() => queryClient.clear());
   });
 }

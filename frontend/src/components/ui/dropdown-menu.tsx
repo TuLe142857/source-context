@@ -125,6 +125,31 @@ function DropdownMenuRadioItem({
   );
 }
 
+/**
+ * One segment of a compact choice row inside a menu (theme icons, VI / EN). Use inside a
+ * DropdownMenuRadioGroup; selecting it keeps the menu open.
+ */
+function DropdownMenuSegmentItem({
+  className,
+  onSelect,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) {
+  return (
+    <DropdownMenuPrimitive.RadioItem
+      data-slot="dropdown-menu-segment-item"
+      onSelect={(event) => {
+        event.preventDefault();
+        onSelect?.(event);
+      }}
+      className={cn(
+        "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-[5px] px-1.5 text-small font-semibold text-muted outline-none select-none data-highlighted:text-fg data-highlighted:ring-1 data-highlighted:ring-muted data-checked:bg-subtle data-checked:text-fg [&_svg:not([class*='size-'])]:size-3.5",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
 function DropdownMenuLabel({
   className,
   inset,
@@ -214,6 +239,7 @@ export {
   DropdownMenuCheckboxItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSegmentItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,

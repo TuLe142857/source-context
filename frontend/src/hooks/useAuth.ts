@@ -4,7 +4,6 @@ import {
   forgotPasswordApi,
   getMeApi,
   loginApi,
-  logoutApi,
   registerApi,
   registerVerifyOtpApi,
   resendRegisterOtpApi,
@@ -91,17 +90,4 @@ export function useChangePasswordMutation() {
   return useMutation({
     mutationFn: (data: ChangePasswordRequest) => changePasswordApi(data),
   });
-}
-
-/**
- * Revokes the session server-side (clears the cookies). The caller navigates to /login and then
- * calls the returned `clearCache`, so protected pages unmount before their queries are dropped
- * (otherwise they would refetch and fail with 401).
- */
-export function useLogout() {
-  const queryClient = useQueryClient();
-  return async () => {
-    await logoutApi();
-    return () => queryClient.clear();
-  };
 }
