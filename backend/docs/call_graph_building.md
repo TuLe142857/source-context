@@ -11,7 +11,7 @@ between two data sources that describe the same file in different coordinate sys
 The entry point is:
 
 ```python
-build_call_graph_for_project(project_id: int, index: scip.Index, project_root: Path) -> None
+build_call_graph_for_project(project_id: int, index: scip.Index) -> None
 ```
 
 ## Where it runs in the pipeline
@@ -33,9 +33,9 @@ Both inputs must already exist:
   [save_node.py](../app/engine/graph/save_node.py).
 - **`scip.Index`** is produced by `SCIPSandbox.index()`
   ([sandbox.py](../app/engine/scip/indexer/sandbox.py)) and parsed with `Index.ParseFromString`.
-- **`project_root`** is the directory the SCIP document paths are relative to — the same
-  `local_path / root_dir` that stage 2 walked. It is required because the coordinate
-  conversion needs the raw file bytes.
+- **S3** holds each file's source, uploaded by `save_file_node` under
+  `FileNodeModel.source_code_key`. The coordinate conversion needs the raw file bytes, so
+  they are downloaded one file at a time; nothing is read from the cloned directory.
 
 ## The two mismatches this has to solve
 
@@ -200,8 +200,8 @@ MATCH (n)-[:REFERENCE_TO]->(n) RETURN count(n);
   the rest with `-[:DECLARE]->()-[:PARENT_OF*0..]->(n:Node)`.
 - `ProjectNodeModel.uid` is a `StringProperty` while the pipeline passes an `int`.
   neomodel stores it as text, so raw Cypher must match on `str(project_id)`.
-- Files present in Neo4j but absent from the index, and files no longer readable on disk,
-  are skipped with a log line. A partial graph is more useful than a failed build.
+- Files present in Neo4j but absent from the index, and files whose source is not in S3
+  (no `source_code_key`, e.g. empty files, or a failed download), are skipped with a log line. A partial graph is more useful than a failed build.
 - `local N` symbols are scoped to one document; `read_index` already qualifies them with
   their document path, so they cannot collide across files.
 

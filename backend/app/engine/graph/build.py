@@ -21,10 +21,13 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
+from botocore.exceptions import BotoCoreError, ClientError
 from neomodel import db
+
+from app.core.config import settings
+from app.infra.s3 import get_s3_client
 
 from app.engine.scip.proto import scip_pb2 as scip
 from app.engine.scip.reader.index_reader import (
@@ -65,15 +68,13 @@ through ``PARENT_OF``."""
 def build_call_graph_for_project(
     project_id: int,
     index: scip.Index,
-    project_root: Path,
 ) -> None:
     """Create ``REFERENCE_TO`` relations between the UAST nodes of one project.
 
     Args:
         project_id: ``uid`` of the ``ProjectNodeModel`` whose UAST is already in Neo4j.
-        index: SCIP index covering the same project.
-        project_root: Directory the SCIP document paths are relative to — the same
-            ``local_path / root_dir`` the parsing stage walked.
+        index: SCIP index covering the same project. Its document paths are relative to
+            the project root, like ``FileNodeModel.relative_path``.
 
     Returns:
         ``None``
@@ -87,7 +88,7 @@ def build_call_graph_for_project(
 
     file_count = 0
     for nodes_by_name, occurrences_by_name in _iter_indexed_files(
-        project_node, symbol_table, project_root
+        project_node, symbol_table
     ):
         file_count += 1
         _collect_definitions(nodes_by_name, occurrences_by_name, definition_by_symbol)
@@ -110,18 +111,17 @@ def build_call_graph_for_project(
 def _iter_indexed_files(
     project_node: ProjectNodeModel,
     symbol_table: SymbolTable,
-    project_root: Path,
 ) -> Iterator[tuple[NodesByName, OccurrencesByName]]:
     """Yield each project file's UAST nodes next to its SCIP occurrences.
 
     Both mappings are keyed by identifier text, which is what the matching relies on.
-    Files the indexer did not cover, and files no longer readable on disk, are skipped —
+    The source is read from S3 (``FileNodeModel.source_code_key``), one file at a time.
+    Files the indexer did not cover, and files whose source is not in S3, are skipped —
     a partial graph is more useful than a failed build.
 
     Args:
         project_node: The project whose files are walked.
         symbol_table: Symbol table read from the SCIP index.
-        project_root: Directory the document paths are relative to.
 
     Yields:
         ``(nodes_by_name, occurrences_by_name)`` for one file.
@@ -136,16 +136,44 @@ def _iter_indexed_files(
             logger.debug("No SCIP document for %s, skipping", relative_path)
             continue
 
-        try:
-            source = (project_root / relative_path).read_bytes()
-        except OSError:
-            logger.warning("Cannot read %s, skipping", relative_path)
+        source = _read_source(file_node)
+        if source is None:
             continue
 
         yield (
             _group_nodes_by_name(_load_file_nodes(file_node)),
             _group_occurrences_by_name(occurrences, LineIndex(source), relative_path),
         )
+
+
+def _read_source(file_node: FileNodeModel) -> bytes | None:
+    """Download a file's source from S3.
+
+    Args:
+        file_node: The file to read; its ``source_code_key`` names the S3 object.
+
+    Returns:
+        The source bytes, or ``None`` when the file has no stored source (empty files are
+        never uploaded) or the download failed.
+    """
+
+    if not file_node.source_code_key:
+        logger.debug("No source in S3 for %s, skipping", file_node.relative_path)
+        return None
+
+    try:
+        response = get_s3_client().get_object(
+            Bucket=settings.s3.bucket, Key=file_node.source_code_key
+        )
+        return response["Body"].read()
+    except (BotoCoreError, ClientError):
+        logger.warning(
+            "Cannot read %s from S3 (key %s), skipping",
+            file_node.relative_path,
+            file_node.source_code_key,
+            exc_info=True,
+        )
+        return None
 
 
 def _load_file_nodes(file_node: FileNodeModel) -> list[UASTNodeModel]:

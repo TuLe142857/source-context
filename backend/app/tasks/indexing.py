@@ -229,7 +229,7 @@ async def run_scip_and_build_graph_stage(
         )
 
         logger.info("Start building call graph")
-        build_call_graph_for_project(project_id, index, project_root)
+        build_call_graph_for_project(project_id, index)
         logger.info("Build call graph successful")
 
     api_map: dict[str, int] = {}
