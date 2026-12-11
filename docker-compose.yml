@@ -139,6 +139,18 @@ services:
       - workspace_repos:/workspace-repositories
     command: celery -A app.worker.celery_worker worker --concurrency 4 --loglevel=info
 
+  # Sends scheduled tasks (app/worker.py beat_schedule) to the queue; the worker runs them.
+  # Run exactly one: two beats send every task twice.
+  celery-beat:
+    image: ghcr.io/tule142857/source-context/backend:latest
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: celery -A app.worker.celery_worker beat --loglevel=info --schedule /tmp/celerybeat-schedule
+
 
   # ================================================================================================
   #           INFRASTRUCTURES

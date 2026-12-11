@@ -39,6 +39,18 @@ services:
       - ./pyproject.toml:/app/pyproject.toml
       - ./uv.lock:/app/uv.lock
 
+  celery-beat:
+    image: source-context/backend:dev
+    build:
+      dockerfile: ./backend/Dockerfile
+      context: .
+      target: dev
+    command: watchfiles "celery -A app.worker.celery_worker beat --loglevel=info --schedule /tmp/celerybeat-schedule" app
+    volumes:
+      - ./backend:/app/backend
+      - ./pyproject.toml:/app/pyproject.toml
+      - ./uv.lock:/app/uv.lock
+
 
   # ================================================================================================
   #         ADDITIONAL CONTAINERS FOR DEVELOPMENT ONLY
