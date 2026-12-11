@@ -399,8 +399,8 @@ class ApiNodeModel(StructuredNode):
     __label__ = "Api"
 
     uid: str = StringProperty(required=True, unique_index=True)  # type: ignore[assignment]
-    """Deterministic, built from the owner and the API identity, so re-running the extraction
-    merges nodes instead of duplicating them."""
+    """Random, given when the node is saved, so it changes on every indexing run. Before saving,
+    detection holds a deterministic identity here to merge duplicate detections."""
 
     project_id: int = IntegerProperty(required=True, index=True)  # type: ignore[assignment]
     """``uid`` of the owning ``ProjectNodeModel``."""

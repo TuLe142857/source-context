@@ -85,7 +85,8 @@ def detect_apis(ctx: ApiMapContext) -> list[Detection]:
 
 def merge_detections(detections: list[Detection]) -> list[Detection]:
     """Framework detections win: a pattern detection whose anchor (for the same role) a framework
-    detection already covers is dropped; duplicates by uid keep the most confident one."""
+    detection already covers is dropped; duplicates by identity (``api_uid``, held in ``uid`` until
+    the nodes are saved) keep the most confident one."""
 
     covered = {
         (_role(node), anchor)

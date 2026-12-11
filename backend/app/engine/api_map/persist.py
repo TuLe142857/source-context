@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from collections import defaultdict
 from typing import Any
 
@@ -44,8 +45,10 @@ RETURN DISTINCT n.uid, n.start_byte, n.end_byte, n.node_type
 def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
     """Replace the project's API nodes, then connect them to the project and to their anchors.
 
-    API uids are deterministic, so deleting and recreating keeps them stable while dropping
-    endpoints removed from the code and anchors left on UAST nodes of an earlier run.
+    Deleting and recreating drops endpoints removed from the code and anchors left on UAST nodes
+    of an earlier run. Detections arrive with their deterministic identity as ``uid`` (used to
+    merge duplicates); each node is given a random uid here, so API uids change on every run,
+    like the uids of UAST nodes.
     """
 
     anchor_uids = _anchor_uids(ctx, detections)
@@ -54,6 +57,7 @@ def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
     with db.transaction:
         db.cypher_query(_DELETE, {"project_id": ctx.project_id})
         for node, anchor in detections:
+            node.uid = uuid.uuid4().hex
             node.save()
             endpoint = isinstance(node, ApiEndpointNodeModel)
             rows["EXPOSES_API" if endpoint else "HAS_API_CALL"].append(

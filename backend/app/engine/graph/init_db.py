@@ -10,6 +10,7 @@ NEO4J_SCHEMA_STATEMENTS: list[str] = [
     "CREATE CONSTRAINT node_uid_unique IF NOT EXISTS FOR (n:Node) REQUIRE n.uid IS UNIQUE",
     "CREATE CONSTRAINT file_uid_unique IF NOT EXISTS FOR (f:File) REQUIRE f.uid IS UNIQUE",
     "CREATE CONSTRAINT project_uid_unique IF NOT EXISTS FOR (p:Project) REQUIRE p.uid IS UNIQUE",
+    "CREATE CONSTRAINT api_uid_unique IF NOT EXISTS FOR (a:Api) REQUIRE a.uid IS UNIQUE",
     # Performance indexes
     "CREATE INDEX node_file_uid_idx IF NOT EXISTS FOR (n:Node) ON (n.file_node_uid)",
     "CREATE INDEX node_name_idx IF NOT EXISTS FOR (n:Node) ON (n.name)",

@@ -32,7 +32,10 @@ TIE_MARGIN = 0.05
 
 
 def api_uid(*parts: object) -> str:
-    """Deterministic uid: re-running the extraction yields the same uid for the same API."""
+    """Deterministic identity of a detected API, used to merge duplicate detections.
+
+    Only lives until the API is saved: ``persist.save_detections`` replaces it with a random uid.
+    """
 
     return hashlib.sha1("\x1f".join(map(str, parts)).encode("utf-8")).hexdigest()
 
