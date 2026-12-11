@@ -181,12 +181,12 @@ signatures, line ranges, docstrings.
 or a line range of it.
 - `get_node_info(node_id)` - Get node metadata: id, name, file_id, position in file.
 - `get_node_content(node_id)` - Get a node's source content.
-- `find_node_usages(symbol? | node_id?, file?, repository_id?, workspace_id?)` - Callers and references of a symbol,
-with file paths and call-site lines.
-- `find_node_callees(symbol? | node_id?, file?, repository_id?, workspace_id?)` - What a symbol calls, with file paths
-and call-site lines.
-- `analyze_impact(symbol? | node_id?, file?, repository_id?, workspace_id?)` - Blast radius of changing a symbol in one
-call: definition, callers, callees and affected files.
+- `get_callers(workspace_id, symbol? | node_id?, file?, repository_id?)` - Direct 1-level callers of a symbol
+with target & caller raw source code, repository/file location, call-site lines, and `caller_count`.
+- `get_callees(workspace_id, symbol? | node_id?, file?, repository_id?)` - Direct 1-level callees of a symbol
+with target & callee raw source code, repository/file location, call-site lines, and `callee_count`.
+- `get_call_hierarchy(workspace_id, symbol? | node_id?, file?, repository_id?, direction?, depth?, max_nodes?)` - Compact
+multi-level call tree (default 3 levels, incoming & outgoing) with lightweight metadata and summary/docstring/signature.
 - `find_unused_nodes_in_project(project_id)` - Functions, methods and classes not referenced anywhere in a project.
 - `find_unused_nodes_in_file(file_id)` - Top-level symbols of a file with no incoming references (tests excluded).
 

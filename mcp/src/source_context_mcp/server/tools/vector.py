@@ -7,6 +7,7 @@ from pydantic import Field
 
 from source_context_mcp.core.api_client import ApiClient
 from source_context_mcp.server.dependencies import ApiClientDep
+from source_context_mcp.server.formatting import format_code_search_results, to_compact_json
 
 logger = logging.getLogger(__name__)
 
@@ -37,41 +38,29 @@ def register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(
         description=(
-            "SEMANTIC CODE SEARCH WITH IMPLEMENTATION SNIPPETS: Search for functions, methods, and classes "
-            "by what they DO or how they work, returning their ACTUAL SOURCE CODE SNIPPETS directly. "
-            "USE THIS TOOL WHEN: You need to understand implementation logic, verify validation rules, "
-            "explain algorithms, or see how a feature is coded without making follow-up file-reading calls. "
-            "DO NOT call get_node_content or read_file after using this tool, as the complete implementation "
-            "is already provided in `code_snippet`."
-        )
+            "Semantic code search by concept/behavior returning matching symbols and their source code snippets "
+            "(excludes tests by default). Do not re-read returned snippets."
+        ),
+        structured_output=False,
     )
     async def search_code_snippets(
         client: ApiClientDep,
-        query: Annotated[
-            str,
-            Field(
-                description=(
-                    "Natural language query describing the feature, concept, or technical behavior to find "
-                    "(e.g. 'generating and validating password reset tokens with HMAC', 'verify user password')."
-                )
-            ),
-        ],
-        repository_id: Annotated[int, Field(ge=1, description="Repository ID (one tracked branch) to search within.")],
-        top_k: Annotated[
-            int,
-            Field(default=5, ge=1, le=50, description="Number of top matching code chunks to return."),
-        ] = 5,
-    ) -> Any:
+        query: Annotated[str, Field(description="Natural language query describing behavior or concept.")],
+        repository_id: Annotated[int, Field(ge=1, description="Repository ID.")],
+        top_k: Annotated[int, Field(default=5, ge=1, le=50, description="Max results (default 5).")] = 5,
+        include_tests: Annotated[bool, Field(default=False, description="Include test code (default False).")] = False,
+    ) -> str:
         req_body = {
             "query": query,
             "top_k": top_k,
+            "include_tests": include_tests,
         }
 
         res = await client.post(f"/vector/search/repositories/{repository_id}", req_body)
         raw_results = res.result()
 
         if not isinstance(raw_results, list):
-            return raw_results
+            return to_compact_json(raw_results)
 
         # Concurrently fetch source code snippets for all matched nodes
         node_ids = [
@@ -95,37 +84,26 @@ def register_tools(mcp: MCPServer) -> None:
             else:
                 results.append(item)
 
-        return results
+        return format_code_search_results(results)
 
     @mcp.tool(
         description=(
-            "FAST SYMBOL LOCATION & METADATA SEARCH: Fast, lightweight semantic search to locate symbols "
-            "and retrieve their `node_id`, `name`, and `file_path` WITHOUT loading source code snippets. "
-            "USE THIS TOOL WHEN: You need an intermediate stepping stone—such as finding a `node_id` to pass into "
-            "`analyze_impact` or `find_node_usages`, or quickly checking which file defines a concept. "
-            "DO NOT use this tool if you need to read or explain implementation code (use `search_code_snippets`)."
-        )
+            "Lightweight semantic symbol lookup returning node_id, name, and file_path without code snippets "
+            "(excludes tests by default)."
+        ),
+        structured_output=False,
     )
     async def search_symbols_metadata(
         client: ApiClientDep,
-        query: Annotated[
-            str,
-            Field(
-                description=(
-                    "Natural language query describing the symbol, concept, or feature to locate "
-                    "(e.g. 'password reset token generator', 'authenticate user credentials')."
-                )
-            ),
-        ],
-        repository_id: Annotated[int, Field(ge=1, description="Repository ID (one tracked branch) to search within.")],
-        top_k: Annotated[
-            int,
-            Field(default=5, ge=1, le=50, description="Number of top matching symbols to return."),
-        ] = 5,
-    ) -> Any:
+        query: Annotated[str, Field(description="Natural language query describing the symbol or concept.")],
+        repository_id: Annotated[int, Field(ge=1, description="Repository ID.")],
+        top_k: Annotated[int, Field(default=5, ge=1, le=50, description="Max results (default 5).")] = 5,
+        include_tests: Annotated[bool, Field(default=False, description="Include test code (default False).")] = False,
+    ) -> str:
         req_body = {
             "query": query,
             "top_k": top_k,
+            "include_tests": include_tests,
         }
 
         res = await client.post(f"/vector/search/repositories/{repository_id}", req_body)
@@ -146,68 +124,44 @@ def register_tools(mcp: MCPServer) -> None:
                     )
                 else:
                     metadata_results.append(item)
-            return metadata_results
+            return to_compact_json(metadata_results)
 
-        return raw_results
+        return to_compact_json(raw_results)
 
     @mcp.tool(
-        description=(
-            "PRIMARY SEMANTIC CODE SEARCH (ALIAS FOR search_code_snippets): Search for functions, methods, "
-            "and classes by what they DO or how they work, returning their ACTUAL SOURCE CODE SNIPPETS directly. "
-            "DO NOT call get_node_content or read_file after using this tool, as the complete implementation "
-            "is already provided in `code_snippet`."
-        )
+        description="Alias for search_code_snippets.",
+        structured_output=False,
     )
     async def search_in_repository(
         client: ApiClientDep,
-        query: Annotated[
-            str,
-            Field(
-                description=(
-                    "Natural language query describing the feature, concept, or technical behavior to find "
-                    "(e.g. 'generating and verifying password-reset JWT tokens', 'authenticate user password')."
-                )
-            ),
-        ],
-        repository_id: Annotated[int, Field(ge=1, description="Repository ID (one tracked branch) to search within.")],
-        top_k: Annotated[
-            int,
-            Field(default=5, ge=1, le=50, description="Number of top matching code chunks to return."),
-        ] = 5,
-    ) -> Any:
+        query: Annotated[str, Field(description="Natural language query.")],
+        repository_id: Annotated[int, Field(ge=1, description="Repository ID.")],
+        top_k: Annotated[int, Field(default=5, ge=1, le=50, description="Max results (default 5).")] = 5,
+        include_tests: Annotated[bool, Field(default=False, description="Include test code (default False).")] = False,
+    ) -> str:
         return await search_code_snippets(
             client=client,
             query=query,
             repository_id=repository_id,
             top_k=top_k,
+            include_tests=include_tests,
         )
 
     @mcp.tool(
-        description=(
-            "WORKSPACE-WIDE SEMANTIC SEARCH: Search across all repositories (tracked branches) in a workspace "
-            "using AI vector embeddings (Voyage AI). Use this when you do not know which repository contains "
-            "the desired functionality, concept, or feature."
-        )
+        description="Workspace-wide semantic search across all repositories (excludes tests by default).",
+        structured_output=False,
     )
     async def search_in_workspace(
         client: ApiClientDep,
-        query: Annotated[
-            str,
-            Field(
-                description=(
-                    "Natural language query describing the desired concept, feature, or logic "
-                    "(e.g. 'user authentication and session verification', 'generate password reset email')."
-                )
-            ),
-        ],
+        query: Annotated[str, Field(description="Natural language query.")],
         workspace_id: Annotated[int, Field(ge=1, description="Workspace ID.")],
-        top_k: Annotated[
-            int, Field(default=5, ge=1, le=50, description="Number of top matching code chunks to return.")
-        ],
-    ) -> Any:
+        top_k: Annotated[int, Field(default=5, ge=1, le=50, description="Max results (default 5).")] = 5,
+        include_tests: Annotated[bool, Field(default=False, description="Include test code (default False).")] = False,
+    ) -> str:
         req_body = {
             "query": query,
             "top_k": top_k,
+            "include_tests": include_tests,
         }
 
         res = await client.post(f"/vector/search/workspaces/{workspace_id}", req_body)
@@ -228,6 +182,6 @@ def register_tools(mcp: MCPServer) -> None:
                     )
                 else:
                     results.append(item)
-            return results
+            return to_compact_json(results)
 
-        return raw_results
+        return to_compact_json(raw_results)

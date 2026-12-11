@@ -1,20 +1,25 @@
-from .model import (
-    ProjectNodeModel,
-    FileNodeModel,
-    UASTNodeModel,
-    TypeDefinitionNodeModel,
-    FunctionNodeModel,
-    ApiNodeModel,
-    ApiEndpointNodeModel,
-    ApiCallNodeModel,
-)
-from typing import cast, Any
-from app.infra.s3 import get_s3_client
-from app.core.config import settings
-from app.core import AppException, ErrorCode
+from concurrent.futures import ThreadPoolExecutor
+import logging
+from typing import Any, cast
+
+from botocore.exceptions import BotoCoreError, ClientError
 from mypy_boto3_s3 import S3Client
 from neomodel import db
-import logging
+
+from app.core import AppException, ErrorCode
+from app.core.config import settings
+from app.infra.s3 import get_s3_client
+
+from .model import (
+    ApiCallNodeModel,
+    ApiEndpointNodeModel,
+    ApiNodeModel,
+    FileNodeModel,
+    FunctionNodeModel,
+    ProjectNodeModel,
+    TypeDefinitionNodeModel,
+    UASTNodeModel,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -440,30 +445,142 @@ class GraphService:
 
         return results
 
-    def get_rich_usages(
-        self,
-        node_uid: str,
-        project_ids: list[int] | None = None,
-    ) -> list[dict[str, Any]]:
-        """Find rich details of all nodes that call or reference this node or its members.
+    def _read_s3_files(self, source_code_keys: set[str]) -> dict[str, bytes]:
+        """Fetch multiple source files from S3 concurrently, deduplicated by key.
 
         Args:
-            node_uid (str): The target node's UID.
-            project_ids (list[int] | None, optional): Optional list of allowed project UIDs
-                to restrict returned usages within a workspace scope. Defaults to None.
+            source_code_keys (set[str]): Unique S3 object keys to download.
 
         Returns:
-            list[dict[str, Any]]: List of rich caller usage dictionaries.
+            dict[str, bytes]: Mapping from S3 key to raw file bytes for keys
+                that were fetched successfully.
+        """
+        valid_keys = [key for key in source_code_keys if key]
+        if not valid_keys:
+            return {}
+
+        s3_client = get_s3_client()
+        bucket = settings.s3.bucket
+
+        def _fetch_one(key: str) -> tuple[str, bytes | None]:
+            try:
+                response = s3_client.get_object(Bucket=bucket, Key=key)
+                return key, response["Body"].read()
+            except (ClientError, BotoCoreError, OSError) as exc:
+                logger.warning(
+                    "Failed to fetch source code key '%s' from S3: %s", key, exc
+                )
+                return key, None
+
+        if len(valid_keys) == 1:
+            key, data = _fetch_one(valid_keys[0])
+            return {key: data} if data is not None else {}
+
+        max_workers = min(8, len(valid_keys))
+        results: dict[str, bytes] = {}
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            for key, data in executor.map(_fetch_one, valid_keys):
+                if data is not None:
+                    results[key] = data
+        return results
+
+    @staticmethod
+    def _slice_source_code(
+        source_bytes: bytes | None,
+        start_byte: int | None,
+        end_byte: int | None,
+    ) -> str:
+        """Slice raw source bytes for a node's byte range.
+
+        Args:
+            source_bytes (bytes | None): Full file bytes.
+            start_byte (int | None): Inclusive start byte offset.
+            end_byte (int | None): Exclusive end byte offset.
+
+        Returns:
+            str: Decoded UTF-8 source slice, or an empty string if unavailable.
+        """
+        if source_bytes is None or start_byte is None or end_byte is None:
+            return ""
+        if start_byte < 0 or end_byte < start_byte:
+            return ""
+        return source_bytes[start_byte:end_byte].decode("utf-8", errors="replace")
+
+    def get_node_api_endpoints(self, node_uid: str) -> list[str]:
+        """Return sorted API endpoint signatures handled by a UAST node.
+
+        Args:
+            node_uid (str): Target node UID.
+
+        Returns:
+            list[str]: Sorted distinct endpoint signatures (e.g. ``["POST /login/access-token"]``).
+        """
+        cypher = """
+        MATCH (:Node {uid: $node_uid})-[:HANDLES_API]->(ep:ApiEndpoint)
+        RETURN DISTINCT coalesce(ep.signature, ep.raw) AS endpoint
+        """
+        rows, _ = db.cypher_query(cypher, {"node_uid": node_uid})
+        return sorted(str(row[0]) for row in rows if row and row[0])
+
+    def get_direct_callers(
+        self,
+        target_node: UASTNodeModel,
+        target_file: FileNodeModel | None,
+        project_ids: list[int] | None = None,
+        include_tests: bool = False,
+        include_target_code: bool = True,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Find direct (1-level, non-recursive) callers of a node with raw source code.
+
+        Resolves each reference to its innermost enclosing ``Definition`` (so a call
+        inside a method does not also duplicate the entire enclosing class), counts
+        each caller's own direct incoming references within the allowed scope, attaches
+        handled ``ApiEndpoint`` signatures via ``HANDLES_API``, and fetches all needed
+        files from S3 in a single deduplicated batch.
+
+        Args:
+            target_node (UASTNodeModel): Target symbol node.
+            target_file (FileNodeModel | None): File node containing the target symbol.
+            project_ids (list[int] | None, optional): Allowed project IDs within the
+                workspace scope. Defaults to None.
+            include_tests (bool, optional): Include callers from test files when True.
+                Defaults to False.
+            include_target_code (bool, optional): Include raw source code for the target
+                symbol. Defaults to True.
+
+        Returns:
+            tuple[str, list[dict[str, Any]]]: ``(target_raw_code, callers)`` where each
+                caller dictionary includes ``node_id``, ``name``, ``file_path``,
+                ``project_id``, ``start_row``, ``end_row``, ``call_lines``,
+                ``caller_count``, ``api_endpoints``, plus ``raw_code`` when
+                ``caller_count > 0`` or the caller handles an API endpoint, or compact
+                ``summary`` (from summary/docstring/signature) for non-API leaf callers.
         """
         if project_ids is not None and len(project_ids) == 0:
-            return []
+            if not include_target_code:
+                return "", []
+            target_keys = (
+                {target_file.source_code_key}
+                if target_file and target_file.source_code_key
+                else set()
+            )
+            file_blobs = self._read_s3_files(target_keys)
+            target_bytes = (
+                file_blobs.get(target_file.source_code_key)
+                if target_file and target_file.source_code_key
+                else None
+            )
+            target_code = self._slice_source_code(
+                target_bytes, target_node.start_byte, target_node.end_byte
+            )
+            return target_code, []
 
         has_project_filter = project_ids is not None
         cypher = """
         MATCH (target:Node {uid: $node_uid})
         MATCH (target)-[:PARENT_OF*0..]->(member:Node)<-[:REFERENCE_TO]-(ref:Node)
-        OPTIONAL MATCH (enclosing:Definition)-[:PARENT_OF*0..]->(ref)
         OPTIONAL MATCH (f:File {uid: ref.file_node_uid})
+        OPTIONAL MATCH (p:Project)-[:INCLUDES]->(f)
         WHERE NOT (
             ref.file_node_uid = target.file_node_uid
             AND ref.start_byte >= target.start_byte
@@ -471,151 +588,784 @@ class GraphService:
         )
           AND (
             $has_project_filter = false
-            OR EXISTS {
-                MATCH (p:Project)-[:INCLUDES]->(f)
-                WHERE p.uid IN $project_ids
-            }
+            OR p.uid IN $project_ids
           )
-        RETURN 
-            ref.uid AS ref_id,
-            ref.name AS ref_name,
-            ref.node_type AS ref_type,
-            ref.start_row AS ref_start_row,
-            ref.end_row AS ref_end_row,
+        OPTIONAL MATCH path = (enclosing:Definition)-[:PARENT_OF*0..]->(ref)
+        WITH ref, f, p, enclosing,
+             CASE
+                 WHEN enclosing:Function THEN 0
+                 WHEN enclosing:TypeDefinition THEN 1
+                 ELSE 2
+             END AS priority,
+             length(path) AS depth
+        ORDER BY priority ASC, depth ASC
+        WITH ref, f, p, collect(enclosing)[0] AS innermost
+        WITH
+            coalesce(innermost.uid, ref.uid) AS caller_id,
+            coalesce(innermost.name, ref.name) AS caller_name,
+            coalesce(innermost.start_row, ref.start_row) AS start_row,
+            coalesce(innermost.end_row, ref.end_row) AS end_row,
+            coalesce(innermost.start_byte, ref.start_byte) AS start_byte,
+            coalesce(innermost.end_byte, ref.end_byte) AS end_byte,
+            innermost.signature AS signature,
+            innermost.docstring AS docstring,
+            innermost.summary AS summary,
             f.relative_path AS file_path,
-            f.uid AS file_id,
-            enclosing.uid AS enclosing_id,
-            enclosing.name AS enclosing_name,
-            enclosing.kind AS enclosing_kind,
-            enclosing.signature AS enclosing_signature,
-            enclosing.start_row AS enclosing_start_row,
-            enclosing.end_row AS enclosing_end_row,
-            enclosing.docstring AS enclosing_docstring,
-            enclosing.summary AS enclosing_summary
+            f.source_code_key AS source_code_key,
+            p.uid AS project_id,
+            collect(DISTINCT ref.start_row) AS call_lines,
+            innermost
+        OPTIONAL MATCH (innermost)<-[:REFERENCE_TO]-(caller_ref:Node)
+        WHERE innermost IS NOT NULL
+          AND NOT (
+              caller_ref.file_node_uid = innermost.file_node_uid
+              AND caller_ref.start_byte >= innermost.start_byte
+              AND caller_ref.end_byte <= innermost.end_byte
+          )
+          AND (
+              $has_project_filter = false
+              OR EXISTS {
+                  MATCH (cp:Project)-[:INCLUDES]->(cf:File {uid: caller_ref.file_node_uid})
+                  WHERE cp.uid IN $project_ids
+              }
+          )
+        WITH
+            caller_id,
+            caller_name,
+            start_row,
+            end_row,
+            start_byte,
+            end_byte,
+            signature,
+            docstring,
+            summary,
+            file_path,
+            source_code_key,
+            project_id,
+            call_lines,
+            innermost,
+            count(DISTINCT caller_ref.uid) AS caller_count
+        OPTIONAL MATCH (innermost)-[:HANDLES_API]->(ep:ApiEndpoint)
+        WHERE innermost IS NOT NULL
+        RETURN
+            caller_id,
+            caller_name,
+            start_row,
+            end_row,
+            start_byte,
+            end_byte,
+            signature,
+            docstring,
+            summary,
+            file_path,
+            source_code_key,
+            project_id,
+            call_lines,
+            caller_count,
+            [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
         """
         rows, cols = db.cypher_query(
             cypher,
             {
-                "node_uid": node_uid,
+                "node_uid": target_node.uid,
                 "has_project_filter": has_project_filter,
                 "project_ids": project_ids or [],
             },
         )
-        seen: dict[str, dict[str, Any]] = {}
+
+        raw_records: list[dict[str, Any]] = []
+        s3_keys: set[str] = set()
+        if include_target_code and target_file and target_file.source_code_key:
+            s3_keys.add(target_file.source_code_key)
+
+        seen_ids: set[str] = set()
         for row in rows:
             record = dict(zip(cols, row))
-            enclosing_id = record.get("enclosing_id")
-            key = enclosing_id or record.get("ref_id")
-            if not key:
+            caller_id = record.get("caller_id")
+            if not caller_id or caller_id == target_node.uid or caller_id in seen_ids:
                 continue
+            seen_ids.add(caller_id)
+            if not include_tests and self._is_test_path(record.get("file_path")):
+                continue
+            caller_count = int(record.get("caller_count") or 0)
+            api_endpoints = sorted(
+                str(ep) for ep in (record.get("api_endpoints") or []) if ep
+            )
+            record["_api_endpoints"] = api_endpoints
+            source_key = record.get("source_code_key")
+            if (
+                (caller_count > 0 or bool(api_endpoints))
+                and isinstance(source_key, str)
+                and source_key
+            ):
+                s3_keys.add(source_key)
+            raw_records.append(record)
 
-            ref_start = record.get("ref_start_row")
-            if key not in seen:
-                seen[key] = {
-                    "caller_id": enclosing_id or record.get("ref_id"),
-                    "caller_name": record.get("enclosing_name")
-                    or record.get("ref_name"),
-                    "caller_kind": record.get("enclosing_kind")
-                    or record.get("ref_type"),
-                    "caller_signature": record.get("enclosing_signature"),
-                    "file_path": record.get("file_path"),
-                    "file_id": record.get("file_id"),
-                    "start_row": record.get("enclosing_start_row")
-                    or record.get("ref_start_row"),
-                    "end_row": record.get("enclosing_end_row")
-                    or record.get("ref_end_row"),
-                    "call_lines": [ref_start] if ref_start is not None else [],
-                    "docstring": record.get("enclosing_docstring"),
-                    "summary": record.get("enclosing_summary"),
-                }
+        file_blobs = self._read_s3_files(s3_keys)
+
+        target_code = ""
+        if include_target_code:
+            target_bytes = (
+                file_blobs.get(target_file.source_code_key)
+                if target_file and target_file.source_code_key
+                else None
+            )
+            target_code = self._slice_source_code(
+                target_bytes, target_node.start_byte, target_node.end_byte
+            )
+
+        callers: list[dict[str, Any]] = []
+        for record in raw_records:
+            caller_count = int(record.get("caller_count") or 0)
+            api_endpoints = record.get("_api_endpoints") or []
+            call_lines_raw = record.get("call_lines") or []
+            call_lines = sorted(
+                int(line) for line in call_lines_raw if line is not None
+            )
+            raw_code: str | None = None
+            summary: str | None = None
+            if caller_count > 0 or api_endpoints:
+                source_key = record.get("source_code_key")
+                caller_bytes = (
+                    file_blobs.get(source_key) if isinstance(source_key, str) else None
+                )
+                raw_code = self._slice_source_code(
+                    caller_bytes,
+                    record.get("start_byte"),
+                    record.get("end_byte"),
+                )
             else:
-                if ref_start is not None and ref_start not in seen[key]["call_lines"]:
-                    seen[key]["call_lines"].append(ref_start)
+                summary = self._compact_summary(
+                    record.get("summary"),
+                    record.get("docstring"),
+                    record.get("signature"),
+                )
+            callers.append(
+                {
+                    "node_id": str(record["caller_id"]),
+                    "name": record.get("caller_name"),
+                    "file_path": record.get("file_path"),
+                    "project_id": record.get("project_id"),
+                    "start_row": record.get("start_row"),
+                    "end_row": record.get("end_row"),
+                    "call_lines": call_lines,
+                    "caller_count": caller_count,
+                    "api_endpoints": api_endpoints,
+                    "summary": summary,
+                    "raw_code": raw_code,
+                }
+            )
 
-        return list(seen.values())
+        callers.sort(
+            key=lambda item: (
+                self._is_test_path(item.get("file_path")),
+                not bool(item.get("api_endpoints")),
+                -int(item.get("caller_count", 0)),
+                item.get("file_path") or "",
+                item.get("start_row") or 0,
+            )
+        )
+        return target_code, callers
 
-    def get_rich_callees(
-        self,
-        node_uid: str,
-        project_ids: list[int] | None = None,
-    ) -> list[dict[str, Any]]:
-        """Find rich details of all nodes that this node or its children call or reference.
+    @staticmethod
+    def _is_test_path(path: str | None) -> bool:
+        """Check whether a relative file path points to a test file.
 
         Args:
-            node_uid (str): The target node's UID.
-            project_ids (list[int] | None, optional): Optional list of allowed project UIDs
-                to restrict returned callees within a workspace scope. Defaults to None.
+            path (str | None): Relative file path.
 
         Returns:
-            list[dict[str, Any]]: List of rich callee dictionaries.
+            bool: True if the path looks like a test file, False otherwise.
+        """
+        if not path:
+            return False
+        lowered = path.lower().replace("\\", "/")
+        parts = lowered.split("/")
+        filename = parts[-1]
+        return (
+            "tests" in parts
+            or "test" in parts
+            or "__tests__" in parts
+            or filename.startswith("test_")
+            or ".test." in filename
+            or ".spec." in filename
+        )
+
+    @staticmethod
+    def _compact_summary(
+        summary: str | None,
+        docstring: str | None,
+        signature: str | None,
+        max_chars: int = 180,
+    ) -> str | None:
+        """Build a concise one-line description for call hierarchy metadata.
+
+        Prefers LLM ``summary``, falling back to the first non-empty line of
+        ``docstring``, then ``signature``.
+
+        Args:
+            summary (str | None): LLM-generated summary.
+            docstring (str | None): Raw symbol docstring.
+            signature (str | None): Symbol signature.
+            max_chars (int, optional): Maximum characters to retain. Defaults to 180.
+
+        Returns:
+            str | None: Compact summary text, or None if unavailable.
+        """
+        candidate: str | None = None
+        if summary and summary.strip():
+            candidate = " ".join(summary.strip().split())
+        elif docstring and docstring.strip():
+            for line in docstring.strip().splitlines():
+                cleaned = line.strip().strip("\"'")
+                if cleaned:
+                    candidate = cleaned
+                    break
+        elif signature and signature.strip():
+            candidate = " ".join(signature.strip().split())
+
+        if not candidate:
+            return None
+        if len(candidate) > max_chars:
+            return candidate[: max_chars - 3].rstrip() + "..."
+        return candidate
+
+    def get_direct_callees(
+        self,
+        target_node: UASTNodeModel,
+        target_file: FileNodeModel | None,
+        project_ids: list[int] | None = None,
+        include_target_code: bool = True,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Find direct (1-level, non-recursive) callees of a node with raw source code.
+
+        Counts each callee's own direct outgoing callees within the allowed scope and
+        fetches all needed files from S3 in a single deduplicated batch.
+
+        Args:
+            target_node (UASTNodeModel): Target symbol node.
+            target_file (FileNodeModel | None): File node containing the target symbol.
+            project_ids (list[int] | None, optional): Allowed project IDs within the
+                workspace scope. Defaults to None.
+            include_target_code (bool, optional): Include raw source code for the target
+                symbol. Defaults to True.
+
+        Returns:
+            tuple[str, list[dict[str, Any]]]: ``(target_raw_code, callees)`` where each
+                callee dictionary includes ``node_id``, ``name``, ``file_path``,
+                ``project_id``, ``start_row``, ``end_row``, ``call_lines``,
+                ``callee_count``, ``api_endpoints``, and ``raw_code``.
         """
         if project_ids is not None and len(project_ids) == 0:
-            return []
+            if not include_target_code:
+                return "", []
+            target_keys = (
+                {target_file.source_code_key}
+                if target_file and target_file.source_code_key
+                else set()
+            )
+            file_blobs = self._read_s3_files(target_keys)
+            target_bytes = (
+                file_blobs.get(target_file.source_code_key)
+                if target_file and target_file.source_code_key
+                else None
+            )
+            target_code = self._slice_source_code(
+                target_bytes, target_node.start_byte, target_node.end_byte
+            )
+            return target_code, []
 
         has_project_filter = project_ids is not None
         cypher = """
         MATCH (target:Node {uid: $node_uid})
         MATCH (target)-[:PARENT_OF*0..]->(ref:Node)-[:REFERENCE_TO]->(callee:Node)
         OPTIONAL MATCH (f:File {uid: callee.file_node_uid})
-        WHERE (
-            $has_project_filter = false
-            OR EXISTS {
-                MATCH (p:Project)-[:INCLUDES]->(f)
-                WHERE p.uid IN $project_ids
-            }
-        )
-        RETURN DISTINCT
+        OPTIONAL MATCH (p:Project)-[:INCLUDES]->(f)
+        WHERE callee.uid <> target.uid
+          AND NOT (
+              callee.file_node_uid = target.file_node_uid
+              AND callee.start_byte >= target.start_byte
+              AND callee.end_byte <= target.end_byte
+          )
+          AND (
+              $has_project_filter = false
+              OR p.uid IN $project_ids
+          )
+        WITH
+            callee,
+            f,
+            p,
+            collect(DISTINCT ref.start_row) AS call_lines
+        OPTIONAL MATCH (callee)-[:PARENT_OF*0..]->(:Node)-[:REFERENCE_TO]->(sub_callee:Node)
+        WHERE sub_callee.uid <> callee.uid
+          AND NOT (
+              sub_callee.file_node_uid = callee.file_node_uid
+              AND sub_callee.start_byte >= callee.start_byte
+              AND sub_callee.end_byte <= callee.end_byte
+          )
+          AND (
+              $has_project_filter = false
+              OR EXISTS {
+                  MATCH (sp:Project)-[:INCLUDES]->(sf:File {uid: sub_callee.file_node_uid})
+                  WHERE sp.uid IN $project_ids
+              }
+          )
+        WITH
+            callee,
+            f,
+            p,
+            call_lines,
+            count(DISTINCT sub_callee.uid) AS callee_count
+        OPTIONAL MATCH (callee)-[:HANDLES_API]->(ep:ApiEndpoint)
+        RETURN
             callee.uid AS callee_id,
             callee.name AS callee_name,
-            callee.node_type AS callee_type,
-            callee.signature AS callee_signature,
-            callee.start_row AS callee_start_row,
-            callee.end_row AS callee_end_row,
-            callee.docstring AS callee_docstring,
-            callee.summary AS callee_summary,
+            callee.start_row AS start_row,
+            callee.end_row AS end_row,
+            callee.start_byte AS start_byte,
+            callee.end_byte AS end_byte,
             f.relative_path AS file_path,
-            f.uid AS file_id,
-            ref.start_row AS call_line
+            f.source_code_key AS source_code_key,
+            p.uid AS project_id,
+            call_lines,
+            callee_count,
+            [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
         """
         rows, cols = db.cypher_query(
             cypher,
             {
-                "node_uid": node_uid,
+                "node_uid": target_node.uid,
                 "has_project_filter": has_project_filter,
                 "project_ids": project_ids or [],
             },
         )
-        callees_map: dict[str, dict[str, Any]] = {}
+
+        raw_records: list[dict[str, Any]] = []
+        s3_keys: set[str] = set()
+        if include_target_code and target_file and target_file.source_code_key:
+            s3_keys.add(target_file.source_code_key)
+
+        seen_ids: set[str] = set()
         for row in rows:
             record = dict(zip(cols, row))
-            c_id = record.get("callee_id")
-            if not c_id or c_id == node_uid:
+            callee_id = record.get("callee_id")
+            if not callee_id or callee_id == target_node.uid or callee_id in seen_ids:
                 continue
-            call_line = record.get("call_line")
-            if c_id not in callees_map:
-                callees_map[c_id] = {
-                    "callee_id": c_id,
-                    "callee_name": record.get("callee_name"),
-                    "callee_kind": getattr(
-                        record.get("callee_type"), "value", record.get("callee_type")
-                    ),
-                    "callee_signature": record.get("callee_signature"),
-                    "file_path": record.get("file_path"),
-                    "file_id": record.get("file_id"),
-                    "start_row": record.get("callee_start_row"),
-                    "end_row": record.get("callee_end_row"),
-                    "docstring": record.get("callee_docstring"),
-                    "summary": record.get("callee_summary"),
-                    "call_lines": [call_line] if call_line is not None else [],
-                }
-            else:
-                if (
-                    call_line is not None
-                    and call_line not in callees_map[c_id]["call_lines"]
-                ):
-                    callees_map[c_id]["call_lines"].append(call_line)
+            seen_ids.add(callee_id)
+            source_key = record.get("source_code_key")
+            if isinstance(source_key, str) and source_key:
+                s3_keys.add(source_key)
+            raw_records.append(record)
 
-        return list(callees_map.values())
+        file_blobs = self._read_s3_files(s3_keys)
+
+        target_code = ""
+        if include_target_code:
+            target_bytes = (
+                file_blobs.get(target_file.source_code_key)
+                if target_file and target_file.source_code_key
+                else None
+            )
+            target_code = self._slice_source_code(
+                target_bytes, target_node.start_byte, target_node.end_byte
+            )
+
+        callees: list[dict[str, Any]] = []
+        for record in raw_records:
+            source_key = record.get("source_code_key")
+            callee_bytes = (
+                file_blobs.get(source_key) if isinstance(source_key, str) else None
+            )
+            call_lines_raw = record.get("call_lines") or []
+            call_lines = sorted(
+                int(line) for line in call_lines_raw if line is not None
+            )
+            api_endpoints = sorted(
+                str(ep) for ep in (record.get("api_endpoints") or []) if ep
+            )
+            callees.append(
+                {
+                    "node_id": str(record["callee_id"]),
+                    "name": record.get("callee_name"),
+                    "file_path": record.get("file_path"),
+                    "project_id": record.get("project_id"),
+                    "start_row": record.get("start_row"),
+                    "end_row": record.get("end_row"),
+                    "call_lines": call_lines,
+                    "callee_count": int(record.get("callee_count") or 0),
+                    "api_endpoints": api_endpoints,
+                    "raw_code": self._slice_source_code(
+                        callee_bytes,
+                        record.get("start_byte"),
+                        record.get("end_byte"),
+                    ),
+                }
+            )
+
+        callees.sort(
+            key=lambda item: (
+                item["call_lines"][0] if item["call_lines"] else 10**9,
+                item.get("file_path") or "",
+                item.get("start_row") or 0,
+            )
+        )
+        return target_code, callees
+
+    def _batch_hierarchy_neighbors(
+        self,
+        frontier_ids: list[str],
+        direction: str,
+        project_ids: list[int],
+        include_tests: bool = False,
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Fetch one BFS hop of incoming or outgoing neighbors for a batch of nodes.
+
+        Args:
+            frontier_ids (list[str]): Node UIDs at the current BFS level.
+            direction (str): Either ``"incoming"`` (callers) or ``"outgoing"`` (callees).
+            project_ids (list[int]): Authorized project IDs within the workspace.
+            include_tests (bool, optional): Include neighbors from test files when True.
+                Defaults to False.
+
+        Returns:
+            dict[str, list[dict[str, Any]]]: Mapping from source node UID to lightweight
+                neighbor metadata dictionaries.
+        """
+        if not frontier_ids or not project_ids:
+            return {}
+
+        if direction == "incoming":
+            cypher = """
+            UNWIND $frontier_ids AS src_uid
+            MATCH (target:Node {uid: src_uid})
+            MATCH (target)-[:PARENT_OF*0..]->(member:Node)<-[:REFERENCE_TO]-(ref:Node)
+            OPTIONAL MATCH (f:File {uid: ref.file_node_uid})
+            OPTIONAL MATCH (p:Project)-[:INCLUDES]->(f)
+            WHERE NOT (
+                ref.file_node_uid = target.file_node_uid
+                AND ref.start_byte >= target.start_byte
+                AND ref.end_byte <= target.end_byte
+            )
+              AND p.uid IN $project_ids
+            OPTIONAL MATCH path = (enclosing:Definition)-[:PARENT_OF*0..]->(ref)
+            WITH src_uid, ref, f, p, enclosing,
+                 CASE
+                     WHEN enclosing:Function THEN 0
+                     WHEN enclosing:TypeDefinition THEN 1
+                     ELSE 2
+                 END AS priority,
+                 length(path) AS hop_depth
+            ORDER BY priority ASC, hop_depth ASC
+            WITH src_uid, ref, f, p, collect(enclosing)[0] AS innermost
+            WITH
+                src_uid,
+                coalesce(innermost.uid, ref.uid) AS neighbor_id,
+                coalesce(innermost.name, ref.name) AS name,
+                coalesce(innermost.start_row, ref.start_row) AS start_row,
+                innermost.signature AS signature,
+                innermost.docstring AS docstring,
+                innermost.summary AS summary,
+                f.relative_path AS file_path,
+                p.uid AS project_id,
+                collect(DISTINCT ref.start_row) AS call_lines,
+                innermost
+            OPTIONAL MATCH (innermost)-[:HANDLES_API]->(ep:ApiEndpoint)
+            WHERE innermost IS NOT NULL
+            RETURN
+                src_uid,
+                neighbor_id,
+                name,
+                start_row,
+                signature,
+                docstring,
+                summary,
+                file_path,
+                project_id,
+                call_lines,
+                [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
+            """
+        else:
+            cypher = """
+            UNWIND $frontier_ids AS src_uid
+            MATCH (target:Node {uid: src_uid})
+            MATCH (target)-[:PARENT_OF*0..]->(ref:Node)-[:REFERENCE_TO]->(callee:Node)
+            OPTIONAL MATCH (f:File {uid: callee.file_node_uid})
+            OPTIONAL MATCH (p:Project)-[:INCLUDES]->(f)
+            WHERE callee.uid <> target.uid
+              AND NOT (
+                  callee.file_node_uid = target.file_node_uid
+                  AND callee.start_byte >= target.start_byte
+                  AND callee.end_byte <= target.end_byte
+              )
+              AND p.uid IN $project_ids
+            WITH
+                src_uid,
+                callee,
+                f,
+                p,
+                collect(DISTINCT ref.start_row) AS call_lines
+            OPTIONAL MATCH (callee)-[:HANDLES_API]->(ep:ApiEndpoint)
+            RETURN
+                src_uid,
+                callee.uid AS neighbor_id,
+                callee.name AS name,
+                callee.start_row AS start_row,
+                callee.signature AS signature,
+                callee.docstring AS docstring,
+                callee.summary AS summary,
+                f.relative_path AS file_path,
+                p.uid AS project_id,
+                call_lines,
+                [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
+            """
+
+        rows, cols = db.cypher_query(
+            cypher,
+            {"frontier_ids": frontier_ids, "project_ids": project_ids},
+        )
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        seen_pairs: set[tuple[str, str]] = set()
+        for row in rows:
+            record = dict(zip(cols, row))
+            src_uid = record.get("src_uid")
+            neighbor_id = record.get("neighbor_id")
+            if not src_uid or not neighbor_id or neighbor_id == src_uid:
+                continue
+            if not include_tests and self._is_test_path(record.get("file_path")):
+                continue
+            pair = (str(src_uid), str(neighbor_id))
+            if pair in seen_pairs:
+                continue
+            seen_pairs.add(pair)
+            api_endpoints = sorted(
+                str(ep) for ep in (record.get("api_endpoints") or []) if ep
+            )
+            call_lines_raw = record.get("call_lines") or []
+            call_lines = sorted(
+                int(line) for line in call_lines_raw if line is not None
+            )
+            grouped.setdefault(str(src_uid), []).append(
+                {
+                    "node_id": str(neighbor_id),
+                    "name": record.get("name"),
+                    "project_id": record.get("project_id"),
+                    "file_path": record.get("file_path"),
+                    "start_row": record.get("start_row"),
+                    "call_lines": call_lines,
+                    "api_endpoints": api_endpoints,
+                    "summary": self._compact_summary(
+                        record.get("summary"),
+                        record.get("docstring"),
+                        record.get("signature"),
+                    ),
+                }
+            )
+
+        for neighbors in grouped.values():
+            neighbors.sort(
+                key=lambda item: (
+                    self._is_test_path(item.get("file_path")),
+                    not bool(item.get("api_endpoints")),
+                    item.get("file_path") or "",
+                    item.get("start_row") or 0,
+                    item.get("name") or "",
+                )
+            )
+        return grouped
+
+    def _build_hierarchy_branch(
+        self,
+        root_uid: str,
+        direction: str,
+        project_ids: list[int],
+        depth: int,
+        max_nodes: int,
+        include_tests: bool = False,
+    ) -> dict[str, Any]:
+        """Run bounded BFS in one direction and assemble a deduplicated hierarchy tree.
+
+        Args:
+            root_uid (str): Target node UID.
+            direction (str): ``"incoming"`` or ``"outgoing"``.
+            project_ids (list[int]): Authorized project IDs within the workspace.
+            depth (int): Maximum hop depth to expand.
+            max_nodes (int): Maximum unique related nodes to include.
+            include_tests (bool, optional): Include nodes from test files when True.
+                Defaults to False.
+
+        Returns:
+            dict[str, Any]: Dictionary with ``total_nodes``, ``truncated``, and ``tree``.
+        """
+        if not project_ids or depth <= 0 or max_nodes <= 0:
+            return {"total_nodes": 0, "truncated": False, "tree": []}
+
+        visited: set[str] = {root_uid}
+        node_meta: dict[str, dict[str, Any]] = {}
+        children_map: dict[str, list[str]] = {}
+        edge_call_lines: dict[tuple[str, str], list[int]] = {}
+        frontier: list[str] = [root_uid]
+        truncated = False
+        collected_count = 0
+
+        for _ in range(depth):
+            if not frontier or collected_count >= max_nodes:
+                break
+            neighbors_by_src = self._batch_hierarchy_neighbors(
+                frontier_ids=frontier,
+                direction=direction,
+                project_ids=project_ids,
+                include_tests=include_tests,
+            )
+            next_frontier: list[str] = []
+            for src_uid in frontier:
+                for neighbor in neighbors_by_src.get(src_uid, []):
+                    n_id = neighbor["node_id"]
+                    if n_id == root_uid:
+                        continue
+                    edge_call_lines[(src_uid, n_id)] = neighbor.get("call_lines") or []
+                    if n_id in visited:
+                        # Preserve edge as a reference stub without re-expanding
+                        children_map.setdefault(src_uid, []).append(n_id)
+                        continue
+                    if collected_count >= max_nodes:
+                        truncated = True
+                        break
+                    visited.add(n_id)
+                    collected_count += 1
+                    node_meta[n_id] = neighbor
+                    children_map.setdefault(src_uid, []).append(n_id)
+                    next_frontier.append(n_id)
+                if truncated:
+                    break
+            frontier = next_frontier
+
+        # Check if deeper nodes were cut off purely by the node cap
+        if frontier and collected_count >= max_nodes and not truncated:
+            more = self._batch_hierarchy_neighbors(
+                frontier_ids=frontier[:10],
+                direction=direction,
+                project_ids=project_ids,
+                include_tests=include_tests,
+            )
+            if any(
+                n["node_id"] not in visited
+                for neighbors in more.values()
+                for n in neighbors
+            ):
+                truncated = True
+
+        expanded: set[str] = set()
+
+        def _assemble(
+            uid: str, remaining_depth: int, parent_uid: str
+        ) -> dict[str, Any]:
+            meta = node_meta[uid]
+            call_lines = edge_call_lines.get((parent_uid, uid), [])
+            if uid in expanded:
+                return {
+                    "node_id": uid,
+                    "name": meta.get("name"),
+                    "project_id": meta.get("project_id"),
+                    "file_path": meta.get("file_path"),
+                    "start_row": meta.get("start_row"),
+                    "call_lines": call_lines,
+                    "api_endpoints": meta.get("api_endpoints") or [],
+                    "summary": meta.get("summary"),
+                    "seen_above": True,
+                    "children": [],
+                }
+            expanded.add(uid)
+            child_nodes: list[dict[str, Any]] = []
+            if remaining_depth > 0:
+                for child_uid in children_map.get(uid, []):
+                    if child_uid in node_meta:
+                        child_nodes.append(
+                            _assemble(child_uid, remaining_depth - 1, uid)
+                        )
+            return {
+                "node_id": uid,
+                "name": meta.get("name"),
+                "project_id": meta.get("project_id"),
+                "file_path": meta.get("file_path"),
+                "start_row": meta.get("start_row"),
+                "call_lines": call_lines,
+                "api_endpoints": meta.get("api_endpoints") or [],
+                "summary": meta.get("summary"),
+                "seen_above": False,
+                "children": child_nodes,
+            }
+
+        tree = [
+            _assemble(child_uid, depth - 1, root_uid)
+            for child_uid in children_map.get(root_uid, [])
+            if child_uid in node_meta
+        ]
+        return {
+            "total_nodes": collected_count,
+            "truncated": truncated,
+            "tree": tree,
+        }
+
+    def get_call_hierarchy(
+        self,
+        target_node: UASTNodeModel,
+        project_ids: list[int],
+        direction: str = "both",
+        depth: int = 3,
+        max_nodes: int = 30,
+        include_tests: bool = False,
+    ) -> dict[str, Any]:
+        """Build a compact multi-level call hierarchy around a target node.
+
+        Traverses incoming callers and/or outgoing callees up to ``depth`` levels
+        using BFS with cycle and diamond deduplication. Returns lightweight metadata
+        only (no raw source code, zero S3 reads).
+
+        Args:
+            target_node (UASTNodeModel): Target symbol node.
+            project_ids (list[int]): Authorized project IDs within the workspace.
+            direction (str, optional): ``"both"``, ``"incoming"``, or ``"outgoing"``.
+                Defaults to ``"both"``.
+            depth (int, optional): Maximum call levels to traverse. Defaults to 3.
+            max_nodes (int, optional): Maximum unique nodes per direction. Defaults to 30.
+            include_tests (bool, optional): Include nodes from test files when True.
+                Defaults to False.
+
+        Returns:
+            dict[str, Any]: Dictionary containing ``incoming`` and/or ``outgoing``
+                hierarchy branches and ``target_summary``.
+        """
+        target_summary = self._compact_summary(
+            getattr(target_node, "summary", None),
+            target_node.docstring,
+            getattr(target_node, "signature", None),
+        )
+        target_api_endpoints = self.get_node_api_endpoints(target_node.uid)
+        result: dict[str, Any] = {
+            "target_summary": target_summary,
+            "target_api_endpoints": target_api_endpoints,
+            "incoming": None,
+            "outgoing": None,
+        }
+        if direction in ("both", "incoming"):
+            result["incoming"] = self._build_hierarchy_branch(
+                root_uid=target_node.uid,
+                direction="incoming",
+                project_ids=project_ids,
+                depth=depth,
+                max_nodes=max_nodes,
+                include_tests=include_tests,
+            )
+        if direction in ("both", "outgoing"):
+            result["outgoing"] = self._build_hierarchy_branch(
+                root_uid=target_node.uid,
+                direction="outgoing",
+                project_ids=project_ids,
+                depth=depth,
+                max_nodes=max_nodes,
+                include_tests=include_tests,
+            )
+        return result
 
     def get_unused_nodes_in_project(self, project_id: int) -> list[dict]:
         """

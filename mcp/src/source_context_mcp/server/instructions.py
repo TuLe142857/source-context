@@ -1,32 +1,18 @@
-SERVER_DESCRIPTION = """
-SourceContextMCP is an MCP server that gives AI coding assistants structured, queryable access to indexed source code \
-across workspaces, repositories (one per tracked branch), and projects. It exposes tools to browse project/file \
-structure, read file and code-node content, traverse call/reference graphs between code nodes, and run semantic \
-(vector) search over a codebase — letting an agent explore and understand large, multi-repository codebases without \
-needing direct local file access."
-"""
+SERVER_DESCRIPTION = (
+    "SourceContextMCP gives AI coding assistants indexed access to codebase AST structures, "
+    "call/reference graphs, API routes, and semantic vector search across workspaces and branches."
+)
 
 SERVER_INSTRUCTIONS = (
-    "SourceContextMCP provides intelligent, pre-indexed access to codebases, call graphs, AST structures, "
-    "and AI vector semantic search.\n\n"
-    "Core Guidelines:\n"
-    "0. Resolve Scope First: at the start, call list_resources once (workspaces -> repositories -> projects). "
-    "A repository_id identifies ONE tracked branch of a GitHub repository: use the repository whose git_url and "
-    "branch_name match the local checkout (`git remote get-url origin`, `git branch --show-current`), or the "
-    "workspace/repository the user names. If several match, ask the user which one to use.\n"
-    "1. Semantic Search for Concepts: Use search_code_snippets (or search_in_repository) when asked to locate "
-    "and explain functions/classes by what they DO; it returns actual implementation code snippets directly. "
-    "Use search_symbols_metadata when you only need fast node IDs or file locations without loading code.\n"
-    "2. File Outlines: Use get_file_structure(file='path/or/name') to inspect classes, functions, signatures, "
-    "and docstrings of a specific file once the file name/path is known.\n"
-    "3. Impact Analysis: Use analyze_impact(symbol='name') for one-shot impact analysis (callers, call lines, callees, "
-    "affected files) to assess blast radius in a single call.\n"
-    "4. Callers & Callees: Use find_node_usages(symbol='name') to find callers, and find_node_callees(symbol='name') "
-    "to find internal functions/utilities called.\n"
-    "5. Read Raw Source Code: Use get_file_content(file='path/or/name') only when you need "
-    "the exact raw implementation body.\n"
-    "6. Reuse Scope: once workspace_id and repository_id are known, pass them directly to every call; "
-    "do not call list_resources again.\n"
-    "7. Trust Graph & Vector Results: Use tool results directly. "
-    "Do not repeatedly download raw file contents to manually grep.\n"
+    "Use SourceContextMCP tools directly and avoid redundant file reads:\n"
+    "1. Resolve scope once via `list_resources` if workspace_id/repository_id are unknown; reuse them afterward.\n"
+    "2. Concept/behavior lookup: `search_code_snippets` (returns code directly; excludes tests by default).\n"
+    "3. Direct 1-level impact/dependencies: `get_callers` (includes `api=...` routes and raw code for API handlers "
+    "and callers with `caller_count > 0`; set `include_target_code=False` if target code is already known) and "
+    "`get_callees` (returns callee raw code).\n"
+    "4. Multi-level call chains: `get_call_hierarchy` (compact tree with file:line, `call=[...]`, `api=...`; "
+    "excludes tests by default). Trust its output without re-calling `get_callers` on every hop.\n"
+    "5. File outline/raw code: `get_file_structure` for signatures/docstrings; `get_file_content` with "
+    "`line_start`/`line_end` only when exact unreturned body lines are needed.\n"
+    "6. Pass `include_tests=True` only when the user explicitly asks about test files.\n"
 )
