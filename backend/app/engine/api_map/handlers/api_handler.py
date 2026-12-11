@@ -22,7 +22,7 @@ type Detection = tuple[ApiNodeModel, Anchor | None]
 """An unsaved API node and where it sits in the code."""
 
 type Match = tuple[ApiEndpointNodeModel, str, float]
-"""An endpoint a call reaches, with the ``rule`` and ``confidence`` of ``RESOLVES_TO``."""
+"""An endpoint a call reaches, with the ``rule`` and ``confidence`` of the match."""
 
 MAX_TARGETS = 3
 """A call reaching more endpoints than this at the same confidence is too ambiguous to link."""
@@ -104,8 +104,8 @@ class ApiHandler(ABC):
     def match_api(
         self, endpoint: ApiEndpointNodeModel, call: ApiCallNodeModel
     ) -> tuple[str, float] | None:
-        """``(rule, confidence)`` - the properties of ``RESOLVES_TO``, confidence in [0, 1] -
-        or ``None`` when the call cannot reach the endpoint."""
+        """``(rule, confidence)`` of the match, confidence in [0, 1], or ``None`` when the call
+        cannot reach the endpoint."""
 
     def resolve_call(
         self, call: ApiCallNodeModel, endpoints: list[ApiEndpointNodeModel]

@@ -55,27 +55,18 @@ _API_ENDPOINTS_IN_PROJECT_QUERY = """
 MATCH (:Project {uid: $project_id})-[:EXPOSES_API]->(e:ApiEndpoint)
 OPTIONAL MATCH (h:Node)-[:HANDLES_API]->(e)
 OPTIONAL MATCH (f:File {uid: e.file_node_uid})
-OPTIONAL MATCH (c:ApiCall)-[:RESOLVES_TO]->(e)
-WITH e, h, f, count(DISTINCT c) AS caller_count
-RETURN e, h.uid, h.start_row, f.relative_path, caller_count
+RETURN e, h.uid, h.start_row, f.relative_path
 """
 """Endpoints of a project (API nodes written by app/engine/api_map), with their handler
-node, file path and the number of calls resolved to them."""
+node and file path."""
 
 _API_CALLS_IN_PROJECT_QUERY = """
 MATCH (:Project {uid: $project_id})-[:HAS_API_CALL]->(c:ApiCall)
 OPTIONAL MATCH (n:Node)-[:MAKES_API_CALL]->(c)
 OPTIONAL MATCH (f:File {uid: c.file_node_uid})
-OPTIONAL MATCH (c)-[r:RESOLVES_TO]->(e:ApiEndpoint)
-WITH c, n, f, collect(
-    CASE WHEN e IS NULL THEN NULL ELSE {
-        endpoint_id: e.uid, project_id: e.project_id, signature: e.signature,
-        rule: r.rule, confidence: r.confidence
-    } END
-) AS targets
-RETURN c, n.uid, n.start_row, f.relative_path, targets
+RETURN c, n.uid, n.start_row, f.relative_path
 """
-"""API calls of a project, with their call node, file path and the endpoints they resolve to."""
+"""API calls of a project, with their call node and file path."""
 
 
 class GraphService:
@@ -692,7 +683,7 @@ class GraphService:
             resolve_objects=True,
         )
         result = []
-        for endpoint, handler_uid, handler_row, file_path, caller_count in rows:
+        for endpoint, handler_uid, handler_row, file_path in rows:
             metadata = endpoint.metadata or {}
             result.append(
                 {
@@ -705,7 +696,6 @@ class GraphService:
                     "handler_node_id": handler_uid,
                     "handler_name": metadata.get("handler"),
                     "start_line": _line(handler_row),
-                    "caller_count": caller_count,
                     "details": _api_details(endpoint, ApiEndpointNodeModel),
                     "metadata": metadata,
                 }
@@ -714,8 +704,7 @@ class GraphService:
 
     def list_api_calls_in_project(self, project_id: int) -> list[dict[str, Any]]:
         """
-        List the API calls a project makes, in source order, with the endpoints they
-        resolve to.
+        List the API calls a project makes, in source order.
 
         Args:
             project_id: ProjectNodeModel's uid
@@ -734,7 +723,7 @@ class GraphService:
             resolve_objects=True,
         )
         result = []
-        for call, call_uid, call_row, file_path, targets in rows:
+        for call, call_uid, call_row, file_path in rows:
             metadata = call.metadata or {}
             result.append(
                 {
@@ -749,7 +738,6 @@ class GraphService:
                     "call_node_id": call_uid,
                     "scope": metadata.get("scope"),
                     "start_line": _line(call_row),
-                    "targets": sorted(targets, key=lambda t: -(t["confidence"] or 0)),
                     "details": _api_details(call, ApiCallNodeModel),
                     "metadata": metadata,
                 }

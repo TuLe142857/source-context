@@ -200,8 +200,8 @@ class RestApiHandler(ApiHandler, ABC):
             tuple[list[ApiEndpointNodeModel], dict[int, list[ApiEndpointNodeModel]]]
             | None
         ) = None
-        """Endpoint index of the last list ``resolve_call`` saw: linking passes the same list
-        for every call of a protocol."""
+        """Endpoint index of the last list ``resolve_call`` saw: callers resolving many calls
+        pass the same list every time."""
 
     def endpoint_node(
         self,

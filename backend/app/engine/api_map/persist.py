@@ -45,9 +45,7 @@ def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
     """Replace the project's API nodes, then connect them to the project and to their anchors.
 
     API uids are deterministic, so deleting and recreating keeps them stable while dropping
-    endpoints removed from the code and anchors left on UAST nodes of an earlier run. Calls of
-    other projects lose their ``RESOLVES_TO`` to this project's endpoints: the workspace linking
-    step must run afterwards.
+    endpoints removed from the code and anchors left on UAST nodes of an earlier run.
     """
 
     anchor_uids = _anchor_uids(ctx, detections)

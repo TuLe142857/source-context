@@ -16,7 +16,7 @@ from app.infra.postgres import database
 from app.embedding.embedding_pipeline import embedding_uast_batch
 from app.embedding.utils import extract_summarizable_nodes, EnrichedNodeData
 from app.enums import IndexingJobStatus
-from app.engine.api_map import build_api_map_for_project, link_api_map
+from app.engine.api_map import build_api_map_for_project
 from app.engine.graph import build_call_graph_for_project, save_file_node
 from app.engine.graph.model import ProjectNodeModel
 from app.model.indexing_job import IndexingJob
@@ -250,23 +250,6 @@ async def run_scip_and_build_graph_stage(
     }
 
 
-def link_workspace_api_map_stage(project_ids: list[int]) -> int:
-    """
-    Stage 3b: Link API calls to endpoints (RESOLVES_TO) across the projects of a workspace.
-
-    Runs after every project of the branch went through stage 3: saving a project's API nodes
-    drops the links other projects had to it, so the whole workspace is linked again.
-
-    Returns:
-        Number of links created; 0 when linking failed (logged, never raised).
-    """
-    try:
-        return link_api_map(project_ids)
-    except Exception:
-        logger.exception("API linking failed for projects %s", project_ids)
-        return 0
-
-
 async def build_vector_embeddings_stage(
     project_id: int,
     file_roots: list[UASTNode],
@@ -453,16 +436,6 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
                     destination,
                     uast_parse_results.get(p.id),
                 )
-
-            # Step 3b: API links across every project of the workspace, other repositories included
-            workspace_project_ids = list(
-                await db.scalars(
-                    select(Project.id)
-                    .join(Repository, Project.repo_id == Repository.id)
-                    .where(Repository.workspace_id == repo.workspace_id)
-                )
-            )
-            link_workspace_api_map_stage(workspace_project_ids)
 
             # Step 4: Vector DB Embeddings Construction
             job.progress_pct = 90
