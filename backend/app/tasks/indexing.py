@@ -24,11 +24,10 @@ from app.model.project import Project
 from app.model.repository import Repository
 from app.util.repository_path import repository_source_path
 from app.engine.parser import UnsupportedLanguageError
-from app.engine.parser.languages import get_language_registry
+from app.engine.language_registry import get_language_registry
 from app.engine.parser.uast import UASTNode
 from app.repository_manager import RepositoryManager
 from app.engine.scip.proto import scip_pb2
-from app.engine.scip.indexer.sandbox import get_scip_sandbox_registry
 
 logger = logging.getLogger(__name__)
 
@@ -210,8 +209,7 @@ async def run_scip_and_build_graph_stage(
         language,
         project_root,
     )
-    sandbox_registry = get_scip_sandbox_registry()
-    sandbox = sandbox_registry.get_sandbox(language)
+    sandbox = get_language_registry().get_scip_sandbox(language)
     index: scip_pb2.Index | None = None
     if sandbox is None:
         logger.warning(

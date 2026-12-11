@@ -11,6 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 from app.engine.graph.model import ApiEndpointNodeModel, ApiNodeModel, ProjectNodeModel
+from app.engine.language_registry import get_language_registry
 from app.engine.parser.uast import ContainerNode, UASTNode
 from app.engine.scip.proto import scip_pb2 as scip
 from app.engine.scip.reader.index_reader import normalize_document_path, read_index
@@ -70,11 +71,7 @@ def build_api_map_for_project(
 def detect_apis(ctx: ApiMapContext) -> list[Detection]:
     """Run every registered handler on the languages of the project, then merge the results."""
 
-    from .languages import (
-        get_api_handler_registry,
-    )  # import cycle: languages imports this package
-
-    registry = get_api_handler_registry()
+    registry = get_language_registry().api_registry
     handlers: list[ApiHandler] = []  # a handler serving several languages runs once
     for language in sorted(ctx.languages() & registry.languages()):
         for handler in registry.handlers_for(language):

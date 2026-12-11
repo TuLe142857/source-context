@@ -10,7 +10,7 @@ from typing import Any
 from tree_sitter import Tree
 
 from app.engine.parser import UnsupportedLanguageError
-from app.engine.parser.languages import get_language_registry
+from app.engine.language_registry import get_language_registry
 from app.engine.parser.uast import ImportNode, UASTNode
 from app.engine.scip.reader.index_reader import SymbolTable
 from app.engine.scip.reader.position import LineIndex

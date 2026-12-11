@@ -10,6 +10,7 @@ from typing import Any
 from neomodel import db
 
 from app.engine.graph.model import ApiCallNodeModel, ApiEndpointNodeModel
+from app.engine.language_registry import get_language_registry
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +37,6 @@ def link_api_map(project_ids: Sequence[int], include_tests: bool = False) -> int
         How many relations were created.
     """
 
-    from .languages import (
-        get_api_handler_registry,
-    )  # import cycle: languages imports this package
-
     ids = list(project_ids)
     if not ids:
         return 0
@@ -52,7 +49,7 @@ def link_api_map(project_ids: Sequence[int], include_tests: bool = False) -> int
         elif isinstance(node, ApiCallNodeModel):
             calls[node.protocol].append(node)
 
-    registry = get_api_handler_registry()
+    registry = get_language_registry().api_registry
     links: list[dict[str, Any]] = []
     for protocol, protocol_calls in calls.items():
         matcher = registry.matcher(protocol)

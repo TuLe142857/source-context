@@ -7,7 +7,7 @@ import re
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Query
 
-from app.engine.parser.languages.javascript.adapter import (
+from app.engine.language.javascript.parser.adapter import (
     apply_decorators,
     JavaScriptAttributeCaptureHandler,
     JavaScriptCallCaptureHandler,

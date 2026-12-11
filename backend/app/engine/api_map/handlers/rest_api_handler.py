@@ -1,6 +1,6 @@
 """REST protocol: URL templates, match keys, node building and call -> endpoint matching.
 
-Everything here is language independent; detection lives in ``languages/<language>/``.
+Everything here is language independent; detection lives in ``app/engine/language/<language>/api_map/``.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """CST toolkit of the JavaScript / TypeScript framework detectors (Hướng 2).
 
-Same questions as ``languages/python/cst.py`` - which call sites, what object a receiver is and
+Same questions as ``language/python/api_map/rest_api/cst.py`` - which call sites, what object a receiver is and
 where it was built, what string an argument evaluates to - answered on the javascript,
 typescript and tsx grammars. Project names are followed through SCIP (scip-typescript); without
 an index, bindings of the same file are searched.
@@ -18,7 +18,7 @@ from tree_sitter import Node, Query, QueryCursor, QueryError
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.rest_api_handler import join_url
 from app.engine.scip.reader.symbol import is_local_symbol
-from app.engine.parser.languages import get_language_registry
+from app.engine.language_registry import get_language_registry
 
 type Site = dict[str, Node]
 """Captures of one ``sites.scm`` match, plus ``handler`` for decorator sites."""

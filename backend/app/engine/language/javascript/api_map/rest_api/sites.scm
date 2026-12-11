@@ -1,4 +1,4 @@
-; Sites the JavaScript / TypeScript framework detectors look at (languages/javascript/cst.py).
+; Sites the JavaScript / TypeScript framework detectors look at (language/javascript/api_map/rest_api/cst.py).
 ; Compiled once per grammar: javascript, typescript and tsx share these node types.
 ;
 ;   @site      the call: inside a decorator, or a plain call

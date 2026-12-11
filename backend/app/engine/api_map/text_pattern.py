@@ -1,7 +1,7 @@
 """Hướng 1 — text pattern: regex rules over UAST nodes and their source text.
 
 The engine knows no framework and no language. A language contributes a rule table
-(``languages/<language>/rest_patterns.py``); evidence is purely textual - a verb-like name, a
+(``language/<language>/api_map/rest_api/text_pattern``); evidence is purely textual - a verb-like name, a
 URL-like argument, a client-like receiver - hence the lower confidence. Framework detections
 override these on the same anchor (``build.merge_detections``).
 
@@ -32,7 +32,7 @@ from .handlers.rest_api_handler import RestApiHandler
 logger = logging.getLogger(__name__)
 
 type Patterns = dict[str, Any]
-"""A language's rule table, see ``languages/python/rest_patterns.py``."""
+"""A language's rule table, see ``language/python/api_map/rest_api/text_pattern``."""
 
 type Lookup = Callable[[str], str | None]
 """Name -> known string value, in the scope of one node."""
