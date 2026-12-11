@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
+from botocore.exceptions import BotoCoreError, ClientError
 from tree_sitter import Tree
 
+from app.engine.graph.source_code import read_source_code, source_code_keys
 from app.engine.parser import UnsupportedLanguageError
 from app.engine.language_registry import get_language_registry
 from app.engine.parser.uast import ImportNode, UASTNode
@@ -30,30 +31,24 @@ def walk(node: UASTNode) -> Iterator[UASTNode]:
 class ApiMapContext:
     """Sources, CST, UAST and SCIP lookups of one project, loaded lazily and cached per file.
 
-    Detectors read only through this object: they never touch Neo4j, so they run on a fixture
-    directory with a checked-in ``index.scip`` as well as inside the indexing pipeline.
+    Detectors read only through this object. Sources come from S3, through the
+    ``source_code_key`` of each file's ``FileNodeModel``; CST and UAST are built from them.
     """
 
     def __init__(
         self,
         project_id: int,
-        project_root: Path,
         file_uids: dict[str, str],
         symbols: SymbolTable | None = None,
-        uast_roots: dict[str, UASTNode] | None = None,
     ) -> None:
         """
         Args:
             project_id: ``uid`` of the ``ProjectNodeModel``.
-            project_root: Directory every file path is relative to.
             file_uids: Relative path -> ``FileNodeModel.uid`` of the files indexed in this run.
             symbols: Symbol table of the project's SCIP index, ``None`` when there is no index.
-            uast_roots: Stage-2 UAST roots by path. Their ids are the Neo4j uids, so anchors can be
-                resolved in memory; without them each file's UAST is converted again from its CST.
         """
 
         self.project_id = project_id
-        self.project_root = project_root
         self.file_uids = file_uids
         self.symbols = symbols
         """``None`` without a SCIP index: detectors fall back to same-file resolution."""
@@ -61,8 +56,9 @@ class ApiMapContext:
         self.memo: dict[str, Any] = {}
         """Per-project scratch space of detectors (object resolution cache, router graph...)."""
 
-        self._persisted: dict[str, UASTNode] = dict(uast_roots or {})
-        self._uast: dict[str, UASTNode] = dict(self._persisted)
+        self._uast: dict[str, UASTNode] = {}
+        self._source_keys: dict[str, str | None] | None = None
+        """File uid -> S3 key, read from Neo4j in one query on first use."""
         self._source: dict[str, bytes] = {}
         self._tree: dict[str, Tree] = {}
         self._lines: dict[str, LineIndex] = {}
@@ -97,8 +93,26 @@ class ApiMapContext:
         return found
 
     def source(self, path: str) -> bytes:
+        """Content of a project file, downloaded from S3 once.
+
+        A file with no stored source (empty files are never uploaded) reads as ``b""``.
+
+        Raises:
+            OSError: when the file is not part of this run or the download fails, so
+                detectors skip it as an unreadable file.
+        """
+
         if path not in self._source:
-            self._source[path] = (self.project_root / path).read_bytes()
+            file_uid = self.file_uids.get(path)
+            if file_uid is None:
+                raise OSError(f"{path} is not a file of project {self.project_id}")
+            if self._source_keys is None:
+                self._source_keys = source_code_keys(self.file_uids.values())
+            key = self._source_keys.get(file_uid)
+            try:
+                self._source[path] = read_source_code(key) if key else b""
+            except (BotoCoreError, ClientError) as exc:
+                raise OSError(f"Cannot read {path} from S3 (key {key})") from exc
         return self._source[path]
 
     def text(self, path: str, start_byte: int, end_byte: int) -> str:
@@ -112,13 +126,9 @@ class ApiMapContext:
             self._tree[path] = parser.parse(self.source(path))
         return self._tree[path]
 
-    def persisted_root(self, path: str) -> UASTNode | None:
-        """The stage-2 root of a file: its ids are the Neo4j uids, so anchors resolve in memory."""
-
-        return self._persisted.get(path)
-
     def uast(self, path: str) -> UASTNode:
-        """Stage-2 UAST root when given, else converted from :meth:`tree` (no second parse)."""
+        """UAST of the file, converted from :meth:`tree` (no second parse). Its ids are not the
+        Neo4j uids: anchors are resolved from the graph by span."""
 
         if path not in self._uast:
             converter = get_language_registry().get_converter_for_file(path)

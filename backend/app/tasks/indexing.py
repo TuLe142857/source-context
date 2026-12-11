@@ -1,3 +1,20 @@
+"""Indexing job: the pipeline that turns one commit of a repository into its code graph.
+
+Steps, in order (``execute_repository_indexing_pipeline``):
+
+1. ``checkout_source``: clone or update the branch and check out the job's commit.
+2. ``store_code_graph``: per project, parse every source file to UAST and save it to Neo4j,
+   its source to S3. Returns ``{path: file_uid}`` of the files saved in this run.
+3. ``run_scip_indexer``: per project, SCIP index of the checked out source, if the language
+   has an indexer.
+4. ``build_call_graph``: per project, ``REFERENCE_TO`` edges from the SCIP index.
+5. ``build_api_map``: per project, API endpoints and calls.
+6. ``build_embeddings``: per project, vectors in Qdrant and node summaries in Neo4j.
+7. ``finalize``: mark the projects indexed at the job's commit and the job SUCCESS.
+
+Steps 4 and 5 read file sources from S3, not from the checkout. Only steps 2 and 3 need it.
+"""
+
 import asyncio
 import logging
 from pathlib import Path
@@ -18,6 +35,7 @@ from app.embedding.utils import extract_summarizable_nodes, EnrichedNodeData
 from app.enums import IndexingJobStatus
 from app.engine.api_map import build_api_map_for_project
 from app.engine.graph import build_call_graph_for_project, save_file_node
+from app.engine.graph.init_db import ensure_neo4j_schema
 from app.engine.graph.model import ProjectNodeModel
 from app.model.indexing_job import IndexingJob
 from app.model.project import Project
@@ -31,13 +49,26 @@ from app.engine.scip.proto import scip_pb2
 
 logger = logging.getLogger(__name__)
 
+PROGRESS_PCT: dict[str, int] = {
+    "checkout_source": 20,
+    "store_code_graph": 40,
+    "analyze_code": 70,
+    "build_embeddings": 90,
+    "finalize": 100,
+}
+"""``IndexingJob.progress_pct`` reached when each step starts; ``analyze_code`` covers
+``run_scip_indexer``, ``build_call_graph`` and ``build_api_map``."""
 
-async def download_repository_source_stage(
+IGNORED_DIRECTORIES = frozenset({"node_modules", "__pycache__", "venv", ".venv"})
+"""Directories never parsed, besides hidden ones (``.git``, ``.idea``...)."""
+
+
+async def checkout_source(
     repo: Repository,
     commit_sha: str,
     db: AsyncSession,
-) -> tuple[Path, str]:
-    """Stage 1: Clones/updates the repository branch and checks out ``commit_sha``.
+) -> Path:
+    """Clones/updates the repository branch and checks out ``commit_sha``.
 
     Supports private repositories by resolving the owner's GitHub App installation ID.
 
@@ -47,7 +78,7 @@ async def download_repository_source_stage(
         db (AsyncSession): Database session.
 
     Returns:
-        tuple[Path, str]: Local storage Path and checked out commit SHA.
+        Path: Local directory of the checked out source.
     """
     from app.repository_manager.resolver import resolve_repository_installation_id
 
@@ -55,7 +86,7 @@ async def download_repository_source_stage(
     destination = repository_source_path(repo.id)
 
     logger.info(
-        "Stage 1: Cloning/updating branch %s of repository %s at commit %s (installation_id=%s) to %s",
+        "Cloning/updating branch %s of repository %s at commit %s (installation_id=%s) to %s",
         repo.branch_name,
         repo.name,
         commit_sha,
@@ -77,180 +108,159 @@ async def download_repository_source_stage(
     )
 
     logger.info(
-        "Stage 1 complete: Branch %s cloned to %s (commit: %s)",
+        "Checkout complete: branch %s cloned to %s (commit: %s)",
         repo.branch_name,
         destination,
         metadata.commit_sha,
     )
-    return destination, metadata.commit_sha
+    return destination
 
 
-async def parse_tree_sitter_ast_stage(
-    project_id: int,
-    root_dir: str,
-    local_path: Path,
-) -> list[UASTNode]:
-    """
-    Stage 2: Template handler for Tree-sitter AST parsing:
-        - Parser files to uast-nodes
-        - Saves to neo4j
+def list_source_files(project_root: Path) -> list[Path]:
+    """Every file under ``project_root``, hidden and ``IGNORED_DIRECTORIES`` excluded.
+
     Args:
-        project_id (int): Target project ID.
-        root_dir (str): Sub-directory root path inside branch.
-        local_path (Path): Path to branch source code directory.
+        project_root: Directory of the project inside the checkout.
 
     Returns:
-        list[root_node], every root node is the root node of a files. root_node.path is relative from project.
-
+        Absolute paths of the files, whatever their language.
     """
 
-    project_root = local_path / root_dir
-
-    if not (project_root.exists()) or not (project_root.is_dir()):
-        raise ValueError(f"Invalid root path {str(project_root)}")
-
-    logger.info(
-        "Stage 2 (Template): Tree-sitter AST parsing for project_id=%d at %s. Source dir: %s",
-        project_id,
-        str(project_root),
-        local_path,
-    )
-
-    files = [
-        f
-        for f in project_root.rglob("*")
-        if f.is_file()
+    return [
+        file
+        for file in project_root.rglob("*")
+        if file.is_file()
         and not any(
-            part.startswith(".")
-            or part in ("node_modules", "__pycache__", "venv", ".venv")
-            for part in f.relative_to(project_root).parts
+            part.startswith(".") or part in IGNORED_DIRECTORIES
+            for part in file.relative_to(project_root).parts
         )
     ]
+
+
+def store_code_graph(
+    project_id: int, project_root: Path
+) -> tuple[dict[str, str], list[UASTNode]]:
+    """Parse every source file of a project and save it: UAST to Neo4j, source to S3.
+
+    Files of a language without a parser are skipped.
+
+    Args:
+        project_id (int): ``uid`` of the project's ``ProjectNodeModel``, created when missing.
+        project_root (Path): Directory of the project inside the checkout.
+
+    Returns:
+        tuple[dict[str, str], list[UASTNode]]: relative path -> ``FileNodeModel.uid`` of the
+        files saved in this run, and their UAST roots. The roots are only kept for
+        ``build_embeddings``.
+
+    Raises:
+        ValueError: If ``project_root`` is not a directory.
+    """
+
+    if not project_root.is_dir():
+        raise ValueError(f"Invalid root path {project_root}")
+
+    files = list_source_files(project_root)
     logger.info(
-        "Start parsing source code of project: project_id= %d, project_root: %s, total files = %d",
+        "Storing code graph of project_id=%d from %s: %d files",
         project_id,
-        str(project_root),
+        project_root,
         len(files),
     )
 
-    # create ProjectNode in neo4j
-    project_node_model: ProjectNodeModel | None = ProjectNodeModel.nodes.get_or_none(
-        uid=project_id
-    )
+    if ProjectNodeModel.nodes.get_or_none(uid=project_id) is None:
+        ProjectNodeModel(uid=project_id).save()
 
-    if project_node_model is None:
-        new_project_node_model = ProjectNodeModel(uid=project_id)
-        new_project_node_model.save()
-
-    results: list[UASTNode] = []
-    lang_registry = get_language_registry()
+    file_uids: dict[str, str] = {}
+    file_roots: list[UASTNode] = []
+    registry = get_language_registry()
     for file in files:
+        relative_path = file.relative_to(project_root).as_posix()
         try:
-            parser = lang_registry.get_parser_for_file(file.name)
-            converter = lang_registry.get_converter_for_file(file.name)
-
-            file_content_bytes = file.read_bytes()
-
-            logger.info(
-                "Start parsing file. Filename= %s, path= %s",
-                file.name,
-                str(file.relative_to(project_root)),
-            )
-            ts_tree = parser.parse(file_content_bytes)
-            uast_root_node = converter.convert(
-                ts_tree, file_content_bytes, str(file.relative_to(project_root))
-            )
-            results.append(uast_root_node)
-
-            logger.info("Parsing file %s completed", file.name)
-
-            logger.info("Start saving nodes in file file %s to neo4j", file.name)
-            save_file_node(uast_root_node, project_id, file_content_bytes)
-            logger.info("Saving nodes in file %s to neo4j success", file.name)
-
+            parser = registry.get_parser_for_file(file.name)
+            converter = registry.get_converter_for_file(file.name)
         except UnsupportedLanguageError:
-            logger.info(
-                "Ignore file %s, because can't find language config for this file",
-                file.name,
-            )
+            logger.debug("No parser for %s, skipping", relative_path)
+            continue
 
-    return results
-
-
-async def run_scip_and_build_graph_stage(
-    project_id: int,
-    root_dir: str,
-    language: str,
-    local_path: Path,
-    file_roots: list[UASTNode] | None = None,
-) -> dict[str, Any]:
-    """
-    Stage 3: Combined template handler for running SCIP indexer & building Code Graph DB (Neo4j).
-
-    - Index SCIP
-    - Build call graph
-    - Build API map (endpoints and calls); runs without SCIP too, with same-file resolution
-    Args:
-        project_id (int): Target project ID.
-        root_dir (str): Sub-directory root path inside branch.
-        language (str): Programming language target.
-        local_path (Path): Path to branch source code directory.
-        file_roots (list[UASTNode] | None): Stage-2 UAST roots of this run; the API map anchors
-            on them, so stale File nodes of earlier runs are never used.
-
-    Returns:
-        dict[str, Any]: SCIP indexing and Code Graph construction result placeholder.
-    """
-    project_root = local_path / root_dir
+        source = file.read_bytes()
+        root = converter.convert(parser.parse(source), source, relative_path)
+        save_file_node(root, project_id, source)
+        file_uids[relative_path] = root.id
+        file_roots.append(root)
+        logger.debug("Stored %s", relative_path)
 
     logger.info(
-        "Stage 3 (Combined): SCIP indexing and Code Graph DB construction for project_id=%d (%s) at %s",
-        project_id,
-        language,
-        project_root,
+        "Code graph of project_id=%d stored: %d files", project_id, len(file_uids)
     )
+    return file_uids, file_roots
+
+
+def run_scip_indexer(language: str, project_root: Path) -> scip_pb2.Index | None:
+    """SCIP index of a project, built in the language's sandbox.
+
+    Args:
+        language (str): Language of the project.
+        project_root (Path): Directory of the project inside the checkout.
+
+    Returns:
+        scip_pb2.Index | None: The index, or ``None`` when the language has no SCIP sandbox.
+    """
+
     sandbox = get_language_registry().get_scip_sandbox(language)
-    index: scip_pb2.Index | None = None
     if sandbox is None:
         logger.warning(
             "No SCIP sandbox for language %s: call graph skipped, API map without SCIP",
             language,
         )
-    else:
-        project_root_relative = project_root.relative_to(
-            settings.git.repository_workspace_root
-        )
-        logger.info("Start indexing scip")
-        index_bytes = sandbox.index(str(project_root_relative))
-        index = scip_pb2.Index()
-        index.ParseFromString(index_bytes)
-        logger.info(
-            f"SCIP indexing successful, total documents = {len(index.documents)}"
-        )
+        return None
 
-        logger.info("Start building call graph")
-        build_call_graph_for_project(project_id, index)
-        logger.info("Build call graph successful")
+    relative_root = project_root.relative_to(settings.git.repository_workspace_root)
+    index = scip_pb2.Index()
+    index.ParseFromString(sandbox.index(str(relative_root)))
+    logger.info("SCIP index of %s: %d documents", project_root, len(index.documents))
+    return index
 
-    api_map: dict[str, int] = {}
+
+def build_call_graph(
+    project_id: int, file_uids: dict[str, str], index: scip_pb2.Index | None
+) -> None:
+    """``REFERENCE_TO`` edges between the UAST nodes of a project; skipped without SCIP index.
+
+    Args:
+        project_id (int): Project ID.
+        file_uids (dict[str, str]): Files saved by ``store_code_graph`` in this run.
+        index (scip_pb2.Index | None): SCIP index from ``run_scip_indexer``.
+    """
+
+    if index is None:
+        logger.info("No SCIP index for project_id=%d: call graph skipped", project_id)
+        return
+    build_call_graph_for_project(project_id, file_uids, index)
+
+
+def build_api_map(
+    project_id: int, file_uids: dict[str, str], index: scip_pb2.Index | None
+) -> dict[str, int]:
+    """API endpoints and calls of a project. Never fails the job: the API map is derived data.
+
+    Args:
+        project_id (int): Project ID.
+        file_uids (dict[str, str]): Files saved by ``store_code_graph`` in this run.
+        index (scip_pb2.Index | None): SCIP index; ``None`` degrades to same-file resolution.
+
+    Returns:
+        dict[str, int]: Counts per role and detector; empty when the API map failed.
+    """
+
     try:
-        logger.info("Start building API map")
-        api_map = build_api_map_for_project(
-            project_id, project_root, index=index, file_roots=file_roots
-        )
+        return build_api_map_for_project(project_id, file_uids, index)
     except Exception:
-        # The API map is derived data: a failure must not fail the indexing job.
         logger.exception("API map failed for project_id=%d", project_id)
-
-    return {
-        "status": "scip_graph_built",
-        "language": language,
-        "neo4j_nodes": 0,
-        "api_map": api_map,
-    }
+        return {}
 
 
-async def build_vector_embeddings_stage(
+async def build_embeddings(
     project_id: int,
     file_roots: list[UASTNode],
     local_path: Path,
@@ -258,7 +268,7 @@ async def build_vector_embeddings_stage(
     repo_id: int,
     workspace_id: int,
 ) -> dict[str, Any]:
-    """Stage 4: Generates vector embeddings for UAST nodes and upserts to Qdrant Vector DB.
+    """Generates vector embeddings for UAST nodes and upserts to Qdrant Vector DB.
 
     Args:
         project_id (int): Target project ID.
@@ -273,7 +283,7 @@ async def build_vector_embeddings_stage(
     """
     project_root = local_path / root_dir
     logger.info(
-        "Stage 4: Building Vector DB Embeddings for project_id=%d (%d files) at %s",
+        "Building embeddings for project_id=%d (%d files) at %s",
         project_id,
         len(file_roots),
         project_root,
@@ -321,7 +331,7 @@ async def build_vector_embeddings_stage(
 
     total_points = sum(len(b) for b in embedded_batches)
     logger.info(
-        "Stage 4 complete: Embedded and upserted %d vector points to Qdrant for project_id=%d",
+        "Embeddings done: upserted %d vector points to Qdrant for project_id=%d",
         total_points,
         project_id,
     )
@@ -376,12 +386,38 @@ def sanitize_error_message(msg: str) -> str:
     return cleaned
 
 
+async def finalize(job: IndexingJob, projects: list[Project], db: AsyncSession) -> None:
+    """Mark every project indexed at the job's commit, and the job SUCCESS.
+
+    Args:
+        job (IndexingJob): The job being run.
+        projects (list[Project]): Projects of the job's repository.
+        db (AsyncSession): Database session, committed.
+    """
+
+    for project in projects:
+        project.indexed_commit_sha = job.commit_sha
+    job.status = IndexingJobStatus.SUCCESS
+    job.progress_pct = PROGRESS_PCT["finalize"]
+    job.error_message = None
+    await db.commit()
+
+
+async def _start_step(job: IndexingJob, db: AsyncSession, step: str) -> None:
+    """Record that ``step`` started: ``progress_pct`` from ``PROGRESS_PCT``, committed."""
+
+    logger.info("IndexingJob %d: %s", job.id, step)
+    job.progress_pct = PROGRESS_PCT[step]
+    await db.commit()
+
+
 async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) -> None:
     """Executes the complete indexing pipeline of one IndexingJob.
 
-    Indexes every project of the job's repository at ``job.commit_sha``. The job
-    is SUCCESS or FAILED at the end; on SUCCESS each project's
-    ``indexed_commit_sha`` is set to the job's commit.
+    Indexes every project of the job's repository at ``job.commit_sha``, step after step
+    (see the module docstring). The job is SUCCESS or FAILED at the end; on SUCCESS each
+    project's ``indexed_commit_sha`` is set to the job's commit. Blocking steps run in a
+    worker thread.
 
     Args:
         job_id (int): IndexingJob ID.
@@ -399,73 +435,51 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
     job_commit_sha = job.commit_sha
 
     try:
-        # Step 1: Download/Clone Branch Source
-        job.progress_pct = 20
-        await db.commit()
-
-        from app.engine.graph.init_db import ensure_neo4j_schema
-
+        await _start_step(job, db, "checkout_source")
         await asyncio.to_thread(ensure_neo4j_schema)
-
-        destination, commit_sha = await download_repository_source_stage(
-            repo=repo, commit_sha=job.commit_sha, db=db
-        )
+        local_path = await checkout_source(repo=repo, commit_sha=job.commit_sha, db=db)
 
         projects = list(
             await db.scalars(select(Project).where(Project.repo_id == repo.id))
         )
-
-        if projects:
-            # Step 2: Tree-sitter AST Parsing
-            job.progress_pct = 40
-            await db.commit()
-            uast_parse_results: dict[int, list[UASTNode]] = {}
-            for p in projects:
-                uast_parse_results[p.id] = await parse_tree_sitter_ast_stage(
-                    project_id=p.id, root_dir=p.path, local_path=destination
-                )
-
-            # Step 3: SCIP Indexing & Code Graph Building (Single Combined Stage)
-            job.progress_pct = 70
-            await db.commit()
-            for p in projects:
-                await run_scip_and_build_graph_stage(
-                    p.id,
-                    p.path,
-                    str(p.language),
-                    destination,
-                    uast_parse_results.get(p.id),
-                )
-
-            # Step 4: Vector DB Embeddings Construction
-            job.progress_pct = 90
-            await db.commit()
-            for p in projects:
-                await build_vector_embeddings_stage(
-                    project_id=p.id,
-                    file_roots=uast_parse_results.get(p.id, []),
-                    local_path=destination,
-                    root_dir=p.path,
-                    repo_id=repo.id,
-                    workspace_id=repo.workspace_id,
-                )
-
-            for p in projects:
-                p.indexed_commit_sha = job.commit_sha
-        else:
+        if not projects:
             logger.info(
-                "IndexingJob %d: repository %d has no project.", job_id, repo.id
+                "IndexingJob %d: repository %d has no project.", job_id, repo_id
             )
 
-        job.status = IndexingJobStatus.SUCCESS
-        job.progress_pct = 100
-        job.error_message = None
-        await db.commit()
+        await _start_step(job, db, "store_code_graph")
+        file_uids: dict[int, dict[str, str]] = {}
+        file_roots: dict[int, list[UASTNode]] = {}
+        for p in projects:
+            file_uids[p.id], file_roots[p.id] = await asyncio.to_thread(
+                store_code_graph, p.id, local_path / p.path
+            )
+
+        await _start_step(job, db, "analyze_code")
+        for p in projects:
+            index = await asyncio.to_thread(
+                run_scip_indexer, str(p.language), local_path / p.path
+            )
+            await asyncio.to_thread(build_call_graph, p.id, file_uids[p.id], index)
+            await asyncio.to_thread(build_api_map, p.id, file_uids[p.id], index)
+
+        await _start_step(job, db, "build_embeddings")
+        for p in projects:
+            await build_embeddings(
+                project_id=p.id,
+                file_roots=file_roots[p.id],
+                local_path=local_path,
+                root_dir=p.path,
+                repo_id=repo_id,
+                workspace_id=repo.workspace_id,
+            )
+
+        await finalize(job, projects, db)
         logger.info(
             "IndexingJob %d for repo_id=%d (commit %s) completed successfully.",
             job_id,
-            repo.id,
-            job.commit_sha,
+            repo_id,
+            job_commit_sha,
         )
 
     except Exception as exc:

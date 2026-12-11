@@ -8,9 +8,8 @@ from .model import (
     ApiEndpointNodeModel,
     ApiCallNodeModel,
 )
+from .source_code import read_source_code
 from typing import cast, Any
-from app.infra.s3 import get_s3_client
-from app.core.config import settings
 from app.core import AppException, ErrorCode
 from mypy_boto3_s3 import S3Client
 from neomodel import db
@@ -297,11 +296,7 @@ class GraphService:
         if (file_node.source_code_key is None) or (len(file_node.source_code_key) == 0):
             return None
 
-        s3_client = get_s3_client()
-        response = s3_client.get_object(
-            Bucket=settings.s3.bucket, Key=file_node.source_code_key
-        )
-        return response["Body"].read()
+        return read_source_code(file_node.source_code_key)
 
     def get_node_content(self, node_uid: str) -> str | None:
         """

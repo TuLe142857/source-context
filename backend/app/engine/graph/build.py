@@ -26,9 +26,6 @@ from typing import Any
 from botocore.exceptions import BotoCoreError, ClientError
 from neomodel import db
 
-from app.core.config import settings
-from app.infra.s3 import get_s3_client
-
 from app.engine.scip.proto import scip_pb2 as scip
 from app.engine.scip.reader.index_reader import (
     SymbolOccurrence,
@@ -40,11 +37,10 @@ from app.engine.scip.reader.position import LineIndex
 
 from .model import (
     DefinitionNodeModel,
-    FileNodeModel,
-    ProjectNodeModel,
     ReferenceNodeModel,
     UASTNodeModel,
 )
+from .source_code import read_source_code, source_code_keys
 
 logger = logging.getLogger(__name__)
 
@@ -67,20 +63,22 @@ through ``PARENT_OF``."""
 
 def build_call_graph_for_project(
     project_id: int,
+    file_uids: dict[str, str],
     index: scip.Index,
 ) -> None:
     """Create ``REFERENCE_TO`` relations between the UAST nodes of one project.
 
     Args:
-        project_id: ``uid`` of the ``ProjectNodeModel`` whose UAST is already in Neo4j.
+        project_id: ``uid`` of the ``ProjectNodeModel``, for logging.
+        file_uids: Relative path -> ``FileNodeModel.uid`` of the files saved in this run;
+            their UAST is already in Neo4j. Files of earlier runs are never read.
         index: SCIP index covering the same project. Its document paths are relative to
-            the project root, like ``FileNodeModel.relative_path``.
+            the project root, like the keys of ``file_uids``.
 
     Returns:
         ``None``
     """
 
-    project_node: ProjectNodeModel = ProjectNodeModel.nodes.get(uid=project_id)
     symbol_table = read_index(index)
 
     definition_by_symbol: dict[str, UASTNodeModel] = {}
@@ -88,7 +86,7 @@ def build_call_graph_for_project(
 
     file_count = 0
     for nodes_by_name, occurrences_by_name in _iter_indexed_files(
-        project_node, symbol_table
+        file_uids, symbol_table
     ):
         file_count += 1
         _collect_definitions(nodes_by_name, occurrences_by_name, definition_by_symbol)
@@ -109,7 +107,7 @@ def build_call_graph_for_project(
 
 
 def _iter_indexed_files(
-    project_node: ProjectNodeModel,
+    file_uids: dict[str, str],
     symbol_table: SymbolTable,
 ) -> Iterator[tuple[NodesByName, OccurrencesByName]]:
     """Yield each project file's UAST nodes next to its SCIP occurrences.
@@ -120,67 +118,65 @@ def _iter_indexed_files(
     a partial graph is more useful than a failed build.
 
     Args:
-        project_node: The project whose files are walked.
+        file_uids: Relative path -> ``FileNodeModel.uid`` of the files to walk.
         symbol_table: Symbol table read from the SCIP index.
 
     Yields:
         ``(nodes_by_name, occurrences_by_name)`` for one file.
     """
 
-    files: list[FileNodeModel] = project_node.files.all()
-    for file_node in files:
-        relative_path = normalize_document_path(file_node.relative_path or "")
+    keys = source_code_keys(file_uids.values())
+    for path, file_uid in sorted(file_uids.items()):
+        relative_path = normalize_document_path(path)
 
         occurrences = symbol_table.occurrences_by_document.get(relative_path)
         if occurrences is None:
             logger.debug("No SCIP document for %s, skipping", relative_path)
             continue
 
-        source = _read_source(file_node)
+        source = _read_source(relative_path, keys.get(file_uid))
         if source is None:
             continue
 
         yield (
-            _group_nodes_by_name(_load_file_nodes(file_node)),
+            _group_nodes_by_name(_load_file_nodes(file_uid)),
             _group_occurrences_by_name(occurrences, LineIndex(source), relative_path),
         )
 
 
-def _read_source(file_node: FileNodeModel) -> bytes | None:
+def _read_source(relative_path: str, key: str | None) -> bytes | None:
     """Download a file's source from S3.
 
     Args:
-        file_node: The file to read; its ``source_code_key`` names the S3 object.
+        relative_path: Path of the file, for logging.
+        key: The file's ``source_code_key``.
 
     Returns:
         The source bytes, or ``None`` when the file has no stored source (empty files are
         never uploaded) or the download failed.
     """
 
-    if not file_node.source_code_key:
-        logger.debug("No source in S3 for %s, skipping", file_node.relative_path)
+    if not key:
+        logger.debug("No source in S3 for %s, skipping", relative_path)
         return None
 
     try:
-        response = get_s3_client().get_object(
-            Bucket=settings.s3.bucket, Key=file_node.source_code_key
-        )
-        return response["Body"].read()
+        return read_source_code(key)
     except (BotoCoreError, ClientError):
         logger.warning(
             "Cannot read %s from S3 (key %s), skipping",
-            file_node.relative_path,
-            file_node.source_code_key,
+            relative_path,
+            key,
             exc_info=True,
         )
         return None
 
 
-def _load_file_nodes(file_node: FileNodeModel) -> list[UASTNodeModel]:
+def _load_file_nodes(file_uid: str) -> list[UASTNodeModel]:
     """Load every UAST node of one file, nested ones included.
 
     Args:
-        file_node: The file to load.
+        file_uid: ``FileNodeModel.uid`` of the file to load.
 
     Returns:
         The file's nodes, each inflated to its concrete model class.
@@ -188,7 +184,7 @@ def _load_file_nodes(file_node: FileNodeModel) -> list[UASTNodeModel]:
 
     rows: list[list[Any]]
     rows, _ = db.cypher_query(
-        _FILE_NODES_QUERY, {"file_uid": file_node.uid}, resolve_objects=True
+        _FILE_NODES_QUERY, {"file_uid": file_uid}, resolve_objects=True
     )
     return [row[0] for row in rows]
 

@@ -11,18 +11,20 @@ between two data sources that describe the same file in different coordinate sys
 The entry point is:
 
 ```python
-build_call_graph_for_project(project_id: int, index: scip.Index) -> None
+build_call_graph_for_project(project_id: int, file_uids: dict[str, str], index: scip.Index) -> None
 ```
 
 ## Where it runs in the pipeline
 
 ```mermaid
 flowchart TD
-    S1["Stage 1: clone branch"] --> S2
-    S2["Stage 2: parse to UAST<br/>save_file_node"] --> N[("Neo4j:<br/>Project / File / Node")]
+    S1["checkout_source"] --> S2
+    S2["store_code_graph<br/>save_file_node"] --> N[("Neo4j:<br/>Project / File / Node")]
+    S2 --> FU["file_uids<br/>{path: file uid}"]
     S2 --> S3
-    S3["Stage 3: run scip-python<br/>in Docker sandbox"] --> IDX["scip.Index"]
+    S3["run_scip_indexer<br/>scip-python in Docker sandbox"] --> IDX["scip.Index"]
     N --> B
+    FU --> B
     IDX --> B
     B["build_call_graph_for_project"] --> E[("Neo4j:<br/>REFERENCE_TO edges")]
 ```
@@ -31,11 +33,15 @@ Both inputs must already exist:
 
 - **Neo4j** holds the UAST of every file, written by
   [save_node.py](../app/engine/graph/save_node.py).
+- **`file_uids`** maps the relative path of every file saved in this run to its
+  `FileNodeModel.uid`, as returned by `store_code_graph`. Only these files are walked, so
+  File nodes left by earlier runs are never read.
 - **`scip.Index`** is produced by `SCIPSandbox.index()`
   ([sandbox.py](../app/engine/scip/indexer/sandbox.py)) and parsed with `Index.ParseFromString`.
 - **S3** holds each file's source, uploaded by `save_file_node` under
-  `FileNodeModel.source_code_key`. The coordinate conversion needs the raw file bytes, so
-  they are downloaded one file at a time; nothing is read from the cloned directory.
+  `FileNodeModel.source_code_key` ([source_code.py](../app/engine/graph/source_code.py)).
+  The coordinate conversion needs the raw file bytes, so they are downloaded one file at a
+  time; nothing is read from the cloned directory.
 
 ## The two mismatches this has to solve
 

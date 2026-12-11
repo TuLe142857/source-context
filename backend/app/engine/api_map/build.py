@@ -1,18 +1,16 @@
 """Detect the APIs of one project and store them.
 
-Detection (``detect_apis``) is a pure function of the project's files, UAST and SCIP index;
-only ``build_api_map_for_project`` touches Neo4j, through ``persist.save_detections``.
+Detection (``detect_apis``) only reads: file sources (from S3), their CST and UAST, and the SCIP
+index, all through ``ApiMapContext``. Writing to Neo4j happens in ``persist.save_detections``.
 """
 
 from __future__ import annotations
 
 import logging
 from collections import Counter
-from pathlib import Path
 
-from app.engine.graph.model import ApiEndpointNodeModel, ApiNodeModel, ProjectNodeModel
+from app.engine.graph.model import ApiEndpointNodeModel, ApiNodeModel
 from app.engine.language_registry import get_language_registry
-from app.engine.parser.uast import ContainerNode, UASTNode
 from app.engine.scip.proto import scip_pb2 as scip
 from app.engine.scip.reader.index_reader import normalize_document_path, read_index
 
@@ -25,41 +23,25 @@ logger = logging.getLogger(__name__)
 
 def build_api_map_for_project(
     project_id: int,
-    project_root: Path,
+    file_uids: dict[str, str],
     index: scip.Index | None = None,
-    file_roots: list[UASTNode] | None = None,
 ) -> dict[str, int]:
     """Detect the APIs of one project and replace its API nodes in Neo4j.
 
     Args:
         project_id: ``uid`` of the ``ProjectNodeModel`` whose UAST is already in Neo4j.
-        project_root: Directory the file paths are relative to (``local_path / root_dir``).
+        file_uids: Relative path -> ``FileNodeModel.uid`` of the files saved in this run, so
+            stale File nodes left by earlier runs are never picked up.
         index: SCIP index of the project; ``None`` degrades to same-file resolution.
-        file_roots: Stage-2 UAST roots of this run. Their ids are the Neo4j uids, so anchors
-            resolve in memory and stale File nodes left by earlier runs are never picked up.
-            Without them the project's files are read from Neo4j (CLI use).
 
     Returns:
         Counts per role and detector, for logging.
     """
 
-    roots: dict[str, UASTNode] | None = None
-    if file_roots is not None:
-        roots = {
-            normalize_document_path(root.path): root
-            for root in file_roots
-            if isinstance(root, ContainerNode) and root.path
-        }
-        file_uids = {path: root.id for path, root in roots.items()}
-    else:
-        file_uids = _file_uids_from_graph(project_id)
-
     ctx = ApiMapContext(
         project_id,
-        project_root,
-        file_uids,
+        {normalize_document_path(path): uid for path, uid in file_uids.items()},
         read_index(index) if index is not None else None,
-        roots,
     )
     detections = detect_apis(ctx)
     save_detections(ctx, detections)
@@ -115,22 +97,3 @@ def _role(node: ApiNodeModel) -> str:
 
 def _detector(node: ApiNodeModel) -> str:
     return str((node.metadata or {}).get("detector", ""))
-
-
-def _file_uids_from_graph(project_id: int) -> dict[str, str]:
-    """Relative path -> File uid. Re-indexing leaves older File nodes behind; the last one wins."""
-
-    project: ProjectNodeModel = ProjectNodeModel.nodes.get(uid=project_id)
-    file_uids: dict[str, str] = {}
-    for file_node in project.files.all():
-        if not file_node.relative_path:
-            continue
-        path = normalize_document_path(file_node.relative_path)
-        if path in file_uids:
-            logger.warning(
-                "Several File nodes for %s in project %s, using one of them",
-                path,
-                project_id,
-            )
-        file_uids[path] = file_node.uid
-    return file_uids
