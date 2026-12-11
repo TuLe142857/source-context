@@ -3,16 +3,23 @@
 Steps, in order (``execute_repository_indexing_pipeline``):
 
 1. ``checkout_source``: clone or update the branch and check out the job's commit.
-2. ``store_code_graph``: per project, parse every source file to UAST and save it to Neo4j,
+2. ``start_project_build``: per project, a temporary ``ProjectNodeModel`` (negative ``uid``,
+   status ``building``) that every later step writes under. Readers keep seeing the graph in
+   use until step 8.
+3. ``store_code_graph``: per project, parse every source file to UAST and save it to Neo4j,
    its source to S3. Returns ``{path: file_uid}`` of the files saved in this run.
-3. ``run_scip_indexer``: per project, SCIP index of the checked out source, if the language
+4. ``run_scip_indexer``: per project, SCIP index of the checked out source, if the language
    has an indexer.
-4. ``build_call_graph``: per project, ``REFERENCE_TO`` edges from the SCIP index.
-5. ``build_api_map``: per project, API endpoints and calls.
-6. ``build_embeddings``: per project, vectors in Qdrant and node summaries in Neo4j.
-7. ``finalize``: mark the projects indexed at the job's commit and the job SUCCESS.
+5. ``build_call_graph``: per project, ``REFERENCE_TO`` edges from the SCIP index.
+6. ``build_api_map``: per project, API endpoints and calls.
+7. ``build_embeddings``: per project, vectors in Qdrant and node summaries in Neo4j.
+8. ``publish_project_builds``: swap every new graph in, in one transaction.
+9. ``finalize``: mark the projects indexed at the job's commit and the job SUCCESS.
 
-Steps 4 and 5 read file sources from S3, not from the checkout. Only steps 2 and 3 need it.
+When a step fails, the job's graphs are marked ``failed`` and the graphs in use stay as they
+were; a separate garbage collector deletes the leftovers (see ``engine/graph/project_build``).
+
+Steps 5 and 6 read file sources from S3, not from the checkout. Only steps 3 and 4 need it.
 """
 
 import asyncio
@@ -34,9 +41,14 @@ from app.embedding.embedding_pipeline import embedding_uast_batch
 from app.embedding.utils import extract_summarizable_nodes, EnrichedNodeData
 from app.enums import IndexingJobStatus
 from app.engine.api_map import build_api_map_for_project
-from app.engine.graph import build_call_graph_for_project, save_file_node
+from app.engine.graph import (
+    build_call_graph_for_project,
+    fail_project_builds,
+    publish_project_builds,
+    save_file_node,
+    start_project_build,
+)
 from app.engine.graph.init_db import ensure_neo4j_schema
-from app.engine.graph.model import ProjectNodeModel
 from app.model.indexing_job import IndexingJob
 from app.model.project import Project
 from app.model.repository import Repository
@@ -54,6 +66,7 @@ PROGRESS_PCT: dict[str, int] = {
     "store_code_graph": 40,
     "analyze_code": 70,
     "build_embeddings": 90,
+    "publish_project_builds": 95,
     "finalize": 100,
 }
 """``IndexingJob.progress_pct`` reached when each step starts; ``analyze_code`` covers
@@ -138,14 +151,15 @@ def list_source_files(project_root: Path) -> list[Path]:
 
 
 def store_code_graph(
-    project_id: int, project_root: Path
+    project_node_uid: int, project_root: Path
 ) -> tuple[dict[str, str], list[UASTNode]]:
     """Parse every source file of a project and save it: UAST to Neo4j, source to S3.
 
     Files of a language without a parser are skipped.
 
     Args:
-        project_id (int): ``uid`` of the project's ``ProjectNodeModel``, created when missing.
+        project_node_uid (int): ``uid`` of the job's temporary ``ProjectNodeModel`` of the
+            project, from ``start_project_build``.
         project_root (Path): Directory of the project inside the checkout.
 
     Returns:
@@ -162,14 +176,11 @@ def store_code_graph(
 
     files = list_source_files(project_root)
     logger.info(
-        "Storing code graph of project_id=%d from %s: %d files",
-        project_id,
+        "Storing code graph %d from %s: %d files",
+        project_node_uid,
         project_root,
         len(files),
     )
-
-    if ProjectNodeModel.nodes.get_or_none(uid=project_id) is None:
-        ProjectNodeModel(uid=project_id).save()
 
     file_uids: dict[str, str] = {}
     file_roots: list[UASTNode] = []
@@ -185,14 +196,12 @@ def store_code_graph(
 
         source = file.read_bytes()
         root = converter.convert(parser.parse(source), source, relative_path)
-        save_file_node(root, project_id, source)
+        save_file_node(root, project_node_uid, source)
         file_uids[relative_path] = root.id
         file_roots.append(root)
         logger.debug("Stored %s", relative_path)
 
-    logger.info(
-        "Code graph of project_id=%d stored: %d files", project_id, len(file_uids)
-    )
+    logger.info("Code graph %d stored: %d files", project_node_uid, len(file_uids))
     return file_uids, file_roots
 
 
@@ -240,12 +249,16 @@ def build_call_graph(
 
 
 def build_api_map(
-    project_id: int, file_uids: dict[str, str], index: scip_pb2.Index | None
+    project_id: int,
+    project_node_uid: int,
+    file_uids: dict[str, str],
+    index: scip_pb2.Index | None,
 ) -> dict[str, int]:
     """API endpoints and calls of a project. Never fails the job: the API map is derived data.
 
     Args:
-        project_id (int): Project ID.
+        project_id (int): Postgres project ID.
+        project_node_uid (int): ``uid`` of the job's temporary ``ProjectNodeModel``.
         file_uids (dict[str, str]): Files saved by ``store_code_graph`` in this run.
         index (scip_pb2.Index | None): SCIP index; ``None`` degrades to same-file resolution.
 
@@ -254,7 +267,7 @@ def build_api_map(
     """
 
     try:
-        return build_api_map_for_project(project_id, file_uids, index)
+        return build_api_map_for_project(project_id, project_node_uid, file_uids, index)
     except Exception:
         logger.exception("API map failed for project_id=%d", project_id)
         return {}
@@ -403,6 +416,17 @@ async def finalize(job: IndexingJob, projects: list[Project], db: AsyncSession) 
     await db.commit()
 
 
+async def _fail_builds(job_id: int, builds: dict[int, int]) -> None:
+    """Mark the job's graphs ``failed``; a failure here is logged, never raised."""
+
+    if not builds:
+        return
+    try:
+        await asyncio.to_thread(fail_project_builds, builds.values())
+    except Exception:
+        logger.exception("IndexingJob %d: cannot mark graphs %s failed", job_id, builds)
+
+
 async def _start_step(job: IndexingJob, db: AsyncSession, step: str) -> None:
     """Record that ``step`` started: ``progress_pct`` from ``PROGRESS_PCT``, committed."""
 
@@ -433,6 +457,8 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
         return
     repo_id = repo.id
     job_commit_sha = job.commit_sha
+    builds: dict[int, int] = {}
+    """Postgres project ID -> ``uid`` of the job's temporary ``ProjectNodeModel``."""
 
     try:
         await _start_step(job, db, "checkout_source")
@@ -447,12 +473,17 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
                 "IndexingJob %d: repository %d has no project.", job_id, repo_id
             )
 
+        for p in projects:
+            builds[p.id] = await asyncio.to_thread(
+                start_project_build, p.id, job_id, job_commit_sha
+            )
+
         await _start_step(job, db, "store_code_graph")
         file_uids: dict[int, dict[str, str]] = {}
         file_roots: dict[int, list[UASTNode]] = {}
         for p in projects:
             file_uids[p.id], file_roots[p.id] = await asyncio.to_thread(
-                store_code_graph, p.id, local_path / p.path
+                store_code_graph, builds[p.id], local_path / p.path
             )
 
         await _start_step(job, db, "analyze_code")
@@ -461,7 +492,9 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
                 run_scip_indexer, str(p.language), local_path / p.path
             )
             await asyncio.to_thread(build_call_graph, p.id, file_uids[p.id], index)
-            await asyncio.to_thread(build_api_map, p.id, file_uids[p.id], index)
+            await asyncio.to_thread(
+                build_api_map, p.id, builds[p.id], file_uids[p.id], index
+            )
 
         await _start_step(job, db, "build_embeddings")
         for p in projects:
@@ -474,6 +507,9 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
                 workspace_id=repo.workspace_id,
             )
 
+        await _start_step(job, db, "publish_project_builds")
+        await asyncio.to_thread(publish_project_builds, builds)
+
         await finalize(job, projects, db)
         logger.info(
             "IndexingJob %d for repo_id=%d (commit %s) completed successfully.",
@@ -484,6 +520,7 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
 
     except Exception as exc:
         logger.exception("IndexingJob %d failed: %s", job_id, exc)
+        await _fail_builds(job_id, builds)
         await db.rollback()
         failed_job = await db.get(IndexingJob, job_id)
         if failed_job is None:

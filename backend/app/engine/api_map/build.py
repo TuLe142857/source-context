@@ -23,13 +23,16 @@ logger = logging.getLogger(__name__)
 
 def build_api_map_for_project(
     project_id: int,
+    project_node_uid: int,
     file_uids: dict[str, str],
     index: scip.Index | None = None,
 ) -> dict[str, int]:
-    """Detect the APIs of one project and replace its API nodes in Neo4j.
+    """Detect the APIs of one project and store them under its project node.
 
     Args:
-        project_id: ``uid`` of the ``ProjectNodeModel`` whose UAST is already in Neo4j.
+        project_id: Postgres ``projects.id``, kept on every API node as ``project_id``.
+        project_node_uid: ``uid`` of the ``ProjectNodeModel`` whose UAST is already in Neo4j
+            and that will own the API nodes: during indexing, the temporary one of the job.
         file_uids: Relative path -> ``FileNodeModel.uid`` of the files saved in this run, so
             stale File nodes left by earlier runs are never picked up.
         index: SCIP index of the project; ``None`` degrades to same-file resolution.
@@ -44,7 +47,7 @@ def build_api_map_for_project(
         read_index(index) if index is not None else None,
     )
     detections = detect_apis(ctx)
-    save_detections(ctx, detections)
+    save_detections(ctx, project_node_uid, detections)
     summary = summarize(detections)
     logger.info("API map for project %s: %s", project_id, summary)
     return summary

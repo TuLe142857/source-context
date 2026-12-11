@@ -288,6 +288,24 @@ async def resolve_accessible_project_ids(
     return list((await db.scalars(stmt)).all())
 
 
+def _assert_graph_in_use(project_id: int | None, kind: str, uid: str) -> None:
+    """Reject ids of a graph readers must not see.
+
+    A ``ProjectNodeModel`` has a negative ``uid`` unless it is the graph in use: the ids
+    belong to an older index, replaced since, or to one still being built.
+
+    Raises:
+        AppException: 404 when ``project_id`` is negative.
+    """
+
+    if project_id is not None and project_id < 0:
+        raise AppException(
+            error_code=ErrorCode.RESOURCE_NOT_FOUND,
+            message=f"{kind} '{uid}' belongs to an outdated index of its project. "
+            "Search for it again to get its current id.",
+        )
+
+
 async def assert_file_access(
     db: AsyncSession,
     user: User,
@@ -312,6 +330,7 @@ async def assert_file_access(
     """
     file_node = graph_service.get_file_node(file_id)
     project_id = graph_service.get_file_project_id(file_id)
+    _assert_graph_in_use(project_id, "File", file_id)
     if project_id is None:
         raise AppException(
             error_code=ErrorCode.FORBIDDEN,
@@ -354,6 +373,7 @@ async def assert_node_access(
     """
     target_node = graph_service.get_uast_node(node_id)
     project_id = graph_service.get_node_project_id(node_id)
+    _assert_graph_in_use(project_id, "Node", node_id)
     if project_id is None:
         raise AppException(
             error_code=ErrorCode.FORBIDDEN,

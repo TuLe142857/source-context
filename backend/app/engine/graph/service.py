@@ -200,7 +200,8 @@ class GraphService:
         # Step 1: Exact, Suffix, or Filename match
         cypher = """
         MATCH (p:Project)-[:INCLUDES]->(f:File)
-        WHERE ($has_project_filter = false OR p.uid IN $project_ids)
+        WHERE p.status = 'in_use'
+          AND ($has_project_filter = false OR p.uid IN $project_ids)
           AND (
             f.uid = $query
             OR f.relative_path = $query
@@ -222,7 +223,8 @@ class GraphService:
         if not file_nodes:
             fallback_cypher = """
             MATCH (p:Project)-[:INCLUDES]->(f:File)
-            WHERE ($has_project_filter = false OR p.uid IN $project_ids)
+            WHERE p.status = 'in_use'
+              AND ($has_project_filter = false OR p.uid IN $project_ids)
               AND (
                 toLower(f.name) CONTAINS toLower($query)
                 OR toLower(f.relative_path) CONTAINS toLower($query)
@@ -408,7 +410,8 @@ class GraphService:
 
         cypher = """
         MATCH (p:Project)-[:INCLUDES]->(f:File)-[:DECLARE]->()-[:PARENT_OF*0..]->(d:Definition)
-        WHERE ($has_project_filter = false OR p.uid IN $project_ids)
+        WHERE p.status = 'in_use'
+          AND ($has_project_filter = false OR p.uid IN $project_ids)
           AND ($has_file_filter = false OR f.relative_path = $file_query OR f.relative_path ENDS WITH ('/' + $file_query) OR f.name = $file_query)
           AND (d.name = $symbol OR toLower(d.name) = toLower($symbol))
         RETURN d, f

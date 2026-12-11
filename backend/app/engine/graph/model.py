@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from enum import StrEnum
+
 from neomodel import (
     StructuredNode,
     StringProperty,
     IntegerProperty,
+    DateTimeProperty,
     RelationshipFrom,
     RelationshipTo,
     ArrayProperty,
@@ -30,21 +33,56 @@ import app.infra.neo4j  # noqa: F401  (connects neomodel to the shared driver)
 from typing import Self, Any
 
 
+class ProjectGraphStatus(StrEnum):
+    """Lifecycle of a ``ProjectNodeModel``, see ``app/engine/graph/project_build.py``."""
+
+    BUILDING = "building"
+    """Being written by an indexing job; invisible to readers."""
+    IN_USE = "in_use"
+    """The graph readers see; its ``uid`` is the Postgres ``projects.id``."""
+    RETIRED = "retired"
+    """Replaced by a newer graph; waiting for garbage collection."""
+    FAILED = "failed"
+    """Its indexing job failed; waiting for garbage collection."""
+
+
 class ProjectNodeModel(StructuredNode):
     """Root of a project's code graph.
 
-    Workspace / repository / branch info lives in Postgres only; ``uid`` is the
-    Postgres ``projects.id`` and links the graph back to it.
+    Workspace / repository / branch info lives in Postgres only. Only the graph readers see,
+    the one ``IN_USE``, has the Postgres ``projects.id`` as ``uid``; every other graph of the
+    project (being built, retired, failed) has a random negative ``uid`` and keeps the
+    Postgres id in ``project_id``. Readers start from ``Project {uid: <projects.id>}``, so
+    they never see a graph that is not in use.
     """
 
     __label__ = "Project"
 
     uid: int = IntegerProperty(required=True, unique_index=True)  # type: ignore[assignment]
+    """Postgres ``projects.id`` when ``IN_USE``, else a random negative number."""
+
+    status: str = StringProperty(index=True)  # type: ignore[assignment]
+    """A ``ProjectGraphStatus``."""
+
+    project_id: int | None = IntegerProperty(index=True)  # type: ignore[assignment]
+    """Postgres ``projects.id``, whatever the status."""
+
+    job_id: int | None = IntegerProperty()  # type: ignore[assignment]
+    """``IndexingJob.id`` that built this graph."""
+
+    started_at = DateTimeProperty()
+    """When the indexing job started building this graph. A graph only replaces an older one."""
+
+    published_at = DateTimeProperty()
+    """When this graph became ``IN_USE``."""
+
+    retired_at = DateTimeProperty()
+    """When a newer graph replaced this one."""
 
     name: str = StringProperty()  # type: ignore[assignment]
 
     commit_hash: str = StringProperty()  # type: ignore[assignment]
-    """Commit hash of this branch"""
+    """Commit the graph was built from."""
 
     relative_path: str = StringProperty()  # type: ignore[assignment]
     """path from repository root"""
@@ -390,8 +428,9 @@ class ApiNodeModel(StructuredNode):
     and ``ApiCallNodeModel`` (consumer side) are abstract too, and each protocol adds one concrete
     class per role, which pins ``protocol`` with a default.
 
-    An API node belongs to exactly one project, through ``EXPOSES_API`` or ``HAS_API_CALL``;
-    ``project_id`` repeats that owner so cross-project queries can filter by workspace. Edges from
+    An API node belongs to exactly one project graph, through ``EXPOSES_API`` or
+    ``HAS_API_CALL``; ``project_id`` is that project's Postgres id, so cross-project queries can
+    filter by workspace. Edges from
     UAST nodes only anchor the API in code and may be missing, e.g. for an endpoint read from an
     OpenAPI file.
     """
@@ -403,7 +442,8 @@ class ApiNodeModel(StructuredNode):
     detection holds a deterministic identity here to merge duplicate detections."""
 
     project_id: int = IntegerProperty(required=True, index=True)  # type: ignore[assignment]
-    """``uid`` of the owning ``ProjectNodeModel``."""
+    """Postgres ``projects.id`` of the owning project; not the ``uid`` of the
+    ``ProjectNodeModel``, which is temporary while the graph is built."""
 
     protocol: str = StringProperty(required=True)  # type: ignore[assignment]
     """``rest``, ``grpc``, ``graphql``... Pinned by each concrete class, never passed by hand."""

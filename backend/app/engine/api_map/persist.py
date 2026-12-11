@@ -19,10 +19,8 @@ logger = logging.getLogger(__name__)
 type AnchorKey = tuple[str, int, int, str]
 """``(path, start_byte, end_byte, node_type)``: endpoints hang on ``function``, calls on ``call``."""
 
-_DELETE = "MATCH (a:Api {project_id: $project_id}) DETACH DELETE a"
-
 _OWN = """
-MATCH (p:Project {uid: $project_id})
+MATCH (p:Project {uid: $project_node_uid})
 UNWIND $rows AS row
 MATCH (a:Api {uid: row.api})
 MERGE (p)-[:%s]->(a)
@@ -42,20 +40,21 @@ RETURN DISTINCT n.uid, n.start_byte, n.end_byte, n.node_type
 """
 
 
-def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
-    """Replace the project's API nodes, then connect them to the project and to their anchors.
+def save_detections(
+    ctx: ApiMapContext, project_node_uid: int, detections: list[Detection]
+) -> None:
+    """Save the API nodes, then connect them to their project node and to their anchors.
 
-    Deleting and recreating drops endpoints removed from the code and anchors left on UAST nodes
-    of an earlier run. Detections arrive with their deterministic identity as ``uid`` (used to
-    merge duplicates); each node is given a random uid here, so API uids change on every run,
-    like the uids of UAST nodes.
+    The project node is a fresh graph built by the indexing job, so there are no API nodes of an
+    earlier run to delete: they stay with the graph they belong to. Detections arrive with their
+    deterministic identity as ``uid`` (used to merge duplicates); each node is given a random uid
+    here, so API uids change on every run, like the uids of UAST nodes.
     """
 
     anchor_uids = _anchor_uids(ctx, detections)
     rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
     unanchored = 0
     with db.transaction:
-        db.cypher_query(_DELETE, {"project_id": ctx.project_id})
         for node, anchor in detections:
             node.uid = uuid.uuid4().hex
             node.save()
@@ -78,7 +77,8 @@ def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
         for rel in ("EXPOSES_API", "HAS_API_CALL"):
             if rows[rel]:
                 db.cypher_query(
-                    _OWN % rel, {"project_id": ctx.project_id, "rows": rows[rel]}
+                    _OWN % rel,
+                    {"project_node_uid": project_node_uid, "rows": rows[rel]},
                 )
         for rel in ("HANDLES_API", "MAKES_API_CALL"):
             if rows[rel]:

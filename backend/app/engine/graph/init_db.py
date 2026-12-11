@@ -14,6 +14,10 @@ NEO4J_SCHEMA_STATEMENTS: list[str] = [
     # Performance indexes
     "CREATE INDEX node_file_uid_idx IF NOT EXISTS FOR (n:Node) ON (n.file_node_uid)",
     "CREATE INDEX node_name_idx IF NOT EXISTS FOR (n:Node) ON (n.name)",
+    "CREATE INDEX project_status_idx IF NOT EXISTS FOR (p:Project) ON (p.status)",
+    "CREATE INDEX project_project_id_idx IF NOT EXISTS FOR (p:Project) ON (p.project_id)",
+    # Data migration: graphs written before ProjectNodeModel.status existed are in use.
+    "MATCH (p:Project) WHERE p.status IS NULL SET p.status = 'in_use', p.project_id = p.uid",
 ]
 
 

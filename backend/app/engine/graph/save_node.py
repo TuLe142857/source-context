@@ -19,14 +19,15 @@ from .source_code import upload_source_code
 
 def save_file_node(
     uast_root: UASTNode,
-    project_id: int,
+    project_node_uid: int,
     source_bytes: bytes | None = None,
 ) -> FileNodeModel:
     """
 
     Args:
         uast_root: UAST container node for one source file (`kind == "file"`).
-        project_id:
+        project_node_uid: ``uid`` of the ``ProjectNodeModel`` the file goes under: during
+            indexing, the temporary one of the job (see ``project_build``).
         source_bytes: source file as bytes or none. Uploaded to S3 through
             ``source_code.upload_source_code`` unless ``None`` or empty.
     Returns:
@@ -47,7 +48,9 @@ def save_file_node(
     source_code_key = upload_source_code(source_bytes) if source_bytes else None
 
     with db.transaction:
-        project_node: ProjectNodeModel = ProjectNodeModel.nodes.get(uid=project_id)
+        project_node: ProjectNodeModel = ProjectNodeModel.nodes.get(
+            uid=project_node_uid
+        )
 
         file_node: FileNodeModel = FileNodeModel(
             uid=uast_root.id,

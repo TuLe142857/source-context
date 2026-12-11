@@ -204,8 +204,9 @@ MATCH (n)-[:REFERENCE_TO]->(n) RETURN count(n);
 
 - `DECLARE` links a file only to its **top-level** nodes, so `_load_file_nodes` reaches
   the rest with `-[:DECLARE]->()-[:PARENT_OF*0..]->(n:Node)`.
-- `ProjectNodeModel.uid` is a `StringProperty` while the pipeline passes an `int`.
-  neomodel stores it as text, so raw Cypher must match on `str(project_id)`.
+- The call graph is built under the job's temporary `ProjectNodeModel` (negative `uid`,
+  status `building`) and only becomes visible when the job swaps it in; see
+  [project_build.py](../app/engine/graph/project_build.py). It never reads the graph in use.
 - Files present in Neo4j but absent from the index, and files whose source is not in S3
   (no `source_code_key`, e.g. empty files, or a failed download), are skipped with a log line. A partial graph is more useful than a failed build.
 - `local N` symbols are scoped to one document; `read_index` already qualifies them with
