@@ -5,7 +5,6 @@ help:
 	@echo "TARGET:"
 	@echo "  build-sandbox"
 	@echo "  build-sandbox-python"
-	@echo "  build-sandbox-java"
 	@echo "  build-sandbox-node"
 	@echo "  help"
 
@@ -19,12 +18,6 @@ build-sandbox-python:
 	docker build -f python.Dockerfile -t sandbox/python313:latest  --build-arg PY_VERSION=3.13 .
 	docker build -f python.Dockerfile -t sandbox/python314:latest  --build-arg PY_VERSION=3.14 .
 # 	docker build -f python.Dockerfile -t sandbox/python315:latest  --build-arg PY_VERSION=3.15 .
-
-build-sandbox-java:
-	@echo Note: Currently java docker sandbox not completed yet.
-#	docker build -f java.Dockerfile -t sandbox/java17:latest --build-arg JAVA_VERSION=17 .
-#	docker build -f java.Dockerfile -t sandbox/java21:latest --build-arg JAVA_VERSION=21 .
-#	docker build -f java.Dockerfile -t sandbox/java25:latest --build-arg JAVA_VERSION=25 .
 
 build-sandbox-node:
 	docker build -f node.Dockerfile -t sandbox/node22:latest --build-arg NODE_VERSION=22 .
