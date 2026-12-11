@@ -4,7 +4,7 @@ from mcp.server import MCPServer
 from pydantic import Field
 
 
-def register_prompts(mcp: MCPServer):
+def register_prompts(mcp: MCPServer) -> None:
     @mcp.prompt(
         description="Use when refactor code. Look for object(function, class, ...) usage to detect refactor effect"
     )
@@ -16,7 +16,7 @@ def register_prompts(mcp: MCPServer):
         change_description: Annotated[
             str, Field(description="Optional description of the change you intend to make.")
         ] = "",
-    ):
+    ) -> str:
         change_note = f"\nIntended change: {change_description}\n" if change_description else ""
         project_note = f" in project '{project}'" if project else ""
 
@@ -34,14 +34,14 @@ Step 2: Understand the Current Implementation:
  - Call `get_node_content` on the target node to review its current signature and behavior.
 
 Step 3: Assess the Blast Radius:
- - Call `find_node_usages` on the target node to list every node that calls or references it. This is the primary \
- signal for how risky the change is - the more usages, the wider the blast radius.
- - For each usage that could be affected (e.g. call sites depending on a changed signature, return type, or \
- behavior), inspect it with `get_node_content` or `get_file_content` to understand exactly how the target is used.
+ - Call `get_callers` on the target node (with `workspace_id`) to get direct 1-level callers along with their \
+ raw source code and `caller_count`.
+ - Inspect each caller's `raw_code` to see whether the change propagates beyond that caller; if it does and \
+ `caller_count > 0`, call `get_callers(workspace_id=..., node_id=caller.node_id)` to expand level 2.
 
 Step 4: Check Internal Dependencies (if the change affects internal logic):
- - Call `find_node_callees` on the target node to see what it depends on, so you don't break assumptions the \
- target relies on.
+ - Call `get_callees` on the target node (with `workspace_id`) to inspect direct 1-level callees with their raw code, \
+ or `get_call_hierarchy` for a multi-level overview of upstream and downstream flow.
 
 Step 5: Summarize:
  - List every affected file/node found in Step 3.

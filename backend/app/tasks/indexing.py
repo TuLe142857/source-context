@@ -300,8 +300,8 @@ async def build_vector_embeddings_stage(
 
     candidate_tuples: list[tuple[UASTNode, UASTNode, Path]] = []
     for root_node in file_roots:
-        file_path_str = getattr(root_node, "file_path", None) or ""
-        file_path = project_root / file_path_str if file_path_str else project_root
+        file_path_str = getattr(root_node, "path", None) or root_node.name or ""
+        file_path = Path(file_path_str) if file_path_str else project_root
 
         summarizable_nodes = extract_summarizable_nodes(root_node)
         for target_node in summarizable_nodes:

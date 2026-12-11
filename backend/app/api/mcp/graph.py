@@ -1,7 +1,8 @@
 import logging
+from typing import Any, Literal
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
 from app.core import ErrorCode
 from app.api.deps import CurrentAgent
@@ -20,6 +21,7 @@ from app.services.access_control import (
     assert_project_access,
     resolve_accessible_project_ids,
     resolve_workspace_project_ids,
+    resolve_workspace_project_repo_map,
 )
 
 logger = logging.getLogger(__name__)
@@ -54,53 +56,183 @@ class FileStructureResult(BaseModel):
     structure: list[FileStructureNode] = []
 
 
-class NodeUsageItem(BaseModel):
-    caller_id: str
-    caller_name: str | None = None
-    caller_kind: str | None = None
-    caller_signature: str | None = None
+class SymbolCodeInfo(BaseModel):
+    """Target symbol metadata and raw source code for 1-level graph lookups."""
+
+    node_id: str
+    repository_id: int | None = None
     file_path: str | None = None
-    file_id: str | None = None
-    start_row: int | None = None
-    end_row: int | None = None
-    call_lines: list[int] = []
-    docstring: str | None = None
-    summary: str | None = None
-
-
-class NodeCalleeItem(BaseModel):
-    callee_id: str
-    callee_name: str | None = None
-    callee_kind: str | None = None
-    callee_signature: str | None = None
-    file_path: str | None = None
-    file_id: str | None = None
-    start_row: int | None = None
-    end_row: int | None = None
-    call_lines: list[int] = []
-    docstring: str | None = None
-    summary: str | None = None
-
-
-class TargetSymbolInfo(BaseModel):
-    id: str
     name: str | None = None
-    kind: str | None = None
-    signature: str | None = None
-    file_path: str | None = None
-    file_id: str | None = None
     start_row: int | None = None
     end_row: int | None = None
-    docstring: str | None = None
+    api_endpoints: list[str] | None = None
+    raw_code: str | None = None
+
+
+class CallerItem(BaseModel):
+    """Direct (1-level) caller of a target symbol.
+
+    Callers with ``caller_count > 0`` or API endpoint handlers (``api_endpoints``)
+    include ``raw_code`` so the agent can judge level-2 propagation or inspect route
+    handling; non-API leaf callers (``caller_count == 0``) omit ``raw_code`` and
+    provide ``summary`` (summary/docstring/signature) instead.
+    ``repository_id`` is populated only when it differs from ``target.repository_id``.
+    """
+
+    node_id: str
+    repository_id: int | None = None
+    file_path: str | None = None
+    name: str | None = None
+    start_row: int | None = None
+    end_row: int | None = None
+    call_lines: list[int] | None = None
+    caller_count: int = 0
+    api_endpoints: list[str] | None = None
+    summary: str | None = None
+    raw_code: str | None = None
+
+
+class GetCallersResponse(BaseModel):
+    """Response payload for the 1-level ``get_callers`` endpoint."""
+
+    workspace_id: int
+    target: SymbolCodeInfo
+    total_callers: int = 0
+    callers: list[CallerItem] = Field(default_factory=list)
+
+
+class CalleeItem(BaseModel):
+    """Direct (1-level) callee of a target symbol with its raw source code.
+
+    ``repository_id`` is populated only when it differs from ``target.repository_id``.
+    """
+
+    node_id: str
+    repository_id: int | None = None
+    file_path: str | None = None
+    name: str | None = None
+    start_row: int | None = None
+    end_row: int | None = None
+    call_lines: list[int] | None = None
+    callee_count: int = 0
+    api_endpoints: list[str] | None = None
+    raw_code: str = ""
+
+
+class GetCalleesResponse(BaseModel):
+    """Response payload for the 1-level ``get_callees`` endpoint."""
+
+    workspace_id: int
+    target: SymbolCodeInfo
+    total_callees: int = 0
+    callees: list[CalleeItem] = Field(default_factory=list)
+
+
+class HierarchyTargetInfo(BaseModel):
+    """Minimal target metadata for ``get_call_hierarchy``."""
+
+    node_id: str
+    name: str | None = None
+    repository_id: int | None = None
+    file: str | None = None
+    api_endpoints: list[str] | None = None
     summary: str | None = None
 
 
-class ImpactAnalysisResponse(BaseModel):
-    target: TargetSymbolInfo
-    usages: list[NodeUsageItem] = []
-    callees: list[NodeCalleeItem] = []
-    files_affected: list[str] = []
-    total_usages: int = 0
+class HierarchyNode(BaseModel):
+    """Minimal node metadata in a multi-level call hierarchy tree."""
+
+    node_id: str
+    name: str | None = None
+    repository_id: int | None = None
+    file: str | None = None
+    call_lines: list[int] | None = None
+    api_endpoints: list[str] | None = None
+    summary: str | None = None
+    seen_above: bool | None = None
+    children: list["HierarchyNode"] | None = None
+
+
+class HierarchyBranch(BaseModel):
+    """One direction (incoming or outgoing) of a multi-level call hierarchy."""
+
+    total_nodes: int = 0
+    truncated: bool = False
+    tree: list[HierarchyNode] = Field(default_factory=list)
+
+
+class GetCallHierarchyResponse(BaseModel):
+    """Response payload for the multi-level ``get_call_hierarchy`` endpoint."""
+
+    workspace_id: int
+    direction: Literal["both", "incoming", "outgoing"]
+    depth: int
+    target: HierarchyTargetInfo
+    incoming: HierarchyBranch | None = None
+    outgoing: HierarchyBranch | None = None
+
+
+def _format_file_loc(file_path: str | None, start_row: int | None) -> str | None:
+    """Format a compact ``path:line`` location string for hierarchy metadata."""
+    if not file_path:
+        return None
+    if start_row is not None:
+        return f"{file_path}:{start_row}"
+    return file_path
+
+
+def _slice_file_lines(
+    content: str,
+    line_start: int | None,
+    line_end: int | None,
+) -> str:
+    """Slice text content to an optional 1-based inclusive line range.
+
+    Args:
+        content (str): Full file text content.
+        line_start (int | None): Optional 1-based start line (inclusive).
+        line_end (int | None): Optional 1-based end line (inclusive).
+
+    Returns:
+        str: Sliced lines joined by newlines, or the original content when
+            neither bound is provided.
+    """
+    if line_start is None and line_end is None:
+        return content
+    lines = content.splitlines()
+    start_idx = max(0, (line_start or 1) - 1)
+    end_idx = line_end if line_end is not None else len(lines)
+    if end_idx < start_idx:
+        return ""
+    return "\n".join(lines[start_idx:end_idx])
+
+
+def _to_hierarchy_node(
+    raw: dict[str, Any],
+    project_to_repo: dict[int, int],
+    target_repo_id: int | None = None,
+) -> HierarchyNode:
+    """Convert a raw hierarchy tree node dictionary into a ``HierarchyNode``."""
+    project_id = raw.get("project_id")
+    node_repo_id = (
+        project_to_repo.get(int(project_id)) if project_id is not None else None
+    )
+    children = [
+        _to_hierarchy_node(child, project_to_repo, target_repo_id)
+        for child in raw.get("children", [])
+    ]
+    api_endpoints = raw.get("api_endpoints") or None
+    return HierarchyNode(
+        node_id=str(raw["node_id"]),
+        name=raw.get("name"),
+        repository_id=(node_repo_id if node_repo_id != target_repo_id else None),
+        file=_format_file_loc(raw.get("file_path"), raw.get("start_row")),
+        call_lines=raw.get("call_lines") or None,
+        api_endpoints=api_endpoints,
+        summary=raw.get("summary"),
+        seen_above=True if raw.get("seen_above") else None,
+        children=children or None,
+    )
 
 
 async def _resolve_target_symbol(
@@ -396,6 +528,12 @@ async def resolve_file_content(
     user: CurrentAgent,
     file: str | None = None,
     file_id: str | None = None,
+    line_start: int | None = Query(
+        default=None, ge=1, description="Optional 1-based start line (inclusive)."
+    ),
+    line_end: int | None = Query(
+        default=None, ge=1, description="Optional 1-based end line (inclusive)."
+    ),
     repository_id: int | None = None,
     workspace_id: int | None = None,
     project_id: int | None = None,
@@ -425,7 +563,11 @@ async def resolve_file_content(
 
     content_bytes = graph_service.get_file_content(file_nodes[0].uid)
     content_str = (
-        content_bytes.decode("utf-8", errors="replace")
+        _slice_file_lines(
+            content_bytes.decode("utf-8", errors="replace"),
+            line_start=line_start,
+            line_end=line_end,
+        )
         if content_bytes is not None
         else None
     )
@@ -447,10 +589,25 @@ async def get_file_contents(
     graph_service: GraphServiceDep,
     db: DBSession,
     user: CurrentAgent,
+    line_start: int | None = Query(
+        default=None, ge=1, description="Optional 1-based start line (inclusive)."
+    ),
+    line_end: int | None = Query(
+        default=None, ge=1, description="Optional 1-based end line (inclusive)."
+    ),
 ) -> APIResponse:
     await assert_file_access(db, user, graph_service, file_id)
-    res = graph_service.get_file_content(file_id)
-    return APIResponse.ok(res)
+    content_bytes = graph_service.get_file_content(file_id)
+    content_str = (
+        _slice_file_lines(
+            content_bytes.decode("utf-8", errors="replace"),
+            line_start=line_start,
+            line_end=line_end,
+        )
+        if content_bytes is not None
+        else None
+    )
+    return APIResponse.ok(content_str)
 
 
 @router.get(
@@ -475,16 +632,16 @@ async def get_unused_nodes_in_file(
 
 
 @router.get(
-    "/nodes/impact",
-    summary="Analyze the impact of modifying a symbol (callers, callees, and affected files)",
-    response_model=ResponseSuccessSchema[ImpactAnalysisResponse],
+    "/nodes/callers",
+    summary="Get direct (1-level) callers of a symbol or node with raw source code",
+    response_model=ResponseSuccessSchema[GetCallersResponse],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
         ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
     ),
 )
-async def analyze_symbol_impact(
+async def get_symbol_callers(
     graph_service: GraphServiceDep,
     code_retriever: CodeRetrieverDep,
     db: DBSession,
@@ -492,15 +649,23 @@ async def analyze_symbol_impact(
     workspace_id: int = Query(
         ...,
         ge=1,
-        description="Workspace ID to scope impact analysis (required).",
+        description="Workspace ID to scope caller lookup (required).",
     ),
     symbol: str | None = None,
     node_id: str | None = None,
     file: str | None = None,
     repository_id: int | None = None,
     project_id: int | None = None,
+    include_tests: bool = Query(
+        default=False,
+        description="Include callers from test files when True (default False).",
+    ),
+    include_target_code: bool = Query(
+        default=True,
+        description="Include target symbol raw source code (set False if already known).",
+    ),
 ) -> APIResponse:
-    """Analyze the impact of modifying a symbol strictly within a workspace.
+    """Get direct (1-level, non-recursive) callers of a symbol with raw source code.
 
     Args:
         graph_service (GraphServiceDep): Graph service dependency.
@@ -509,19 +674,20 @@ async def analyze_symbol_impact(
         user (CurrentAgent): Current authenticated agent.
         workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
         symbol (str | None, optional): Symbol name. Defaults to None.
-        node_id (str | None, optional): Node ID. Defaults to None.
-        file (str | None, optional): File path or name. Defaults to None.
-        repository_id (int | None, optional): Repository ID filter within the workspace. Defaults to None.
-        project_id (int | None, optional): Project ID filter within the workspace. Defaults to None.
+        node_id (str | None, optional): Direct node UID. Defaults to None.
+        file (str | None, optional): File path or name filter. Defaults to None.
+        repository_id (int | None, optional): Optional repository ID filter to narrow target lookup. Defaults to None.
+        project_id (int | None, optional): Optional project ID filter to narrow target lookup. Defaults to None.
 
     Returns:
-        APIResponse: Impact analysis response with target, usages, callees, and affected files.
+        APIResponse: Target symbol with raw code and its 1-level callers within the workspace.
     """
-    workspace_project_ids = await resolve_workspace_project_ids(
+    project_to_repo = await resolve_workspace_project_repo_map(
         db=db,
         user=user,
         workspace_id=workspace_id,
     )
+    workspace_project_ids = list(project_to_repo.keys())
     if repository_id is not None or project_id is not None:
         target_project_ids = await resolve_workspace_project_ids(
             db=db,
@@ -545,164 +711,129 @@ async def analyze_symbol_impact(
         code_retriever=code_retriever,
     )
 
-    target_info = TargetSymbolInfo(
-        id=target_node.uid,
-        name=target_node.name,
-        kind=getattr(target_node, "kind", target_node.node_type),
-        signature=getattr(target_node, "signature", None),
+    target_project_id = graph_service.get_node_project_id(target_node.uid)
+    target_raw_code, raw_callers = graph_service.get_direct_callers(
+        target_node=target_node,
+        target_file=file_node,
+        project_ids=workspace_project_ids,
+        include_tests=include_tests,
+        include_target_code=include_target_code,
+    )
+
+    target_api_endpoints = graph_service.get_node_api_endpoints(target_node.uid) or None
+    target_repo_id = (
+        project_to_repo.get(target_project_id)
+        if target_project_id is not None
+        else None
+    )
+    target_info = SymbolCodeInfo(
+        node_id=target_node.uid,
+        repository_id=target_repo_id,
         file_path=file_node.relative_path if file_node else None,
-        file_id=file_node.uid if file_node else target_node.file_node_uid,
+        name=target_node.name,
         start_row=target_node.start_row,
         end_row=target_node.end_row,
-        docstring=target_node.docstring,
-        summary=getattr(target_node, "summary", None),
+        api_endpoints=target_api_endpoints,
+        raw_code=target_raw_code or None,
     )
-
-    raw_usages = graph_service.get_rich_usages(
-        target_node.uid, project_ids=workspace_project_ids
-    )
-    usage_items = [NodeUsageItem(**u) for u in raw_usages]
-
-    raw_callees = graph_service.get_rich_callees(
-        target_node.uid, project_ids=workspace_project_ids
-    )
-    callee_items = [NodeCalleeItem(**c) for c in raw_callees]
-
-    files_affected = sorted(list({u.file_path for u in usage_items if u.file_path}))
-
-    return APIResponse.ok(
-        ImpactAnalysisResponse(
-            target=target_info,
-            usages=usage_items,
-            callees=callee_items,
-            files_affected=files_affected,
-            total_usages=len(usage_items),
+    caller_items: list[CallerItem] = []
+    for c in raw_callers:
+        caller_repo_id = (
+            project_to_repo.get(c["project_id"])
+            if c.get("project_id") is not None
+            else None
         )
-    )
-
-
-@router.get(
-    "/nodes/usages",
-    summary="Find rich caller usages of a symbol or node",
-    response_model=ResponseSuccessSchema[list[NodeUsageItem]],
-    responses=build_error_docs(
-        ErrorCode.RESOURCE_NOT_FOUND,
-        ErrorCode.FORBIDDEN,
-        ErrorCode.UNAUTHORIZED,
-    ),
-)
-async def find_symbol_usages(
-    graph_service: GraphServiceDep,
-    code_retriever: CodeRetrieverDep,
-    db: DBSession,
-    user: CurrentAgent,
-    symbol: str | None = None,
-    node_id: str | None = None,
-    file: str | None = None,
-    repository_id: int | None = None,
-    workspace_id: int | None = None,
-    project_id: int | None = None,
-) -> APIResponse:
-    """Find rich caller usages of a symbol or node across accessible projects.
-
-    Args:
-        graph_service (GraphServiceDep): Graph service dependency.
-        code_retriever (CodeRetrieverDep): Code retriever dependency.
-        db (DBSession): Database session.
-        user (CurrentAgent): Current authenticated agent.
-        symbol (str | None, optional): Symbol name. Defaults to None.
-        node_id (str | None, optional): Direct node UID. Defaults to None.
-        file (str | None, optional): File path or name filter. Defaults to None.
-        repository_id (int | None, optional): Repository ID filter. Defaults to None.
-        workspace_id (int | None, optional): Workspace ID filter. Defaults to None.
-        project_id (int | None, optional): Project ID filter. Defaults to None.
-
-    Returns:
-        APIResponse: List of rich caller usage items.
-    """
-    target_project_ids = await resolve_accessible_project_ids(
-        db=db,
-        user=user,
+        caller_items.append(
+            CallerItem(
+                node_id=c["node_id"],
+                repository_id=(
+                    caller_repo_id if caller_repo_id != target_repo_id else None
+                ),
+                file_path=c.get("file_path"),
+                name=c.get("name"),
+                start_row=c.get("start_row"),
+                end_row=c.get("end_row"),
+                call_lines=c.get("call_lines") or None,
+                caller_count=c.get("caller_count", 0),
+                api_endpoints=c.get("api_endpoints") or None,
+                summary=c.get("summary"),
+                raw_code=c.get("raw_code"),
+            )
+        )
+    payload = GetCallersResponse(
         workspace_id=workspace_id,
-        repository_id=repository_id,
-        project_id=project_id,
+        target=target_info,
+        total_callers=len(caller_items),
+        callers=caller_items,
     )
-    scope_project_ids = (
-        await resolve_workspace_project_ids(db=db, user=user, workspace_id=workspace_id)
-        if workspace_id is not None
-        else await resolve_accessible_project_ids(db=db, user=user)
-    )
-    target_node, _ = await _resolve_target_symbol(
-        db=db,
-        user=user,
-        symbol=symbol,
-        node_id=node_id,
-        file=file,
-        project_ids=target_project_ids,
-        workspace_id=workspace_id,
-        graph_service=graph_service,
-        code_retriever=code_retriever,
-    )
-
-    raw_usages = graph_service.get_rich_usages(
-        target_node.uid, project_ids=scope_project_ids
-    )
-    usage_items = [NodeUsageItem(**u) for u in raw_usages]
-    return APIResponse.ok(usage_items)
+    return APIResponse.ok(payload.model_dump(exclude_none=True))
 
 
 @router.get(
     "/nodes/callees",
-    summary="Find rich callees/dependencies of a symbol or node",
-    response_model=ResponseSuccessSchema[list[NodeCalleeItem]],
+    summary="Get direct (1-level) callees of a symbol or node with raw source code",
+    response_model=ResponseSuccessSchema[GetCalleesResponse],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
         ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
     ),
 )
-async def find_symbol_callees(
+async def get_symbol_callees(
     graph_service: GraphServiceDep,
     code_retriever: CodeRetrieverDep,
     db: DBSession,
     user: CurrentAgent,
+    workspace_id: int = Query(
+        ...,
+        ge=1,
+        description="Workspace ID to scope callee lookup (required).",
+    ),
     symbol: str | None = None,
     node_id: str | None = None,
     file: str | None = None,
     repository_id: int | None = None,
-    workspace_id: int | None = None,
     project_id: int | None = None,
+    include_target_code: bool = Query(
+        default=True,
+        description="Include target symbol raw source code (set False if already known).",
+    ),
 ) -> APIResponse:
-    """Find rich callees/dependencies of a symbol or node.
+    """Get direct (1-level, non-recursive) callees of a symbol with raw source code.
 
     Args:
         graph_service (GraphServiceDep): Graph service dependency.
         code_retriever (CodeRetrieverDep): Code retriever dependency.
         db (DBSession): Database session.
         user (CurrentAgent): Current authenticated agent.
+        workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
         symbol (str | None, optional): Symbol name. Defaults to None.
         node_id (str | None, optional): Direct node UID. Defaults to None.
         file (str | None, optional): File path or name filter. Defaults to None.
-        repository_id (int | None, optional): Repository ID filter. Defaults to None.
-        workspace_id (int | None, optional): Workspace ID filter. Defaults to None.
-        project_id (int | None, optional): Project ID filter. Defaults to None.
+        repository_id (int | None, optional): Optional repository ID filter to narrow target lookup. Defaults to None.
+        project_id (int | None, optional): Optional project ID filter to narrow target lookup. Defaults to None.
 
     Returns:
-        APIResponse: List of rich callee items.
+        APIResponse: Target symbol with raw code and its 1-level callees within the workspace.
     """
-    target_project_ids = await resolve_accessible_project_ids(
+    project_to_repo = await resolve_workspace_project_repo_map(
         db=db,
         user=user,
         workspace_id=workspace_id,
-        repository_id=repository_id,
-        project_id=project_id,
     )
-    scope_project_ids = (
-        await resolve_workspace_project_ids(db=db, user=user, workspace_id=workspace_id)
-        if workspace_id is not None
-        else await resolve_accessible_project_ids(db=db, user=user)
-    )
-    target_node, _ = await _resolve_target_symbol(
+    workspace_project_ids = list(project_to_repo.keys())
+    if repository_id is not None or project_id is not None:
+        target_project_ids = await resolve_workspace_project_ids(
+            db=db,
+            user=user,
+            workspace_id=workspace_id,
+            repository_id=repository_id,
+            project_id=project_id,
+        )
+    else:
+        target_project_ids = workspace_project_ids
+
+    target_node, file_node = await _resolve_target_symbol(
         db=db,
         user=user,
         symbol=symbol,
@@ -714,11 +845,205 @@ async def find_symbol_callees(
         code_retriever=code_retriever,
     )
 
-    raw_callees = graph_service.get_rich_callees(
-        target_node.uid, project_ids=scope_project_ids
+    target_project_id = graph_service.get_node_project_id(target_node.uid)
+    target_raw_code, raw_callees = graph_service.get_direct_callees(
+        target_node=target_node,
+        target_file=file_node,
+        project_ids=workspace_project_ids,
+        include_target_code=include_target_code,
     )
-    callee_items = [NodeCalleeItem(**c) for c in raw_callees]
-    return APIResponse.ok(callee_items)
+
+    target_api_endpoints = graph_service.get_node_api_endpoints(target_node.uid) or None
+    target_repo_id = (
+        project_to_repo.get(target_project_id)
+        if target_project_id is not None
+        else None
+    )
+    target_info = SymbolCodeInfo(
+        node_id=target_node.uid,
+        repository_id=target_repo_id,
+        file_path=file_node.relative_path if file_node else None,
+        name=target_node.name,
+        start_row=target_node.start_row,
+        end_row=target_node.end_row,
+        api_endpoints=target_api_endpoints,
+        raw_code=target_raw_code or None,
+    )
+    callee_items: list[CalleeItem] = []
+    for c in raw_callees:
+        callee_repo_id = (
+            project_to_repo.get(c["project_id"])
+            if c.get("project_id") is not None
+            else None
+        )
+        callee_items.append(
+            CalleeItem(
+                node_id=c["node_id"],
+                repository_id=(
+                    callee_repo_id if callee_repo_id != target_repo_id else None
+                ),
+                file_path=c.get("file_path"),
+                name=c.get("name"),
+                start_row=c.get("start_row"),
+                end_row=c.get("end_row"),
+                call_lines=c.get("call_lines") or None,
+                callee_count=c.get("callee_count", 0),
+                api_endpoints=c.get("api_endpoints") or None,
+                raw_code=c.get("raw_code", ""),
+            )
+        )
+    payload = GetCalleesResponse(
+        workspace_id=workspace_id,
+        target=target_info,
+        total_callees=len(callee_items),
+        callees=callee_items,
+    )
+    return APIResponse.ok(payload.model_dump(exclude_none=True))
+
+
+@router.get(
+    "/nodes/call-hierarchy",
+    summary="Get compact multi-level call hierarchy (incoming callers and outgoing callees)",
+    response_model=ResponseSuccessSchema[GetCallHierarchyResponse],
+    responses=build_error_docs(
+        ErrorCode.RESOURCE_NOT_FOUND,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.UNAUTHORIZED,
+    ),
+)
+async def get_symbol_call_hierarchy(
+    graph_service: GraphServiceDep,
+    code_retriever: CodeRetrieverDep,
+    db: DBSession,
+    user: CurrentAgent,
+    workspace_id: int = Query(
+        ...,
+        ge=1,
+        description="Workspace ID to scope call hierarchy traversal (required).",
+    ),
+    symbol: str | None = None,
+    node_id: str | None = None,
+    file: str | None = None,
+    repository_id: int | None = None,
+    project_id: int | None = None,
+    direction: Literal["both", "incoming", "outgoing"] = Query(
+        "both",
+        description="Traversal direction: 'both' (default), 'incoming' (callers), or 'outgoing' (callees).",
+    ),
+    depth: int = Query(
+        3,
+        ge=1,
+        le=5,
+        description="Maximum call levels to traverse per direction (default 3, max 5).",
+    ),
+    max_nodes: int = Query(
+        30,
+        ge=1,
+        le=100,
+        description="Maximum unique nodes collected per direction (default 30, max 100).",
+    ),
+    include_tests: bool = Query(
+        default=False,
+        description="Include test files in call hierarchy when True (default False).",
+    ),
+) -> APIResponse:
+    """Retrieve a compact multi-level call hierarchy around a target symbol.
+
+    Args:
+        graph_service (GraphServiceDep): Graph service dependency.
+        code_retriever (CodeRetrieverDep): Code retriever dependency.
+        db (DBSession): Database session.
+        user (CurrentAgent): Current authenticated agent.
+        workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
+        symbol (str | None, optional): Target symbol name. Defaults to None.
+        node_id (str | None, optional): Direct target node UID. Defaults to None.
+        file (str | None, optional): File path or name filter. Defaults to None.
+        repository_id (int | None, optional): Optional repository ID filter to narrow target lookup. Defaults to None.
+        project_id (int | None, optional): Optional project ID filter to narrow target lookup. Defaults to None.
+        direction (Literal["both", "incoming", "outgoing"], optional): Traversal direction. Defaults to "both".
+        depth (int, optional): Maximum call levels to traverse. Defaults to 3.
+        max_nodes (int, optional): Maximum unique nodes per direction. Defaults to 30.
+
+    Returns:
+        APIResponse: Compact multi-level incoming/outgoing hierarchy metadata.
+    """
+    project_to_repo = await resolve_workspace_project_repo_map(
+        db=db,
+        user=user,
+        workspace_id=workspace_id,
+    )
+    workspace_project_ids = list(project_to_repo.keys())
+    if repository_id is not None or project_id is not None:
+        target_project_ids = await resolve_workspace_project_ids(
+            db=db,
+            user=user,
+            workspace_id=workspace_id,
+            repository_id=repository_id,
+            project_id=project_id,
+        )
+    else:
+        target_project_ids = workspace_project_ids
+
+    target_node, file_node = await _resolve_target_symbol(
+        db=db,
+        user=user,
+        symbol=symbol,
+        node_id=node_id,
+        file=file,
+        project_ids=target_project_ids,
+        workspace_id=workspace_id,
+        graph_service=graph_service,
+        code_retriever=code_retriever,
+    )
+
+    target_project_id = graph_service.get_node_project_id(target_node.uid)
+    raw_hierarchy = graph_service.get_call_hierarchy(
+        target_node=target_node,
+        project_ids=workspace_project_ids,
+        direction=direction,
+        depth=depth,
+        max_nodes=max_nodes,
+        include_tests=include_tests,
+    )
+
+    target_repo_id = (
+        project_to_repo.get(target_project_id)
+        if target_project_id is not None
+        else None
+    )
+    target_info = HierarchyTargetInfo(
+        node_id=target_node.uid,
+        name=target_node.name,
+        repository_id=target_repo_id,
+        file=_format_file_loc(
+            file_node.relative_path if file_node else None,
+            target_node.start_row,
+        ),
+        api_endpoints=raw_hierarchy.get("target_api_endpoints") or None,
+        summary=raw_hierarchy["target_summary"],
+    )
+
+    def _convert_branch(raw_branch: dict[str, Any] | None) -> HierarchyBranch | None:
+        if raw_branch is None:
+            return None
+        return HierarchyBranch(
+            total_nodes=int(raw_branch.get("total_nodes", 0)),
+            truncated=bool(raw_branch.get("truncated", False)),
+            tree=[
+                _to_hierarchy_node(item, project_to_repo, target_repo_id)
+                for item in raw_branch.get("tree", [])
+            ],
+        )
+
+    payload = GetCallHierarchyResponse(
+        workspace_id=workspace_id,
+        direction=direction,
+        depth=depth,
+        target=target_info,
+        incoming=_convert_branch(raw_hierarchy["incoming"]),
+        outgoing=_convert_branch(raw_hierarchy["outgoing"]),
+    )
+    return APIResponse.ok(payload.model_dump(exclude_none=True))
 
 
 @router.get(

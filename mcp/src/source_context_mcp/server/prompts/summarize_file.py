@@ -4,14 +4,14 @@ from mcp.server import MCPServer
 from pydantic import Field
 
 
-def register_prompts(mcp: MCPServer):
+def register_prompts(mcp: MCPServer) -> None:
     @mcp.prompt(description="Summarize file")
     def summarize_file(
         file: Annotated[str, Field(description="File path or file name to summarize.")],
         project: Annotated[
             str, Field(description="Project name the file belongs to, to help locate it if the path is ambiguous.")
         ] = "",
-    ):
+    ) -> str:
         project_note = f" in project '{project}'" if project else ""
 
         return f"""
@@ -29,5 +29,5 @@ Step 2: Inspect Structure (Token-Efficient Approach):
 Step 3: Summarize:
  - State the file's purpose and its role within the project.
  - List its main classes/functions and what each one does, at a high level.
- - Note any notable dependencies or relationships to other parts of the codebase (use `find_node_usages` or \
- `find_node_callees` on specific nodes only if that context is needed)."""
+ - Note any notable dependencies or relationships to other parts of the codebase (use `get_call_hierarchy`, \
+ `get_callers`, or `get_callees` on specific nodes only if that context is needed)."""

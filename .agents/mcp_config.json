@@ -1,38 +1,67 @@
 {
     "mcpServers": {
         "source-context": {
-            "command": "uvx",
+            "command": "uv",
             "args": [
+                "--directory",
+                "/home/huuhieu/projects/source-context/mcp",
+                "run",
+                "--no-sync",
                 "source-context-mcp",
                 "run"
             ],
+            "disabled": false,
             "tools": {
-                "search_code_snippets": {
+                "find_unused_nodes_in_file": {
+                    "eager": false
+                },
+                "find_unused_nodes_in_project": {
+                    "eager": false
+                },
+                "get_call_hierarchy": {
                     "eager": true
                 },
-                "search_symbols_metadata": {
+                "get_callees": {
                     "eager": true
                 },
-                "search_in_repo_and_branch": {
-                    "eager": true
-                },
-                "get_file_structure": {
-                    "eager": true
-                },
-                "analyze_impact": {
-                    "eager": true
-                },
-                "find_node_usages": {
-                    "eager": true
-                },
-                "find_node_callees": {
+                "get_callers": {
                     "eager": true
                 },
                 "get_file_content": {
                     "eager": true
                 },
-                "find_unused_nodes_in_file": {
+                "get_file_structure": {
                     "eager": true
+                },
+                "get_node_content": {
+                    "eager": false
+                },
+                "get_node_info": {
+                    "eager": false
+                },
+                "list_api_calls_in_project": {
+                    "eager": false
+                },
+                "list_api_endpoints_in_project": {
+                    "eager": false
+                },
+                "list_files_in_project": {
+                    "eager": false
+                },
+                "list_resources": {
+                    "eager": false
+                },
+                "search_code_snippets": {
+                    "eager": true
+                },
+                "search_in_repository": {
+                    "eager": false
+                },
+                "search_in_workspace": {
+                    "eager": false
+                },
+                "search_symbols_metadata": {
+                    "eager": false
                 }
             }
         }

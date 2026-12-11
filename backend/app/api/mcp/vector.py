@@ -29,6 +29,7 @@ async def search_repository(
         repository_id=repository_id,
         query=request.query,
         top_k=request.top_k,
+        include_tests=request.include_tests,
     )
     return APIResponse.ok(data=results)
 
@@ -53,5 +54,6 @@ async def search_workspace(
         workspace_id=workspace_id,
         query=request.query,
         top_k=request.top_k,
+        include_tests=request.include_tests,
     )
     return APIResponse.ok(data=results)
