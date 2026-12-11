@@ -12,12 +12,11 @@ project change; Files, Nodes and API nodes hang under them and move along.
 
 When the job fails, ``fail_project_builds`` marks its graphs ``failed``.
 
-Nothing here deletes data. A separate garbage collector removes, with their Files, Nodes and
-API nodes:
-
-* ``retired`` and ``failed`` graphs;
-* ``building`` graphs whose ``job_id`` is no longer ``PROCESSING`` (the worker died);
-* ``in_use`` graphs whose ``uid`` is no longer a Postgres project.
+Nothing here deletes data. The garbage collector (``app/engine/graph/gc.py``, run by
+``collect_garbage_task``) removes ``retired`` and ``failed`` graphs with their Files, Nodes
+and API nodes. Not collected yet: ``building`` graphs whose ``job_id`` is no longer
+``PROCESSING`` (the worker died), and ``in_use`` graphs whose ``uid`` is no longer a Postgres
+project.
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ graphs written before ``started_at`` existed count as older than any build."""
 
 _FAIL = """
 MATCH (p:Project {status: $building}) WHERE p.uid IN $build_uids
-SET p.status = $failed
+SET p.status = $failed, p.failed_at = $now
 """
 
 
@@ -64,7 +63,7 @@ def _temporary_uid() -> int:
     return -secrets.randbits(62) - 1
 
 
-def _now() -> float:
+def now_timestamp() -> float:
     """Current time as ``DateTimeProperty`` stores it: seconds since the epoch, UTC."""
 
     return datetime.now(UTC).timestamp()
@@ -104,7 +103,7 @@ def publish_project_builds(builds: dict[int, int]) -> None:
         StaleBuildError: when one project cannot be swapped; nothing is swapped then.
     """
 
-    now = _now()
+    now = now_timestamp()
     with db.transaction:
         for project_id, build_uid in builds.items():
             rows, _ = db.cypher_query(
@@ -140,5 +139,6 @@ def fail_project_builds(build_uids: Iterable[int]) -> None:
             "build_uids": list(build_uids),
             "building": ProjectGraphStatus.BUILDING.value,
             "failed": ProjectGraphStatus.FAILED.value,
+            "now": now_timestamp(),
         },
     )

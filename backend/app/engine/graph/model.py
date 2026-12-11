@@ -79,6 +79,9 @@ class ProjectNodeModel(StructuredNode):
     retired_at = DateTimeProperty()
     """When a newer graph replaced this one."""
 
+    failed_at = DateTimeProperty()
+    """When the indexing job building this graph failed."""
+
     name: str = StringProperty()  # type: ignore[assignment]
 
     commit_hash: str = StringProperty()  # type: ignore[assignment]
