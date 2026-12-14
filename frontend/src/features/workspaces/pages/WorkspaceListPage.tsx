@@ -65,7 +65,7 @@ function McpHint({ onDismiss }: { onDismiss: () => void }) {
   );
 }
 
-/** `/workspaces` (canvas: Main), the home screen. */
+/** `/workspaces`, the home screen. */
 export function WorkspaceListPage() {
   const { t } = useTranslation('workspace');
   const user = useCurrentUser();

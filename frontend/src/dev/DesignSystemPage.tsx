@@ -85,10 +85,9 @@ import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/theme/ThemeToggle';
 
 /*
- * Living style guide, dev builds only (route /_ds). It mirrors the canvas artboard
- * design/canvas/Foundations.dc.html and is written in English, like the artboard: it documents
- * the system for developers and is not a product screen. Strings owned by components still go
- * through i18n, so the language switch shows them changing.
+ * Living style guide, dev builds only (route /_ds). It shows what DESIGN.md describes and is
+ * written in English: it documents the system for developers and is not a product screen.
+ * Strings owned by components still go through i18n, so the language switch shows them changing.
  */
 
 const SAMPLE_REPOSITORY: RepositoryResponse = {

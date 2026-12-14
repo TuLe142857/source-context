@@ -25,7 +25,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** `/settings/account` (canvas: ChangePassword): read-only details and change password. */
+/** `/settings/account`: read-only details and change password. */
 export function AccountSettingsPage() {
   const { t } = useTranslation('settings');
   const user = useCurrentUser();

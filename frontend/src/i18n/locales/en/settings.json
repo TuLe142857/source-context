@@ -116,8 +116,7 @@
       "exclude": "This agent has no private project scope: use the project file and keep it out of git with .git/info/exclude (which is never committed).",
       "checkCodex": "Check: type /mcp in Codex. The CLI, IDE extension and app share this file.",
       "trust": "Codex reads .codex/config.toml only when the project is trusted."
-    },
-    "optional": "Optional: map a code folder to its workspace so the agent finds the repository faster:"
+    }
   },
   "github": {
     "title": "GitHub App",
@@ -139,22 +138,6 @@
     "unlinkDescription": "Push events stop updating your repositories. The App stays installed on GitHub; uninstall it there if you no longer need it.",
     "unlinkSubmit": "Unlink",
     "unlinked": "GitHub App unlinked",
-    "activity": "Recent activity",
-    "activitySubtitle": "Push events GitHub delivered to source-context.",
-    "columns": {
-      "time": "Time",
-      "repository": "Repository",
-      "branch": "Branch",
-      "commit": "Commit",
-      "result": "Result"
-    },
-    "results": {
-      "indexed": "Head updated · Indexed",
-      "indexing": "Head updated · Indexing",
-      "autoOff": "Head updated · Auto-index is off",
-      "skipped": "Skipped · Branch not tracked"
-    },
-    "note": "Only repositories the App can access receive push events. Missing one? Add it on the GitHub management page.",
     "setupTitle": "Connect GitHub to source-context",
     "setupLead": "Install the GitHub App on your GitHub account or organization so source-context knows when your code changes.",
     "benefits": {

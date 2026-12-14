@@ -29,7 +29,7 @@ import {
   useResendRegisterOtpMutation,
 } from '../useAuth';
 
-/** Seconds before another code can be requested (canvas: "Resend in 0:42"). */
+/** Seconds before another code can be requested. */
 const RESEND_COOLDOWN = 60;
 
 function EmailStep({
@@ -207,7 +207,7 @@ function VerifyStep({ email, onChangeEmail }: { email: string; onChangeEmail: ()
   );
 }
 
-/** `/register` (canvas: Register): email → code + account details. */
+/** `/register`: email → code + account details. */
 export function RegisterPage() {
   const { t } = useTranslation('auth');
   const [email, setEmail] = useState('');

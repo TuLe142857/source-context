@@ -13,7 +13,7 @@ interface AuthLocationState {
 }
 
 /**
- * Sign in / register / forgot password (canvas: Login): logo top-left, theme and language
+ * Sign in / register / forgot password: logo top-left, theme and language
  * top-right, one centred column (380px, 400px for the longer forms). No app header.
  */
 export function AuthLayout({

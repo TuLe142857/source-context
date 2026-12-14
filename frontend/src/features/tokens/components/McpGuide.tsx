@@ -43,7 +43,7 @@ interface Setup {
   notes: string[];
 }
 
-/** Commands per agent × scope (canvas: Tokens · step 3). */
+/** Commands per agent × scope. */
 function setupFor(agent: Agent, scope: Scope, g: (key: string) => string): Setup {
   const table: Record<Agent, Record<Scope, Setup>> = {
     claude: {
@@ -152,7 +152,7 @@ function Step({
   );
 }
 
-/** "Connect a coding agent" guide on the Tokens page (canvas: Tokens). */
+/** "Connect a coding agent" guide on the Tokens page. */
 export function McpGuide() {
   const { t } = useTranslation('settings');
   const [agent, setAgent] = useState<Agent>('claude');
@@ -244,10 +244,6 @@ export function McpGuide() {
           </Tabs>
         </Step>
       </ol>
-      <div className="flex flex-col gap-2 text-small text-muted">
-        <p>{t('guide.optional')}</p>
-        <CodeBlock copy="uvx source-context-mcp map set --workspace-id <workspace-id> --repository-id <repository-id>" />
-      </div>
     </section>
   );
 }

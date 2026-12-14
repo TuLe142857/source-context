@@ -6,14 +6,13 @@ và quy trình từ lúc nhận việc đến lúc lên production.
 Frontend không phải trọng tâm của dự án. Mục tiêu chỉ là **UI/UX đẹp, dễ nhìn, gọi đúng API backend**:
 ưu tiên đơn giản, đừng thêm thư viện hay tầng trừu tượng nếu không thật cần.
 
-| Cần gì                                            | Đọc file nào                                           |
-| ------------------------------------------------- | ------------------------------------------------------ |
-| Hiểu frontend, quy trình làm việc                 | File này                                               |
-| Luật code đầy đủ (cho cả người và AI agent)       | [`AGENTS.md`](AGENTS.md)                               |
-| Luật giao diện: màu, chữ, khoảng cách, component  | [`DESIGN.md`](DESIGN.md), trang `/_ds` khi chạy dev    |
-| Các quyết định sản phẩm (hành vi đã chốt)         | Mục _Product decisions_ trong [`AGENTS.md`](AGENTS.md) |
-| Bản thiết kế gốc từng màn hình (chỉ để tham khảo) | [`design/README.md`](design/README.md)                 |
-| Hợp đồng API                                      | [`openapi.json`](openapi.json) → `src/api/schema.d.ts` |
+| Cần gì                                           | Đọc file nào                                           |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| Hiểu frontend, quy trình làm việc                | File này                                               |
+| Luật code đầy đủ (cho cả người và AI agent)      | [`AGENTS.md`](AGENTS.md)                               |
+| Luật giao diện: màu, chữ, khoảng cách, component | [`DESIGN.md`](DESIGN.md), trang `/_ds` khi chạy dev    |
+| Các quyết định sản phẩm (hành vi đã chốt)        | Mục _Product decisions_ trong [`AGENTS.md`](AGENTS.md) |
+| Hợp đồng API                                     | [`openapi.json`](openapi.json) → `src/api/schema.d.ts` |
 
 ---
 
@@ -336,14 +335,14 @@ Dùng lại `components/ui` và `components/patterns` trước. Nếu thật s�
 Những giá trị dưới đây đang hiển thị bằng dữ liệu giả trong `src/mocks/beApi.ts`, kèm nhãn `requires BE API`
 (hoặc chỉ được kiểm tra ở frontend). Khi backend bổ sung thì làm theo mục 7.5 bước 4 và xoá dòng tương ứng ở đây.
 
-| Màn hình                | Còn thiếu                                                                                         | Hiện trạng API                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Danh sách workspace     | `repo_count`, `member_count`, tóm tắt chỉ mục, `updated_at`                                       | `WorkspaceResponse` chỉ có `id`, `workspace_name`, `description`, `owner_id`                             |
-| Đầu trang workspace     | `created_at`                                                                                      | Bảng `workspaces` chưa có cột thời gian, cần migration                                                   |
-| Tab Overview            | Đổi tên / sửa mô tả workspace                                                                     | Chưa có `PATCH /workspaces/{id}`; giao diện ghi "chưa hỗ trợ"                                            |
-| Bảng token              | `created_at`                                                                                      | `PATResponse` không có; bảng PAT chưa có cột thời gian                                                   |
-| GitHub App (đã kết nối) | Loại tài khoản, số repo được cấp quyền, ngày kết nối, sự kiện gần nhất, danh sách sự kiện webhook | `GET /webhooks/status` chỉ trả `is_connected`, `github_username`, `github_installation_id`, `manage_url` |
-| Đăng ký, đổi mật khẩu   | Mật khẩu tối thiểu 8 ký tự                                                                        | Chỉ frontend kiểm tra                                                                                    |
-| Tạo token               | Hạn dùng 1–3650 ngày                                                                              | Chỉ frontend kiểm tra                                                                                    |
+| Màn hình                | Còn thiếu                                                              | Hiện trạng API                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Danh sách workspace     | `repo_count`, `member_count`, tóm tắt chỉ mục, `updated_at`            | `WorkspaceResponse` chỉ có `id`, `workspace_name`, `description`, `owner_id`                             |
+| Đầu trang workspace     | `created_at`                                                           | Bảng `workspaces` chưa có cột thời gian, cần migration                                                   |
+| Tab Overview            | Đổi tên / sửa mô tả workspace                                          | Chưa có `PATCH /workspaces/{id}`; giao diện ghi "chưa hỗ trợ"                                            |
+| Bảng token              | `created_at`                                                           | `PATResponse` không có; bảng PAT chưa có cột thời gian                                                   |
+| GitHub App (đã kết nối) | Loại tài khoản, số repo được cấp quyền, ngày kết nối, sự kiện gần nhất | `GET /webhooks/status` chỉ trả `is_connected`, `github_username`, `github_installation_id`, `manage_url` |
+| Đăng ký, đổi mật khẩu   | Mật khẩu tối thiểu 8 ký tự                                             | Chỉ frontend kiểm tra                                                                                    |
+| Tạo token               | Hạn dùng 1–3650 ngày                                                   | Chỉ frontend kiểm tra                                                                                    |
 
 Vấn đề bảo mật đã ghi nhận ở backend: `POST /webhooks/link` không kiểm tra quyền sở hữu installation.

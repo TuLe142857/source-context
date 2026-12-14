@@ -41,7 +41,7 @@ function statusOf(token: PATResponse, now = Date.now()): TokenStatus {
 
 const statusTone = { active: 'ok', expired: 'warn', revoked: 'none' } as const;
 
-/** `/settings/tokens` (canvas: Tokens): tokens, the one-time reveal and the MCP setup guide. */
+/** `/settings/tokens`: tokens, the one-time reveal and the MCP setup guide. */
 export function TokensSettingsPage() {
   const { t } = useTranslation('settings');
   const query = usePatsQuery();

@@ -31,7 +31,7 @@ import { projectSchema, type ProjectValues } from '../schemas';
 import { useCreateProjectMutation, useUpdateProjectMutation } from '../useProjects';
 
 /**
- * Add or edit a project (canvas: Dialogs · Add project / Edit project): a folder path and a
+ * Add or edit a project: a folder path and a
  * language from a dropdown. Mount it with a `key` so the form starts from the right values.
  */
 export function ProjectDialog({

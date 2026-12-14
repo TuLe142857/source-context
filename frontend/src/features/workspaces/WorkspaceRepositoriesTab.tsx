@@ -21,7 +21,7 @@ const STATUS_ORDER: RepositoryIndexStatus[] = [
   'UNINDEXED',
 ];
 
-/** `/workspaces/:id/repositories` (canvas: Repositories): one card per tracked branch. */
+/** `/workspaces/:id/repositories`: one card per tracked branch. */
 export function WorkspaceRepositoriesTab() {
   const { t } = useTranslation('repository');
   const { t: tw } = useTranslation('workspace');

@@ -20,7 +20,7 @@ import { useErrorMessage } from '@/lib/useErrorMessage';
 import { createTokenSchema, type CreateTokenValues } from '../schemas';
 import { useCreatePatMutation } from '../useTokens';
 
-/** Create token (canvas: Dialogs · Create token). The raw token is shown on the page afterwards. */
+/** Create token. The raw token is shown on the page afterwards. */
 export function CreateTokenDialog({
   open,
   onOpenChange,

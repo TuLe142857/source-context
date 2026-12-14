@@ -224,7 +224,7 @@ function BranchStep({
 }
 
 /**
- * Add repository in two steps (canvas: Dialogs · Add repository 1 and 2): GitHub URL, then the
+ * Add repository in two steps: GitHub URL, then the
  * branch to track. A branch already tracked in the workspace cannot be picked again.
  */
 export function AddRepositoryDialog({

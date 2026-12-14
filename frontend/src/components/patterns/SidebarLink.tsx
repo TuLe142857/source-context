@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 
 /**
- * Settings sidebar item (canvas: Foundations · Sidebar): icon + label, or icon only in the 40px
+ * Settings sidebar item: icon + label, or icon only in the 40px
  * rail, where the label becomes the accessible name and tooltip.
  */
 export function SidebarLink({

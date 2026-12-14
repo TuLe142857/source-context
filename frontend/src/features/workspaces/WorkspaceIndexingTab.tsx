@@ -25,7 +25,7 @@ import { useWorkspaceOutlet } from './workspaceRoute';
 
 const PER_PAGE = 20;
 
-/** `/workspaces/:id/indexing` (canvas: WorkspaceJobs): job history, newest first. */
+/** `/workspaces/:id/indexing`: job history, newest first. */
 export function WorkspaceIndexingTab() {
   const { t } = useTranslation('indexing');
   const { workspace } = useWorkspaceOutlet();

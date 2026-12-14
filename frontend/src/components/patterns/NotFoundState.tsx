@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 
-/** 404 block (canvas: States · 404). Defaults to "page not found". */
+/** 404 block. Defaults to "page not found". */
 export function NotFoundState({ title, description }: { title?: string; description?: string }) {
   const { t } = useTranslation();
   return (

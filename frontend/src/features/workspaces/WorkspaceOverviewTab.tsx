@@ -33,7 +33,7 @@ function Stat({ tone, label, value }: { tone: StatusTone; label: string; value: 
   );
 }
 
-/** `/workspaces/:id/overview` (canvas: WorkspaceOverview). */
+/** `/workspaces/:id/overview`. */
 export function WorkspaceOverviewTab() {
   const { t } = useTranslation('workspace');
   const { workspace } = useWorkspaceOutlet();

@@ -19,7 +19,7 @@ interface LoginLocationState {
   from?: { pathname?: string; search?: string; hash?: string };
 }
 
-/** `/login` (canvas: Login). Returns to the page the user came from. */
+/** `/login`. Returns to the page the user came from. */
 export function LoginPage() {
   const { t } = useTranslation('auth');
   const errorMessage = useErrorMessage();

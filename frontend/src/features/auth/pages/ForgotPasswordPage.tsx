@@ -176,7 +176,7 @@ function ResetStep({
   );
 }
 
-/** `/forgot-password` (canvas: ForgotPassword): account → code + new password → done. */
+/** `/forgot-password`: account → code + new password → done. */
 export function ForgotPasswordPage() {
   const { t } = useTranslation('auth');
   const [account, setAccount] = useState<Account | null>(null);

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 
-/** "Step 1/2" with one bar per step (canvas: Register, ForgotPassword). */
+/** "Step 1/2" with one bar per step. */
 export function StepIndicator({ current, total }: { current: number; total: number }) {
   const { t } = useTranslation('auth');
   return (

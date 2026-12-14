@@ -16,7 +16,7 @@ import { formatDateTime } from '@/lib/format';
 import { notify } from '@/lib/notify';
 import { useTriggerRepositoryIndexMutation } from '../useIndexing';
 
-/** "View error" (canvas: Dialogs · Indexing failed): the job's log and a Re-index action. */
+/** "View error": the job's log and a Re-index action. */
 export function IndexErrorDialog({
   job,
   repository,

@@ -19,7 +19,7 @@ import { notify } from '@/lib/notify';
 import { useErrorMessage } from '@/lib/useErrorMessage';
 import { useDeleteWorkspaceMutation } from '../useWorkspaces';
 
-/** Delete a workspace (canvas: Dialogs · Delete workspace): enabled only once the name is typed. */
+/** Delete a workspace: enabled only once the name is typed. */
 export function DeleteWorkspaceDialog({
   workspace,
   repositoryCount,

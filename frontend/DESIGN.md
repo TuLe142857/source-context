@@ -5,8 +5,6 @@ The rules every screen of the web app follows. Read this before writing or chang
 - **This file is the design standard**, together with `src/styles/tokens.css` (the token values) and the living
   style guide at **`/_ds`** (dev only). Whatever tool a design is drawn in, it lands here first: change this file
   (and `tokens.css` for a token), then the components and `/_ds`, in the same change.
-- [`design/`](design/README.md) keeps a read-only snapshot of the original design canvas, for reference only; it is
-  not kept in sync and never wins over this file.
 - Coding rules: [`AGENTS.md`](AGENTS.md). Screens and workflow: [`README.md`](README.md).
 
 ## 1. Principles

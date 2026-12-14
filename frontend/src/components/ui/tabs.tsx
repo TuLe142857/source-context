@@ -3,7 +3,7 @@ import { Tabs as TabsPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
 
 /**
- * In-page tabs with the canvas underline style. Workspace tabs are route links instead
+ * In-page tabs with the underline style of DESIGN.md. Workspace tabs are route links instead
  * (one route per tab): use the TabNav pattern for those.
  */
 function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {

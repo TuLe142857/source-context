@@ -10,16 +10,6 @@ import { PageHeader } from '@/components/patterns/PageHeader';
 import { PageSkeleton } from '@/components/patterns/PageSkeleton';
 import { StatusLabel } from '@/components/patterns/StatusLabel';
 import { Button } from '@/components/ui/button';
-import { Pill } from '@/components/ui/pill';
-import type { StatusTone } from '@/components/ui/status-dot';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import {
   useGitHubInstallationQuery,
   useGitHubStatusQuery,
@@ -28,14 +18,7 @@ import {
 import { formatDate, formatRelativeTime } from '@/lib/format';
 import { notify } from '@/lib/notify';
 import { useErrorMessage } from '@/lib/useErrorMessage';
-import { mockGitHubConnection, type MockWebhookResult } from '@/mocks/beApi';
-
-const resultTone: Record<MockWebhookResult, StatusTone> = {
-  indexed: 'ok',
-  indexing: 'accent',
-  autoOff: 'warn',
-  skipped: 'none',
-};
+import { mockGitHubConnection } from '@/mocks/beApi';
 
 function Fact({ label, field, children }: { label: string; field: string; children: ReactNode }) {
   return (
@@ -105,54 +88,6 @@ function Connected({
           <span className="min-w-0 flex-1 text-small text-muted">{t('github.manageHint')}</span>
           <Button onClick={() => setUnlinkOpen(true)}>{t('github.unlink')}</Button>
         </div>
-      </section>
-
-      <section aria-labelledby="gh-activity" className="flex flex-col gap-3">
-        <div>
-          <h2 id="gh-activity" className="flex flex-wrap items-center gap-2 text-h2">
-            {t('github.activity')}
-            <BeApiTag field="webhook events" />
-          </h2>
-          <p className="mt-1 text-muted">{t('github.activitySubtitle')}</p>
-        </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="max-md:hidden">{t('github.columns.time')}</TableHead>
-              <TableHead>{t('github.columns.repository')}</TableHead>
-              <TableHead className="max-md:hidden">{t('github.columns.branch')}</TableHead>
-              <TableHead className="max-xl:hidden">{t('github.columns.commit')}</TableHead>
-              <TableHead>{t('github.columns.result')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {mock.events.map((event) => (
-              <TableRow key={event.id}>
-                <TableCell className="whitespace-nowrap text-muted max-md:hidden">
-                  {formatRelativeTime(event.at)}
-                </TableCell>
-                <TableCell>
-                  <div className="[overflow-wrap:anywhere] md:whitespace-nowrap">
-                    {event.repository}
-                  </div>
-                  <div className="text-small text-muted md:hidden">
-                    {event.branch} · {formatRelativeTime(event.at)}
-                  </div>
-                </TableCell>
-                <TableCell className="max-md:hidden">
-                  <Pill>{event.branch}</Pill>
-                </TableCell>
-                <TableCell className="font-mono text-muted max-xl:hidden">{event.commit}</TableCell>
-                <TableCell>
-                  <StatusLabel tone={resultTone[event.result]} className="whitespace-normal">
-                    {t(`github.results.${event.result}`)}
-                  </StatusLabel>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        <p className="text-small text-muted">{t('github.note')}</p>
       </section>
 
       <ConfirmDeleteDialog
@@ -255,7 +190,7 @@ function Setup() {
   );
 }
 
-/** `/settings/github` (canvas: GitHubApp when connected, GitHubAppSetup when not). */
+/** `/settings/github`. */
 export function GitHubSettingsPage() {
   const { t } = useTranslation('settings');
   const status = useGitHubStatusQuery();

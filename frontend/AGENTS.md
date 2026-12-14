@@ -15,9 +15,6 @@ The frontend is not the focus of the project: keep it simple, good-looking and a
    `/_ds` (dev only) shows every token and component in both themes.
 3. [`README.md`](README.md) — how the app works, the screens, the workflow, and what the backend does not return yet (§9).
 4. Backend contract: [`openapi.json`](openapi.json), turned into `src/api/schema.d.ts` by `npm run gen:api`. Never guess fields.
-5. Optional reference: [`design/`](design/README.md) holds a read-only snapshot of the original design canvas
-   (markup, spacing and `vi`/`en` copy per screen). Useful for screens that still show mock data; it is not a standard
-   and is not kept in sync.
 
 ## Commands
 
@@ -175,4 +172,4 @@ Settled behaviour that the code alone does not explain. Keep it unless the produ
 
 `DESIGN.md`, `src/styles/tokens.css` and `/_ds` are the standard, whatever tool the design was drawn in.
 To change the look: update `DESIGN.md` (and `tokens.css` for a token) first, then the components and `/_ds`, in the
-same change. The snapshot in `design/` is never updated and never wins over these files.
+same change.

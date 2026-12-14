@@ -1,6 +1,6 @@
 /*
  * Design tokens: the single source of truth for colour, type, shape and elevation.
- * Values come from frontend/DESIGN.md (canvas artboard "Foundations").
+ * Values are documented in frontend/DESIGN.md §2–4.
  * Components never use these variables directly: they use the Tailwind names from theme.css.
  *
  * `.light` / `.dark` can also scope a subtree (the /_ds page shows both themes side by side).

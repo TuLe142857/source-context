@@ -23,7 +23,7 @@ interface SegmentedControlProps<T extends string> {
 
 /**
  * A small group of toggle buttons for one choice from 2–3 options (theme, language).
- * Reference: avatar menu and auth pages on the canvas.
+ * Used in the avatar menu and on the auth pages.
  */
 export function SegmentedControl<T extends string>({
   label,

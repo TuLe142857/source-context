@@ -102,7 +102,7 @@ function AddMemberForm({ workspaceId }: { workspaceId: number }) {
   );
 }
 
-/** `/workspaces/:id/members` (canvas: WorkspaceMembers). */
+/** `/workspaces/:id/members`. */
 export function WorkspaceMembersTab() {
   const { t } = useTranslation('workspace');
   const { t: tc } = useTranslation();

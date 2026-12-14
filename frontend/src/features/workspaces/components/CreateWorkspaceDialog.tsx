@@ -21,7 +21,7 @@ import { useErrorMessage } from '@/lib/useErrorMessage';
 import { createWorkspaceSchema, type CreateWorkspaceValues } from '../schemas';
 import { useCreateWorkspaceMutation } from '../useWorkspaces';
 
-/** New workspace (canvas: Dialogs · New workspace). Opens the workspace once created. */
+/** New workspace. Opens the workspace once created. */
 export function CreateWorkspaceDialog({
   open,
   onOpenChange,
