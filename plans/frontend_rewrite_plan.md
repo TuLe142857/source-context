@@ -2,7 +2,7 @@
 
 > Viết lại `frontend/` trên nền Vite + React + TypeScript, thêm theme sáng/tối, đa ngôn ngữ (vi/en), và chuẩn bị chỗ chứa design system để UI thiết kế bằng Claude Design được áp dụng nhất quán về sau.
 >
-> Tài liệu nghiệp vụ (tính năng, endpoint, các màn "Sắp có") vẫn lấy từ `plans/frontend_dev_plan.md` + `backend/openapi/openapi.json`. Lưu ý: các commit `7eb4384` / `3324f94` đã làm phẳng mô hình workspace → repository → project, nên phần Branch/hierarchy trong plan cũ cần đối chiếu lại với `openapi.json` hiện tại trước khi port.
+> Tài liệu nghiệp vụ: [`frontend_rewrite_requirements.md`](frontend_rewrite_requirements.md) (màn hình, hành vi) + `backend/openapi/openapi.json` (endpoint). Plan cũ `frontend_dev_plan.md` (mô hình có Branch/hierarchy) đã bị xoá vì không còn khớp backend; xem lịch sử git nếu cần.
 
 ---
 
@@ -259,7 +259,7 @@ Redux hiện chỉ dùng ở 6 file: `main.tsx`, `lib/session.ts`, `hooks/useAut
 **Còn lại**
 - Merge nhánh vào `master` (cần push và mở PR).
 - E2E smoke bằng Playwright (tuỳ chọn, chưa làm).
-- Mục Commands trong `frontend/CLAUDE.md` chưa cập nhật các lệnh mới (`npm test`, `format`, `gen:api`, lint kèm các check).
+- ~~Mục Commands trong `frontend/CLAUDE.md` chưa cập nhật các lệnh mới~~ — xong (14/12/2026): luật của frontend gom vào `frontend/AGENTS.md` dùng chung cho mọi agent; `frontend/CLAUDE.md` và `.agents/rules/02-typescript-coding-rule.md` chỉ trỏ tới đó.
 
 **Câu hỏi còn mở với backend** (chi tiết: requirements §10)
 - `WorkspaceResponse` thiếu số repository, số thành viên, tóm tắt chỉ mục, `created_at`, `updated_at`.
