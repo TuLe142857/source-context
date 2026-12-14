@@ -20,7 +20,6 @@ from .base import Base
 if TYPE_CHECKING:
     from app.model.indexing_job import IndexingJob
     from app.model.project import Project
-    from app.model.repo_profile import RepoProfile
     from app.model.user import User
     from app.model.workspace import Workspace
 
@@ -89,10 +88,4 @@ class Repository(Base):
     )
     indexing_jobs: Mapped[list["IndexingJob"]] = relationship(
         "IndexingJob", back_populates="repository", cascade="all, delete-orphan"
-    )
-    profile: Mapped["RepoProfile | None"] = relationship(
-        "RepoProfile",
-        back_populates="repository",
-        uselist=False,
-        cascade="all, delete-orphan",
     )

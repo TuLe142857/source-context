@@ -1,12 +1,8 @@
 from fastapi import APIRouter
 
 from app.api.deps import VectorServiceDep
-from app.core import (
-    APIResponse,
-    ErrorCode,
-    ResponseSuccessSchema,
-    build_error_docs,
-)
+from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.core import ErrorCode
 from app.retrieval.retriever import QueryResult
 from app.schemas.vector import VectorSearchRequest
 
@@ -33,6 +29,7 @@ async def search_repository(
         repository_id=repository_id,
         query=request.query,
         top_k=request.top_k,
+        include_tests=request.include_tests,
     )
     return APIResponse.ok(data=results)
 
@@ -57,5 +54,6 @@ async def search_workspace(
         workspace_id=workspace_id,
         query=request.query,
         top_k=request.top_k,
+        include_tests=request.include_tests,
     )
     return APIResponse.ok(data=results)

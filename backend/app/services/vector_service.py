@@ -39,6 +39,7 @@ class VectorService:
         workspace_id: int,
         query: str,
         top_k: int = 5,
+        include_tests: bool = False,
     ) -> list[QueryResult]:
         """Performs semantic code search limited to a specific authorized workspace.
 
@@ -46,6 +47,7 @@ class VectorService:
             workspace_id (int): Target workspace ID.
             query (str): Natural language search prompt.
             top_k (int, optional): Maximum number of hits to return (defaults to 5).
+            include_tests (bool, optional): Include test files/functions. Defaults to False.
 
         Returns:
             list[QueryResult]: Ranked list of search result hits.
@@ -55,6 +57,7 @@ class VectorService:
             query=query,
             top_k=top_k,
             workspace_id=workspace_id,
+            include_tests=include_tests,
         )
 
     async def search_repository(
@@ -62,6 +65,7 @@ class VectorService:
         repository_id: int,
         query: str,
         top_k: int = 5,
+        include_tests: bool = False,
     ) -> list[QueryResult]:
         """Performs semantic code search within one repository (one branch).
 
@@ -69,6 +73,7 @@ class VectorService:
             repository_id (int): Target repository ID.
             query (str): Natural language search prompt.
             top_k (int, optional): Maximum number of hits to return (defaults to 5).
+            include_tests (bool, optional): Include test files/functions. Defaults to False.
 
         Returns:
             list[QueryResult]: Ranked list of search result hits.
@@ -80,4 +85,5 @@ class VectorService:
             query=query,
             top_k=top_k,
             repo_id=repository_id,
+            include_tests=include_tests,
         )

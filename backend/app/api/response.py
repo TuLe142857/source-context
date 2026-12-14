@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from .error_code import ErrorCode
+from app.core.error_code import ErrorCode
 
 
 class ResponseSuccessSchema[T](BaseModel):

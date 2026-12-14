@@ -178,6 +178,32 @@ async def resolve_workspace_project_ids(
     return project_ids
 
 
+async def resolve_workspace_project_repo_map(
+    db: AsyncSession,
+    user: User,
+    workspace_id: int,
+) -> dict[int, int]:
+    """Verify workspace access and return a mapping of ``project_id -> repository_id``.
+
+    Args:
+        db (AsyncSession): Async database session.
+        user (User): Authenticated user or agent.
+        workspace_id (int): Mandatory workspace ID.
+
+    Returns:
+        dict[int, int]: Authorized project IDs mapped to their owning repository IDs.
+    """
+    await assert_workspace_access(db, user, workspace_id)
+
+    stmt = (
+        select(Project.id, Project.repo_id)
+        .join(Repository, Project.repo_id == Repository.id)
+        .where(Repository.workspace_id == workspace_id)
+    )
+    rows = (await db.execute(stmt)).all()
+    return {int(project_id): int(repo_id) for project_id, repo_id in rows}
+
+
 async def assert_project_access(
     db: AsyncSession,
     user: User,

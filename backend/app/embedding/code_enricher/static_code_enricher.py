@@ -88,16 +88,13 @@ class StaticCodeEnricher(CodeEnricher):
             if len(first_line) > 10:
                 return first_line
 
-        file_name = Path(file_path).name
-        node_name = target_node.name or "unnamed"
-
         if isinstance(target_node, TypeDefinitionNode):
-            return f"Class `{node_name}` defined in `{file_name}`."
+            return signature
 
         if scope_name:
-            return f"Method `{node_name}` of class `{scope_name}` ({signature}) defined in `{file_name}`."
+            return f"{scope_name}.{signature}"
 
-        return f"Function `{node_name}` ({signature}) defined in `{file_name}`."
+        return signature
 
     @staticmethod
     def build_embed_text(

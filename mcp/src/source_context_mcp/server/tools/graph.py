@@ -1,62 +1,42 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
 from pydantic import Field
 
 from source_context_mcp.server.dependencies import ApiClientDep
+from source_context_mcp.server.formatting import (
+    format_call_hierarchy_response,
+    format_callees_response,
+    format_callers_response,
+    format_file_structure,
+    to_compact_json,
+)
 
 
 def register_tools(mcp: MCPServer) -> None:
 
-    @mcp.tool(description="List all files in a project.")
+    @mcp.tool(description="List all files in a project.", structured_output=False)
     async def list_files_in_project(
         client: ApiClientDep,
         project_id: Annotated[str, Field(description="Project ID.")],
-    ) -> Any:
+    ) -> str:
         res = await client.get(f"/graph/projects/{project_id}/files")
-        return res.result()
+        return to_compact_json(res.result())
 
     @mcp.tool(
         description=(
-            "FILE OUTLINE & AST STRUCTURE: Retrieve the complete structural outline of a specific code file "
-            "(all classes, methods, and functions with their signatures, line ranges, docstrings, and summaries). "
-            "Use this tool when you ALREADY KNOW the file path or file name (e.g. 'utils.py' or 'app/utils.py') "
-            "and want to inspect what symbols and classes are defined inside it without downloading raw source code. "
-            "DO NOT call get_file_content or read_file to re-read the file after this tool, as it already returns "
-            "complete signatures and docstrings."
-        )
+            "Return a file's AST outline (classes, methods, functions with signatures, line ranges, and docstrings). "
+            "Do not re-read the file afterward unless you need implementation bodies."
+        ),
+        structured_output=False,
     )
     async def get_file_structure(
         client: ApiClientDep,
-        file: Annotated[
-            str | None,
-            Field(
-                default=None,
-                description="Target file name or relative path (e.g. 'utils.py', 'backend/app/api/deps.py').",
-            ),
-        ] = None,
-        file_id: Annotated[
-            str | None,
-            Field(
-                default=None,
-                description="Direct File ID (UUID) if already known.",
-            ),
-        ] = None,
-        repository_id: Annotated[
-            int | None,
-            Field(
-                default=None,
-                description="Repository ID to narrow search scope (recommended).",
-            ),
-        ] = None,
-        workspace_id: Annotated[
-            int | None,
-            Field(
-                default=None,
-                description="Workspace ID if known.",
-            ),
-        ] = None,
-    ) -> Any:
+        file: Annotated[str | None, Field(default=None, description="File name or relative path.")] = None,
+        file_id: Annotated[str | None, Field(default=None, description="File UUID if known.")] = None,
+        repository_id: Annotated[int | None, Field(default=None, description="Repository ID.")] = None,
+        workspace_id: Annotated[int | None, Field(default=None, description="Workspace ID.")] = None,
+    ) -> str:
         target = file or file_id
         if not target:
             raise ValueError("Either 'file' or 'file_id' must be provided.")
@@ -68,43 +48,24 @@ def register_tools(mcp: MCPServer) -> None:
             params["workspace_id"] = workspace_id
 
         res = await client.get("/graph/files/structure", params=params)
-        return res.result()
+        return format_file_structure(res.result())
 
     @mcp.tool(
         description=(
-            "READ RAW SOURCE CODE: Read the full source code (or a specific line range) of a file. "
-            "Use this tool ONLY when you need to inspect raw code implementation logic or exact body contents "
-            "after you already know the target file path (via get_file_structure or search_in_repository). "
-            "Do NOT download files repeatedly across the codebase to manually grep for references."
-        )
+            "Read raw source code (full file or 1-based line_start..line_end slice) when exact code body is needed. "
+            "Prefer graph/search tools over reading multiple files."
+        ),
+        structured_output=False,
     )
     async def get_file_content(
         client: ApiClientDep,
-        file: Annotated[
-            str | None,
-            Field(default=None, description="File name or relative path (e.g. 'backend/app/crud.py')."),
-        ] = None,
-        file_id: Annotated[
-            str | None,
-            Field(default=None, description="Direct File ID (UUID) if known."),
-        ] = None,
-        line_start: Annotated[
-            int | None,
-            Field(default=None, ge=1, description="Optional 1-based start line to read from."),
-        ] = None,
-        line_end: Annotated[
-            int | None,
-            Field(default=None, ge=1, description="Optional 1-based end line (inclusive)."),
-        ] = None,
-        repository_id: Annotated[
-            int | None,
-            Field(default=None, description="Repository ID to narrow scope."),
-        ] = None,
-        workspace_id: Annotated[
-            int | None,
-            Field(default=None, description="Workspace ID if known."),
-        ] = None,
-    ) -> Any:
+        file: Annotated[str | None, Field(default=None, description="File name or relative path.")] = None,
+        file_id: Annotated[str | None, Field(default=None, description="File UUID if known.")] = None,
+        line_start: Annotated[int | None, Field(default=None, ge=1, description="1-based start line.")] = None,
+        line_end: Annotated[int | None, Field(default=None, ge=1, description="1-based end line (inclusive).")] = None,
+        repository_id: Annotated[int | None, Field(default=None, description="Repository ID.")] = None,
+        workspace_id: Annotated[int | None, Field(default=None, description="Workspace ID.")] = None,
+    ) -> str:
         target = file or file_id
         if not target:
             raise ValueError("Either 'file' or 'file_id' must be provided.")
@@ -120,59 +81,56 @@ def register_tools(mcp: MCPServer) -> None:
             params["workspace_id"] = workspace_id
 
         res = await client.get("/graph/files/content", params=params)
-        return res.result()
+        result = res.result()
+        return "" if result is None else str(result)
 
-    @mcp.tool(description="Get node metadata: id, name, file_id, position in file.")
+    @mcp.tool(description="Get node metadata: id, name, file_id, position in file.", structured_output=False)
     async def get_node_info(
         client: ApiClientDep,
         node_id: Annotated[str, Field(description="Node ID.")],
-    ) -> Any:
+    ) -> str:
         res = await client.get(f"/graph/nodes/{node_id}")
-        return res.result()
+        return to_compact_json(res.result())
 
-    @mcp.tool(description="Get node source content.")
+    @mcp.tool(description="Get node source content.", structured_output=False)
     async def get_node_content(
         client: ApiClientDep,
         node_id: Annotated[str, Field(description="Node ID.")],
-    ) -> Any:
+    ) -> str:
         res = await client.get(f"/graph/nodes/{node_id}/content")
-        return res.result()
+        result = res.result()
+        return "" if result is None else str(result)
 
     @mcp.tool(
         description=(
-            "FIND CALLERS & USAGES: Find all functions, methods, route handlers, and classes across the codebase "
-            "that call, reference, or import a specific symbol. Returns rich usage details: caller names, "
-            "signatures, file paths, and exact call-site line numbers. "
-            "Contains complete caller details; do NOT re-read raw source files to trace these usages."
-        )
+            "Get direct 1-level callers of a symbol across a workspace (excludes tests by default). "
+            "Returns Markdown with target code plus each caller's location, `api=...` route if an API handler, "
+            "call lines, and raw code for API handlers or callers with `caller_count > 0` "
+            "(non-API leaves return summaries). Do not re-read callers whose code is already returned."
+        ),
+        structured_output=False,
     )
-    async def find_node_usages(
+    async def get_callers(
         client: ApiClientDep,
-        symbol: Annotated[
-            str | None,
-            Field(
-                default=None,
-                description="Symbol name to find callers for (e.g. 'get_current_user', 'get_db', 'authenticate').",
-            ),
-        ] = None,
-        node_id: Annotated[
-            str | None,
-            Field(default=None, description="Direct Node ID (UUID) if known."),
-        ] = None,
-        file: Annotated[
-            str | None,
-            Field(default=None, description="File name or path containing the symbol if known."),
-        ] = None,
+        workspace_id: Annotated[int, Field(ge=1, description="Workspace ID.")],
+        symbol: Annotated[str | None, Field(default=None, description="Symbol name.")] = None,
+        node_id: Annotated[str | None, Field(default=None, description="Node UUID (for level-2 drilldown).")] = None,
+        file: Annotated[str | None, Field(default=None, description="File containing the target symbol.")] = None,
         repository_id: Annotated[
-            int | None,
-            Field(default=None, description="Repository ID to scope search."),
+            int | None, Field(default=None, ge=1, description="Repository ID to disambiguate target.")
         ] = None,
-        workspace_id: Annotated[
-            int | None,
-            Field(default=None, description="Workspace ID if known."),
-        ] = None,
-    ) -> Any:
-        params: dict[str, Any] = {}
+        include_tests: Annotated[
+            bool, Field(default=False, description="Include test callers (default False).")
+        ] = False,
+        include_target_code: Annotated[
+            bool, Field(default=True, description="Include target raw code (set False if already known).")
+        ] = True,
+    ) -> str:
+        params: dict[str, Any] = {
+            "workspace_id": workspace_id,
+            "include_tests": include_tests,
+            "include_target_code": include_target_code,
+        }
         if symbol:
             params["symbol"] = symbol
         if node_id:
@@ -181,52 +139,37 @@ def register_tools(mcp: MCPServer) -> None:
             params["file"] = file
         if repository_id is not None:
             params["repository_id"] = repository_id
-        if workspace_id is not None:
-            params["workspace_id"] = workspace_id
 
         if not symbol and not node_id:
             raise ValueError("Either 'symbol' or 'node_id' must be provided.")
 
-        res = await client.get("/graph/nodes/usages", params=params)
-        return res.result()
+        res = await client.get("/graph/nodes/callers", params=params)
+        return format_callers_response(res.result())
 
     @mcp.tool(
         description=(
-            "FIND CALLEES & DEPENDENCIES: Find all internal helper functions, CRUD utilities, models, and "
-            "security methods that a specific function calls. Returns callee names, signatures, file paths, and "
-            "exact call-site line numbers in the caller. "
-            "Contains complete dependency details; do NOT re-read raw source files to trace these calls."
-        )
+            "Get direct 1-level callees of a symbol across a workspace with raw source code, "
+            "call lines, and `callee_count`. Do not re-read callees returned here."
+        ),
+        structured_output=False,
     )
-    async def find_node_callees(
+    async def get_callees(
         client: ApiClientDep,
-        symbol: Annotated[
-            str | None,
-            Field(
-                default=None, description="Function/symbol name to inspect (e.g. 'login_access_token', 'authenticate')."
-            ),
-        ] = None,
-        node_id: Annotated[
-            str | None,
-            Field(default=None, description="Direct Node ID (UUID) if known."),
-        ] = None,
-        file: Annotated[
-            str | None,
-            Field(
-                default=None,
-                description="File path containing the symbol if known (e.g. 'app/api/routes/login.py').",
-            ),
-        ] = None,
+        workspace_id: Annotated[int, Field(ge=1, description="Workspace ID.")],
+        symbol: Annotated[str | None, Field(default=None, description="Symbol name.")] = None,
+        node_id: Annotated[str | None, Field(default=None, description="Node UUID (for level-2 drilldown).")] = None,
+        file: Annotated[str | None, Field(default=None, description="File containing the target symbol.")] = None,
         repository_id: Annotated[
-            int | None,
-            Field(default=None, description="Repository ID to scope search."),
+            int | None, Field(default=None, ge=1, description="Repository ID to disambiguate target.")
         ] = None,
-        workspace_id: Annotated[
-            int | None,
-            Field(default=None, description="Workspace ID if known."),
-        ] = None,
-    ) -> Any:
-        params: dict[str, Any] = {}
+        include_target_code: Annotated[
+            bool, Field(default=True, description="Include target raw code (set False if already known).")
+        ] = True,
+    ) -> str:
+        params: dict[str, Any] = {
+            "workspace_id": workspace_id,
+            "include_target_code": include_target_code,
+        }
         if symbol:
             params["symbol"] = symbol
         if node_id:
@@ -235,56 +178,47 @@ def register_tools(mcp: MCPServer) -> None:
             params["file"] = file
         if repository_id is not None:
             params["repository_id"] = repository_id
-        if workspace_id is not None:
-            params["workspace_id"] = workspace_id
 
         if not symbol and not node_id:
             raise ValueError("Either 'symbol' or 'node_id' must be provided.")
 
         res = await client.get("/graph/nodes/callees", params=params)
-        return res.result()
+        return format_callees_response(res.result())
 
     @mcp.tool(
         description=(
-            "CONSOLIDATED IMPACT ANALYSIS (BLAST RADIUS): Answers 'if I change symbol X, what is affected?' "
-            "strictly within the specified workspace. "
-            "In ONE single call, returns: (1) target definition and line coordinates, (2) all caller usages within "
-            "the workspace with exact file paths and line numbers, (3) all callees it invokes, and (4) list of all "
-            "affected files. PREFER this tool over calling find_node_usages and find_node_callees separately. "
-            "Do NOT re-read raw source files after calling this tool."
-        )
+            "Get a compact multi-level call tree (incoming callers and/or outgoing callees, excludes tests by default) "
+            "with file:line, `call=[...]`, `api=...` routes, and summaries (no raw code). "
+            "Trust this tree for end-to-end call-chain answers without redundant get_callers calls."
+        ),
+        structured_output=False,
     )
-    async def analyze_impact(
+    async def get_call_hierarchy(
         client: ApiClientDep,
-        workspace_id: Annotated[
-            int,
-            Field(
-                ge=1,
-                description="Workspace ID to scope impact analysis (required). Only searches within this workspace.",
-            ),
-        ],
-        symbol: Annotated[
-            str | None,
-            Field(default=None, description="Symbol name to analyze (e.g. 'get_current_user', 'get_db', 'Settings')."),
-        ] = None,
-        file: Annotated[
-            str | None,
-            Field(default=None, description="File name or path containing the symbol if known."),
-        ] = None,
-        node_id: Annotated[
-            str | None,
-            Field(default=None, description="Direct Node ID (UUID) if known."),
-        ] = None,
+        workspace_id: Annotated[int, Field(ge=1, description="Workspace ID.")],
+        symbol: Annotated[str | None, Field(default=None, description="Symbol name.")] = None,
+        node_id: Annotated[str | None, Field(default=None, description="Node UUID.")] = None,
+        file: Annotated[str | None, Field(default=None, description="File containing the target symbol.")] = None,
         repository_id: Annotated[
-            int | None,
-            Field(
-                default=None,
-                ge=1,
-                description="Optional Repository ID within the workspace to narrow target symbol lookup.",
-            ),
+            int | None, Field(default=None, ge=1, description="Repository ID to disambiguate target.")
         ] = None,
-    ) -> Any:
-        params: dict[str, Any] = {"workspace_id": workspace_id}
+        direction: Annotated[
+            Literal["both", "incoming", "outgoing"],
+            Field(default="both", description="'both', 'incoming', or 'outgoing'."),
+        ] = "both",
+        depth: Annotated[int, Field(default=3, ge=1, le=5, description="Max call levels (1-5, default 3).")] = 3,
+        max_nodes: Annotated[
+            int, Field(default=30, ge=1, le=100, description="Max nodes per direction (default 30).")
+        ] = 30,
+        include_tests: Annotated[bool, Field(default=False, description="Include test files (default False).")] = False,
+    ) -> str:
+        params: dict[str, Any] = {
+            "workspace_id": workspace_id,
+            "direction": direction,
+            "depth": depth,
+            "max_nodes": max_nodes,
+            "include_tests": include_tests,
+        }
         if symbol:
             params["symbol"] = symbol
         if node_id:
@@ -297,32 +231,34 @@ def register_tools(mcp: MCPServer) -> None:
         if not symbol and not node_id:
             raise ValueError("Either 'symbol' or 'node_id' must be provided.")
 
-        res = await client.get("/graph/nodes/impact", params=params)
-        return res.result()
+        res = await client.get("/graph/nodes/call-hierarchy", params=params)
+        return format_call_hierarchy_response(res.result())
 
     @mcp.tool(
         description=(
             "FIND UNUSED / DEAD CODE (PROJECT): Identify all functions, methods, and classes across the entire project "
             "that are not called or referenced anywhere."
-        )
+        ),
+        structured_output=False,
     )
     async def find_unused_nodes_in_project(
         client: ApiClientDep,
         project_id: Annotated[str, Field(description="Project ID.")],
-    ) -> Any:
+    ) -> str:
         res = await client.get(f"/graph/projects/{project_id}/unused-nodes")
-        return res.result()
+        return to_compact_json(res.result())
 
     @mcp.tool(
         description=(
             "FIND UNUSED / DEAD CODE (FILE): Identify top-level functions, methods, or classes in a specific file "
             "that have ZERO incoming call or reference edges anywhere in the codebase (excluding tests). "
             "Answers 'identify any top-level functions in file X that are not called or referenced anywhere'."
-        )
+        ),
+        structured_output=False,
     )
     async def find_unused_nodes_in_file(
         client: ApiClientDep,
         file_id: Annotated[str, Field(description="File ID (UUID) obtained from get_file_structure.")],
-    ) -> Any:
+    ) -> str:
         res = await client.get(f"/graph/files/{file_id}/unused-nodes")
-        return res.result()
+        return to_compact_json(res.result())

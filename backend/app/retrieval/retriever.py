@@ -33,6 +33,34 @@ class QueryResult:
     workspace_id: int | None = None
 
 
+def _is_test_result(file_path: str, name: str) -> bool:
+    """Check whether a vector search hit belongs to a test file or test symbol.
+
+    Args:
+        file_path (str): Stored file path for the hit.
+        name (str): Symbol name for the hit.
+
+    Returns:
+        bool: True if the hit looks like test code, False otherwise.
+    """
+    lowered_name = (name or "").lower()
+    if lowered_name.startswith("test_") or lowered_name.endswith("_test"):
+        return True
+    if not file_path:
+        return False
+    lowered_path = file_path.lower().replace("\\", "/")
+    parts = lowered_path.split("/")
+    filename = parts[-1]
+    return (
+        "tests" in parts
+        or "test" in parts
+        or "__tests__" in parts
+        or filename.startswith("test_")
+        or ".test." in filename
+        or ".spec." in filename
+    )
+
+
 class CodeRetriever:
     """Retrieval service for natural language code search using an embedder and Qdrant."""
 
@@ -62,6 +90,7 @@ class CodeRetriever:
         top_k: int = 5,
         repo_id: int | None = None,
         workspace_id: int | None = None,
+        include_tests: bool = False,
     ) -> list[QueryResult]:
         """Embeds natural language search query and retrieves top-k results from Qdrant.
 
@@ -70,6 +99,8 @@ class CodeRetriever:
             top_k (int): Number of top search results to return (default 5).
             repo_id (int | None): Optional target repository ID filter.
             workspace_id (int | None): Optional target workspace ID filter.
+            include_tests (bool, optional): Include test files/functions when True.
+                Defaults to False (prioritizes production code).
 
         Returns:
             list[QueryResult]: Ordered list of top-k search results with similarity scores.
@@ -111,13 +142,14 @@ class CodeRetriever:
         query_filter = Filter(must=conditions) if conditions else None
 
         # 3. Search Qdrant collection for top-k nearest vector hits
+        fetch_limit = top_k if include_tests else min(max(top_k * 4, 20), 60)
         try:
             if hasattr(self.client, "query_points"):
                 query_res = self.client.query_points(
                     collection_name=self.collection_name,
                     query=query_vector,
                     query_filter=query_filter,
-                    limit=top_k,
+                    limit=fetch_limit,
                 )
                 hits = query_res.points
             else:
@@ -125,7 +157,7 @@ class CodeRetriever:
                     collection_name=self.collection_name,
                     query_vector=query_vector,
                     query_filter=query_filter,
-                    limit=top_k,
+                    limit=fetch_limit,
                 )
         except Exception as exc:
             logger.error(
@@ -155,4 +187,13 @@ class CodeRetriever:
             )
             results.append(res)
 
-        return results
+        if not include_tests:
+            non_test_results = [
+                item
+                for item in results
+                if not _is_test_result(item.file_path, item.name)
+            ]
+            if non_test_results:
+                return non_test_results[:top_k]
+
+        return results[:top_k]

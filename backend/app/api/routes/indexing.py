@@ -5,13 +5,13 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Query
 
 from app.api.deps import IndexingServiceDep
-from app.core import (
+from app.api.response import (
     APIResponse,
-    ErrorCode,
+    build_error_docs,
     ResponsePaginationSchema,
     ResponseSuccessSchema,
-    build_error_docs,
 )
+from app.core import ErrorCode
 from app.enums import IndexingJobStatus
 from app.schemas.indexing import (
     IndexingJobResponse,

@@ -1,44 +1,31 @@
-from datetime import datetime
-from typing import Any
+"""Schemas of the MCP ``/general`` endpoints."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
-from app.schemas.subrepo_profile import SubrepoProfileResponse
-
-
-class RepositoryRequest(BaseModel):
-    workspace_id: int
+from app.domain.source_file import SourceLanguage
 
 
-class ProjectsRequest(BaseModel):
-    repository_id: int
+class ResourceProjectNode(BaseModel):
+    """A project (root directory + language) inside a repository."""
+
+    id: int
+    path: str
+    language: SourceLanguage
 
 
-class RepositoryOverviewRequest(BaseModel):
-    """Request schema for repository overview and architecture information."""
+class ResourceRepositoryNode(BaseModel):
+    """A repository: one tracked branch of a GitHub repository."""
 
-    repository_id: int
-    workspace_id: int | None = None
-    include_readme: bool = False
-
-
-class RepositoryOverviewResponse(BaseModel):
-    """Comprehensive technical overview and architecture summary of a repository."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    repository_id: int
-    name: str
+    id: int
     git_url: str
-    profile_available: bool
-    branch_name: str | None = None
-    commit_sha: str | None = None
-    primary_language: str | None = None
-    summary: str | None = None
-    license_name: str | None = None
-    topics: list[str] = Field(default_factory=list)
-    languages_breakdown: dict[str, float] = Field(default_factory=dict)
-    readme_content: str | None = None
-    subprojects: list[SubrepoProfileResponse] = Field(default_factory=list)
-    extra_info: dict[str, Any] = Field(default_factory=dict)
-    analyzed_at: datetime | None = None
+    branch_name: str
+    projects: list[ResourceProjectNode] = Field(default_factory=list)
+
+
+class ResourceWorkspaceNode(BaseModel):
+    """A workspace with its repositories and their projects."""
+
+    id: int
+    workspace_name: str
+    description: str | None = None
+    repositories: list[ResourceRepositoryNode] = Field(default_factory=list)

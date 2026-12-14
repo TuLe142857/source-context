@@ -1,12 +1,17 @@
-FROM python:3.13 AS base
+FROM python:3.13-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
+# git is called at runtime to clone and ls-remote repositories
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 FROM base AS dev
 
 WORKDIR /app
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /uvx /bin/
 COPY ./pyproject.toml ./uv.lock ./
 COPY ./backend/pyproject.toml /app/backend/
 COPY ./mcp/pyproject.toml /app/mcp/
@@ -21,7 +26,7 @@ CMD ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM base AS builder
 WORKDIR /app
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /uvx /bin/
 COPY ./pyproject.toml ./uv.lock ./
 COPY ./backend/pyproject.toml /app/backend/
 

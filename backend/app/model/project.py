@@ -10,7 +10,6 @@ from app.domain.source_file import SourceLanguage
 
 if TYPE_CHECKING:
     from app.model.repository import Repository
-    from app.model.subrepo_profile import SubrepoProfile
 
 
 class Project(Base):
@@ -42,10 +41,4 @@ class Project(Base):
     # Relationships
     repository: Mapped["Repository"] = relationship(
         "Repository", back_populates="projects"
-    )
-    subrepo_profile: Mapped["SubrepoProfile | None"] = relationship(
-        "SubrepoProfile",
-        back_populates="project",
-        uselist=False,
-        cascade="all, delete-orphan",
     )

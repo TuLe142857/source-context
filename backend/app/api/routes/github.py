@@ -3,12 +3,8 @@
 from fastapi import APIRouter
 
 from app.api.deps import CurrentUser, GitHubAppServiceDep, RepositoryServiceDep
-from app.core import (
-    APIResponse,
-    ErrorCode,
-    ResponseSuccessSchema,
-    build_error_docs,
-)
+from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.core import ErrorCode
 from app.schemas.repository import RemoteBranchesResponse
 from app.schemas.webhook import GitHubInstallationInfoResponse
 

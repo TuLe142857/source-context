@@ -1,6 +1,6 @@
 
 ARG PY_VERSION="3.15"
-FROM python:${PY_VERSION}-bookworm
+FROM python:${PY_VERSION}-slim
 
 # Install Node.js 22
 RUN apt-get update && apt-get install -y \
