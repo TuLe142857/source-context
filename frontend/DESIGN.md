@@ -2,11 +2,12 @@
 
 The rules every screen of the web app follows. Read this before writing or changing UI.
 
-- Visual source of truth: the Claude Design canvas, snapshot in [`design/`](design/README.md)
-  (`design/canvas/Foundations.dc.html` is the style guide; `design/canvas/*.dc.html` are the screens).
-- In the app the same style guide lives at **`/_ds`** (dev only). When this file, `/_ds` and the
-  canvas disagree, fix the code to match the canvas and update this file in the same change.
-- What to build: [`../plans/frontend_rewrite_requirements.md`](../plans/frontend_rewrite_requirements.md).
+- **This file is the design standard**, together with `src/styles/tokens.css` (the token values) and the living
+  style guide at **`/_ds`** (dev only). Whatever tool a design is drawn in, it lands here first: change this file
+  (and `tokens.css` for a token), then the components and `/_ds`, in the same change.
+- [`design/`](design/README.md) keeps a read-only snapshot of the original design canvas, for reference only; it is
+  not kept in sync and never wins over this file.
+- Coding rules: [`AGENTS.md`](AGENTS.md). Screens and workflow: [`README.md`](README.md).
 
 ## 1. Principles
 
@@ -91,7 +92,7 @@ Status is never shown by colour alone: always a dot **and** a text label.
 
 ## 6. Components
 
-Build on shadcn/ui + Radix; restyle them with the tokens. Reference markup: `design/canvas/Foundations.dc.html` (section _Patterns_).
+Build on shadcn/ui + Radix; restyle them with the tokens. Every component below is shown on `/_ds`.
 
 | Component         | Rules                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,8 +1,10 @@
-.PHONY: help dev-up dev-down dev-logs dev-build dev-ps db-shell prod-up prod-down prod-logs prod-build prod-ps sync lint format typecheck test clean
+.PHONY: help dev-up dev-down dev-logs dev-build dev-ps db-shell prod-up prod-down prod-logs prod-build prod-ps sync lint format typecheck test clean openapi
 
 # Variables
 ENV_FILE_DEV ?= .env.dev
 ENV_FILE_PROD ?= .env.prod
+OPENAPI_URL ?= http://localhost:8000/openapi.json
+OPENAPI_OUT ?= frontend/openapi.json
 
 COMPOSE_DEV = docker compose --env-file $(ENV_FILE_DEV) -f docker-compose.yml -f docker-compose.dev.yml
 COMPOSE_PROD = docker compose --env-file $(ENV_FILE_PROD) -f docker-compose.yml -f docker-compose.prod.yml
@@ -32,6 +34,7 @@ help: ## Hiển thị danh sách các lệnh hỗ trợ trong Makefile
 	@echo "  make lint          - Kiểm tra linting bằng ruff check"
 	@echo "  make typecheck     - Kiểm tra kiểu dữ liệu bằng mypy"
 	@echo "  make test          - Chạy unit test với pytest"
+	@echo "  make openapi       - Tải OpenAPI spec từ backend đang chạy về frontend/openapi.json"
 	@echo "=========================================================================="
 
 # ==============================================================================
@@ -96,6 +99,15 @@ typecheck: ## Check mypy typing
 
 test: ## Chạy test suite
 	uv run pytest
+
+openapi: ## Tải OpenAPI spec từ backend đang chạy (OPENAPI_URL) về frontend/openapi.json
+	@rm -f "$(OPENAPI_OUT).download" "$(OPENAPI_OUT).tmp"
+	@curl -fsS "$(OPENAPI_URL)" -o "$(OPENAPI_OUT).download" || \
+		{ echo "Không tải được $(OPENAPI_URL). Backend đã chạy chưa? (make dev-up)"; exit 1; }
+	@python3 -m json.tool --indent 2 --no-ensure-ascii "$(OPENAPI_OUT).download" "$(OPENAPI_OUT).tmp"
+	@mv "$(OPENAPI_OUT).tmp" "$(OPENAPI_OUT)"
+	@rm -f "$(OPENAPI_OUT).download"
+	@echo "Đã ghi $(OPENAPI_OUT) từ $(OPENAPI_URL)"
 
 clean: ## Xóa cache và temp files
 	find . -type d -name "__pycache__" -exec rm -rf {} +

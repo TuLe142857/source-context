@@ -28,7 +28,7 @@ function writeCollapsed(collapsed: boolean): void {
 }
 
 /**
- * Settings pages (requirements §6.4): sidebar on the left with a full-height divider, sticky
+ * Settings pages: sidebar on the left with a full-height divider, sticky
  * under the header, never wrapping above the content.
  * - ≥1024px: 220px, or a 40px icon rail when collapsed (saved in localStorage).
  * - <1024px: icon rail; the toggle opens the full sidebar as an overlay with a backdrop that

@@ -1,6 +1,6 @@
 /**
- * MOCK DATA for values the backend does not return yet (plans/frontend_rewrite_requirements.md
- * §10). This is the only place such values are made up. Every screen that shows one also shows
+ * MOCK DATA for values the backend does not return yet (listed in frontend/README.md §9,
+ * "Backend còn thiếu"). This is the only place such values are made up. Every screen that shows one also shows
  * <BeApiTag field="…"> next to it. Delete each function as soon as the API returns the field.
  *
  * Values are derived from the id so they stay the same between renders.

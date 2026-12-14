@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { useErrorMessage } from '@/lib/useErrorMessage';
 
-/** Shown in place of content that failed to load, with Retry (requirements §8.4). */
+/** Shown in place of content that failed to load, with Retry. */
 export function LoadError({
   title,
   error,

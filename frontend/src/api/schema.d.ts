@@ -399,46 +399,6 @@ export interface paths {
         patch: operations["update_project_api_v1_projects__project_id__patch"];
         trace?: never;
     };
-    "/api/v1/repositories/{repository_id}/profile": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get or automatically extract repository profile via GitHub API
-         * @description Retrieves technical profile for a repository, extracting via GitHub API if not yet profiled.
-         */
-        get: operations["get_repository_profile_api_v1_repositories__repository_id__profile_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/repositories/{repository_id}/profile/extract": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Trigger Zero-Clone API profile extraction for a repository
-         * @description Extracts or re-extracts repository profile via GitHub API and saves to database.
-         */
-        post: operations["extract_repository_profile_api_v1_repositories__repository_id__profile_extract_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/repositories/{repository_id}/indexing-jobs": {
         parameters: {
             query?: never;
@@ -810,7 +770,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mcp/v1/graph/nodes/impact": {
+    "/mcp/v1/graph/nodes/callers": {
         parameters: {
             query?: never;
             header?: never;
@@ -818,8 +778,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Analyze the impact of modifying a symbol (callers, callees, and affected files)
-         * @description Analyze the impact of modifying a symbol strictly within a workspace.
+         * Get direct (1-level) callers of a symbol or node with raw source code
+         * @description Get direct (1-level, non-recursive) callers of a symbol with raw source code.
          *
          *     Args:
          *         graph_service (GraphServiceDep): Graph service dependency.
@@ -828,50 +788,15 @@ export interface paths {
          *         user (CurrentAgent): Current authenticated agent.
          *         workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
          *         symbol (str | None, optional): Symbol name. Defaults to None.
-         *         node_id (str | None, optional): Node ID. Defaults to None.
-         *         file (str | None, optional): File path or name. Defaults to None.
-         *         repository_id (int | None, optional): Repository ID filter within the workspace. Defaults to None.
-         *         project_id (int | None, optional): Project ID filter within the workspace. Defaults to None.
-         *
-         *     Returns:
-         *         APIResponse: Impact analysis response with target, usages, callees, and affected files.
-         */
-        get: operations["analyze_symbol_impact_mcp_v1_graph_nodes_impact_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/mcp/v1/graph/nodes/usages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Find rich caller usages of a symbol or node
-         * @description Find rich caller usages of a symbol or node across accessible projects.
-         *
-         *     Args:
-         *         graph_service (GraphServiceDep): Graph service dependency.
-         *         code_retriever (CodeRetrieverDep): Code retriever dependency.
-         *         db (DBSession): Database session.
-         *         user (CurrentAgent): Current authenticated agent.
-         *         symbol (str | None, optional): Symbol name. Defaults to None.
          *         node_id (str | None, optional): Direct node UID. Defaults to None.
          *         file (str | None, optional): File path or name filter. Defaults to None.
-         *         repository_id (int | None, optional): Repository ID filter. Defaults to None.
-         *         workspace_id (int | None, optional): Workspace ID filter. Defaults to None.
-         *         project_id (int | None, optional): Project ID filter. Defaults to None.
+         *         repository_id (int | None, optional): Optional repository ID filter to narrow target lookup. Defaults to None.
+         *         project_id (int | None, optional): Optional project ID filter to narrow target lookup. Defaults to None.
          *
          *     Returns:
-         *         APIResponse: List of rich caller usage items.
+         *         APIResponse: Target symbol with raw code and its 1-level callers within the workspace.
          */
-        get: operations["find_symbol_usages_mcp_v1_graph_nodes_usages_get"];
+        get: operations["get_symbol_callers_mcp_v1_graph_nodes_callers_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -888,25 +813,63 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Find rich callees/dependencies of a symbol or node
-         * @description Find rich callees/dependencies of a symbol or node.
+         * Get direct (1-level) callees of a symbol or node with raw source code
+         * @description Get direct (1-level, non-recursive) callees of a symbol with raw source code.
          *
          *     Args:
          *         graph_service (GraphServiceDep): Graph service dependency.
          *         code_retriever (CodeRetrieverDep): Code retriever dependency.
          *         db (DBSession): Database session.
          *         user (CurrentAgent): Current authenticated agent.
+         *         workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
          *         symbol (str | None, optional): Symbol name. Defaults to None.
          *         node_id (str | None, optional): Direct node UID. Defaults to None.
          *         file (str | None, optional): File path or name filter. Defaults to None.
-         *         repository_id (int | None, optional): Repository ID filter. Defaults to None.
-         *         workspace_id (int | None, optional): Workspace ID filter. Defaults to None.
-         *         project_id (int | None, optional): Project ID filter. Defaults to None.
+         *         repository_id (int | None, optional): Optional repository ID filter to narrow target lookup. Defaults to None.
+         *         project_id (int | None, optional): Optional project ID filter to narrow target lookup. Defaults to None.
          *
          *     Returns:
-         *         APIResponse: List of rich callee items.
+         *         APIResponse: Target symbol with raw code and its 1-level callees within the workspace.
          */
-        get: operations["find_symbol_callees_mcp_v1_graph_nodes_callees_get"];
+        get: operations["get_symbol_callees_mcp_v1_graph_nodes_callees_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/v1/graph/nodes/call-hierarchy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get compact multi-level call hierarchy (incoming callers and outgoing callees)
+         * @description Retrieve a compact multi-level call hierarchy around a target symbol.
+         *
+         *     Args:
+         *         graph_service (GraphServiceDep): Graph service dependency.
+         *         code_retriever (CodeRetrieverDep): Code retriever dependency.
+         *         db (DBSession): Database session.
+         *         user (CurrentAgent): Current authenticated agent.
+         *         workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
+         *         symbol (str | None, optional): Target symbol name. Defaults to None.
+         *         node_id (str | None, optional): Direct target node UID. Defaults to None.
+         *         file (str | None, optional): File path or name filter. Defaults to None.
+         *         repository_id (int | None, optional): Optional repository ID filter to narrow target lookup. Defaults to None.
+         *         project_id (int | None, optional): Optional project ID filter to narrow target lookup. Defaults to None.
+         *         direction (Literal["both", "incoming", "outgoing"], optional): Traversal direction. Defaults to "both".
+         *         depth (int, optional): Maximum call levels to traverse. Defaults to 3.
+         *         max_nodes (int, optional): Maximum unique nodes per direction. Defaults to 30.
+         *
+         *     Returns:
+         *         APIResponse: Compact multi-level incoming/outgoing hierarchy metadata.
+         */
+        get: operations["get_symbol_call_hierarchy_mcp_v1_graph_nodes_call_hierarchy_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1017,68 +980,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mcp/v1/general/workspaces": {
+    "/mcp/v1/general/resources": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get user workspaces */
-        get: operations["get_workspaces_mcp_v1_general_workspaces_get"];
+        /** List the user's workspaces, repositories and projects as one tree */
+        get: operations["list_resources_mcp_v1_general_resources_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/mcp/v1/general/repositories": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Get workspace repositories (one per tracked branch) */
-        post: operations["get_repositories_mcp_v1_general_repositories_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/mcp/v1/general/projects": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Get projects of a repository */
-        post: operations["get_projects_mcp_v1_general_projects_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/mcp/v1/general/repository-overview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Get repository overview and technical profile */
-        post: operations["get_repository_overview_mcp_v1_general_repository_overview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1198,6 +1110,77 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * CalleeItem
+         * @description Direct (1-level) callee of a target symbol with its raw source code.
+         *
+         *     ``repository_id`` is populated only when it differs from ``target.repository_id``.
+         */
+        CalleeItem: {
+            /** Node Id */
+            node_id: string;
+            /** Repository Id */
+            repository_id?: number | null;
+            /** File Path */
+            file_path?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Start Row */
+            start_row?: number | null;
+            /** End Row */
+            end_row?: number | null;
+            /** Call Lines */
+            call_lines?: number[] | null;
+            /**
+             * Callee Count
+             * @default 0
+             */
+            callee_count: number;
+            /** Api Endpoints */
+            api_endpoints?: string[] | null;
+            /**
+             * Raw Code
+             * @default
+             */
+            raw_code: string;
+        };
+        /**
+         * CallerItem
+         * @description Direct (1-level) caller of a target symbol.
+         *
+         *     Callers with ``caller_count > 0`` or API endpoint handlers (``api_endpoints``)
+         *     include ``raw_code`` so the agent can judge level-2 propagation or inspect route
+         *     handling; non-API leaf callers (``caller_count == 0``) omit ``raw_code`` and
+         *     provide ``summary`` (summary/docstring/signature) instead.
+         *     ``repository_id`` is populated only when it differs from ``target.repository_id``.
+         */
+        CallerItem: {
+            /** Node Id */
+            node_id: string;
+            /** Repository Id */
+            repository_id?: number | null;
+            /** File Path */
+            file_path?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Start Row */
+            start_row?: number | null;
+            /** End Row */
+            end_row?: number | null;
+            /** Call Lines */
+            call_lines?: number[] | null;
+            /**
+             * Caller Count
+             * @default 0
+             */
+            caller_count: number;
+            /** Api Endpoints */
+            api_endpoints?: string[] | null;
+            /** Summary */
+            summary?: string | null;
+            /** Raw Code */
+            raw_code?: string | null;
+        };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */
@@ -1280,6 +1263,56 @@ export interface components {
             masked_email: string;
         };
         /**
+         * GetCallHierarchyResponse
+         * @description Response payload for the multi-level ``get_call_hierarchy`` endpoint.
+         */
+        GetCallHierarchyResponse: {
+            /** Workspace Id */
+            workspace_id: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "both" | "incoming" | "outgoing";
+            /** Depth */
+            depth: number;
+            target: components["schemas"]["HierarchyTargetInfo"];
+            incoming?: components["schemas"]["HierarchyBranch"] | null;
+            outgoing?: components["schemas"]["HierarchyBranch"] | null;
+        };
+        /**
+         * GetCalleesResponse
+         * @description Response payload for the 1-level ``get_callees`` endpoint.
+         */
+        GetCalleesResponse: {
+            /** Workspace Id */
+            workspace_id: number;
+            target: components["schemas"]["SymbolCodeInfo"];
+            /**
+             * Total Callees
+             * @default 0
+             */
+            total_callees: number;
+            /** Callees */
+            callees?: components["schemas"]["CalleeItem"][];
+        };
+        /**
+         * GetCallersResponse
+         * @description Response payload for the 1-level ``get_callers`` endpoint.
+         */
+        GetCallersResponse: {
+            /** Workspace Id */
+            workspace_id: number;
+            target: components["schemas"]["SymbolCodeInfo"];
+            /**
+             * Total Callers
+             * @default 0
+             */
+            total_callers: number;
+            /** Callers */
+            callers?: components["schemas"]["CallerItem"][];
+        };
+        /**
          * GitHubInstallationInfoResponse
          * @description GitHub App the backend is configured with, and where to install it.
          */
@@ -1348,29 +1381,65 @@ export interface components {
              */
             status: "ok";
         };
-        /** ImpactAnalysisResponse */
-        ImpactAnalysisResponse: {
-            target: components["schemas"]["TargetSymbolInfo"];
+        /**
+         * HierarchyBranch
+         * @description One direction (incoming or outgoing) of a multi-level call hierarchy.
+         */
+        HierarchyBranch: {
             /**
-             * Usages
-             * @default []
-             */
-            usages: components["schemas"]["NodeUsageItem"][];
-            /**
-             * Callees
-             * @default []
-             */
-            callees: components["schemas"]["NodeCalleeItem"][];
-            /**
-             * Files Affected
-             * @default []
-             */
-            files_affected: string[];
-            /**
-             * Total Usages
+             * Total Nodes
              * @default 0
              */
-            total_usages: number;
+            total_nodes: number;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+            /** Tree */
+            tree?: components["schemas"]["HierarchyNode"][];
+        };
+        /**
+         * HierarchyNode
+         * @description Minimal node metadata in a multi-level call hierarchy tree.
+         */
+        HierarchyNode: {
+            /** Node Id */
+            node_id: string;
+            /** Name */
+            name?: string | null;
+            /** Repository Id */
+            repository_id?: number | null;
+            /** File */
+            file?: string | null;
+            /** Call Lines */
+            call_lines?: number[] | null;
+            /** Api Endpoints */
+            api_endpoints?: string[] | null;
+            /** Summary */
+            summary?: string | null;
+            /** Seen Above */
+            seen_above?: boolean | null;
+            /** Children */
+            children?: components["schemas"]["HierarchyNode"][] | null;
+        };
+        /**
+         * HierarchyTargetInfo
+         * @description Minimal target metadata for ``get_call_hierarchy``.
+         */
+        HierarchyTargetInfo: {
+            /** Node Id */
+            node_id: string;
+            /** Name */
+            name?: string | null;
+            /** Repository Id */
+            repository_id?: number | null;
+            /** File */
+            file?: string | null;
+            /** Api Endpoints */
+            api_endpoints?: string[] | null;
+            /** Summary */
+            summary?: string | null;
         };
         /** IndexingJobResponse */
         IndexingJobResponse: {
@@ -1415,62 +1484,6 @@ export interface components {
             username?: string | null;
             /** Full Name */
             full_name?: string | null;
-        };
-        /** NodeCalleeItem */
-        NodeCalleeItem: {
-            /** Callee Id */
-            callee_id: string;
-            /** Callee Name */
-            callee_name?: string | null;
-            /** Callee Kind */
-            callee_kind?: string | null;
-            /** Callee Signature */
-            callee_signature?: string | null;
-            /** File Path */
-            file_path?: string | null;
-            /** File Id */
-            file_id?: string | null;
-            /** Start Row */
-            start_row?: number | null;
-            /** End Row */
-            end_row?: number | null;
-            /**
-             * Call Lines
-             * @default []
-             */
-            call_lines: number[];
-            /** Docstring */
-            docstring?: string | null;
-            /** Summary */
-            summary?: string | null;
-        };
-        /** NodeUsageItem */
-        NodeUsageItem: {
-            /** Caller Id */
-            caller_id: string;
-            /** Caller Name */
-            caller_name?: string | null;
-            /** Caller Kind */
-            caller_kind?: string | null;
-            /** Caller Signature */
-            caller_signature?: string | null;
-            /** File Path */
-            file_path?: string | null;
-            /** File Id */
-            file_id?: string | null;
-            /** Start Row */
-            start_row?: number | null;
-            /** End Row */
-            end_row?: number | null;
-            /**
-             * Call Lines
-             * @default []
-             */
-            call_lines: number[];
-            /** Docstring */
-            docstring?: string | null;
-            /** Summary */
-            summary?: string | null;
         };
         /** PATCreateRequest */
         PATCreateRequest: {
@@ -1593,11 +1606,6 @@ export interface components {
             path?: string | null;
             language?: components["schemas"]["SourceLanguage"] | null;
         };
-        /** ProjectsRequest */
-        ProjectsRequest: {
-            /** Repository Id */
-            repository_id: number;
-        };
         /**
          * QueryResult
          * @description Dataclass holding a single search result hit from Qdrant.
@@ -1681,57 +1689,6 @@ export interface components {
             branches: string[];
         };
         /**
-         * RepoProfileExtractRequest
-         * @description Request schema to trigger API-based profile extraction.
-         */
-        RepoProfileExtractRequest: {
-            /**
-             * Force Refresh
-             * @description Force re-analyzing even if commit SHA has not changed.
-             * @default false
-             */
-            force_refresh: boolean;
-        };
-        /**
-         * RepoProfileResponse
-         * @description Schema representing high-level repository profile with nested sub-projects.
-         */
-        RepoProfileResponse: {
-            /** Id */
-            id: number;
-            /** Repository Id */
-            repository_id: number;
-            /** Branch Name */
-            branch_name: string;
-            /** Commit Sha */
-            commit_sha: string;
-            /** Primary Language */
-            primary_language: string;
-            /** Summary */
-            summary?: string | null;
-            /** Readme Content */
-            readme_content?: string | null;
-            /** License Name */
-            license_name?: string | null;
-            /** Topics */
-            topics?: string[];
-            /** Languages Breakdown */
-            languages_breakdown?: {
-                [key: string]: number;
-            };
-            /** Extra Info */
-            extra_info?: {
-                [key: string]: unknown;
-            };
-            /** Subrepo Profiles */
-            subrepo_profiles?: components["schemas"]["SubrepoProfileResponse"][];
-            /**
-             * Analyzed At
-             * Format: date-time
-             */
-            analyzed_at: string;
-        };
-        /**
          * RepositoryCreateRequest
          * @description Track one branch of a GitHub repository in a workspace.
          *
@@ -1757,66 +1714,6 @@ export interface components {
          * @enum {string}
          */
         RepositoryIndexStatus: "UNINDEXED" | "INDEXING" | "INDEXED" | "OUTDATED" | "FAILED";
-        /**
-         * RepositoryOverviewRequest
-         * @description Request schema for repository overview and architecture information.
-         */
-        RepositoryOverviewRequest: {
-            /** Repository Id */
-            repository_id: number;
-            /** Workspace Id */
-            workspace_id?: number | null;
-            /**
-             * Include Readme
-             * @default false
-             */
-            include_readme: boolean;
-        };
-        /**
-         * RepositoryOverviewResponse
-         * @description Comprehensive technical overview and architecture summary of a repository.
-         */
-        RepositoryOverviewResponse: {
-            /** Repository Id */
-            repository_id: number;
-            /** Name */
-            name: string;
-            /** Git Url */
-            git_url: string;
-            /** Profile Available */
-            profile_available: boolean;
-            /** Branch Name */
-            branch_name?: string | null;
-            /** Commit Sha */
-            commit_sha?: string | null;
-            /** Primary Language */
-            primary_language?: string | null;
-            /** Summary */
-            summary?: string | null;
-            /** License Name */
-            license_name?: string | null;
-            /** Topics */
-            topics?: string[];
-            /** Languages Breakdown */
-            languages_breakdown?: {
-                [key: string]: number;
-            };
-            /** Readme Content */
-            readme_content?: string | null;
-            /** Subprojects */
-            subprojects?: components["schemas"]["SubrepoProfileResponse"][];
-            /** Extra Info */
-            extra_info?: {
-                [key: string]: unknown;
-            };
-            /** Analyzed At */
-            analyzed_at?: string | null;
-        };
-        /** RepositoryRequest */
-        RepositoryRequest: {
-            /** Workspace Id */
-            workspace_id: number;
-        };
         /**
          * RepositoryResponse
          * @description Repository (one branch) with its projects and latest indexing job.
@@ -1861,6 +1758,45 @@ export interface components {
             otp: string;
             /** New Password */
             new_password: string;
+        };
+        /**
+         * ResourceProjectNode
+         * @description A project (root directory + language) inside a repository.
+         */
+        ResourceProjectNode: {
+            /** Id */
+            id: number;
+            /** Path */
+            path: string;
+            language: components["schemas"]["SourceLanguage"];
+        };
+        /**
+         * ResourceRepositoryNode
+         * @description A repository: one tracked branch of a GitHub repository.
+         */
+        ResourceRepositoryNode: {
+            /** Id */
+            id: number;
+            /** Git Url */
+            git_url: string;
+            /** Branch Name */
+            branch_name: string;
+            /** Projects */
+            projects?: components["schemas"]["ResourceProjectNode"][];
+        };
+        /**
+         * ResourceWorkspaceNode
+         * @description A workspace with its repositories and their projects.
+         */
+        ResourceWorkspaceNode: {
+            /** Id */
+            id: number;
+            /** Workspace Name */
+            workspace_name: string;
+            /** Description */
+            description?: string | null;
+            /** Repositories */
+            repositories?: components["schemas"]["ResourceRepositoryNode"][];
         };
         /** ResponseErrorSchema */
         ResponseErrorSchema: {
@@ -1937,6 +1873,54 @@ export interface components {
              */
             message: string | null;
         };
+        /** ResponseSuccessSchema[GetCallHierarchyResponse] */
+        ResponseSuccessSchema_GetCallHierarchyResponse_: {
+            /**
+             * Success
+             * @description Always true for success response
+             * @constant
+             */
+            success: true;
+            /** @description Response data */
+            data: components["schemas"]["GetCallHierarchyResponse"];
+            /**
+             * Message
+             * @description Optional, message to display to user
+             */
+            message: string | null;
+        };
+        /** ResponseSuccessSchema[GetCalleesResponse] */
+        ResponseSuccessSchema_GetCalleesResponse_: {
+            /**
+             * Success
+             * @description Always true for success response
+             * @constant
+             */
+            success: true;
+            /** @description Response data */
+            data: components["schemas"]["GetCalleesResponse"];
+            /**
+             * Message
+             * @description Optional, message to display to user
+             */
+            message: string | null;
+        };
+        /** ResponseSuccessSchema[GetCallersResponse] */
+        ResponseSuccessSchema_GetCallersResponse_: {
+            /**
+             * Success
+             * @description Always true for success response
+             * @constant
+             */
+            success: true;
+            /** @description Response data */
+            data: components["schemas"]["GetCallersResponse"];
+            /**
+             * Message
+             * @description Optional, message to display to user
+             */
+            message: string | null;
+        };
         /** ResponseSuccessSchema[GitHubInstallationInfoResponse] */
         ResponseSuccessSchema_GitHubInstallationInfoResponse_: {
             /**
@@ -1979,22 +1963,6 @@ export interface components {
             success: true;
             /** @description Response data */
             data: components["schemas"]["GitHubWebhookResponse"];
-            /**
-             * Message
-             * @description Optional, message to display to user
-             */
-            message: string | null;
-        };
-        /** ResponseSuccessSchema[ImpactAnalysisResponse] */
-        ResponseSuccessSchema_ImpactAnalysisResponse_: {
-            /**
-             * Success
-             * @description Always true for success response
-             * @constant
-             */
-            success: true;
-            /** @description Response data */
-            data: components["schemas"]["ImpactAnalysisResponse"];
             /**
              * Message
              * @description Optional, message to display to user
@@ -2094,38 +2062,6 @@ export interface components {
             success: true;
             /** @description Response data */
             data: components["schemas"]["RemoteBranchesResponse"];
-            /**
-             * Message
-             * @description Optional, message to display to user
-             */
-            message: string | null;
-        };
-        /** ResponseSuccessSchema[RepoProfileResponse] */
-        ResponseSuccessSchema_RepoProfileResponse_: {
-            /**
-             * Success
-             * @description Always true for success response
-             * @constant
-             */
-            success: true;
-            /** @description Response data */
-            data: components["schemas"]["RepoProfileResponse"];
-            /**
-             * Message
-             * @description Optional, message to display to user
-             */
-            message: string | null;
-        };
-        /** ResponseSuccessSchema[RepositoryOverviewResponse] */
-        ResponseSuccessSchema_RepositoryOverviewResponse_: {
-            /**
-             * Success
-             * @description Always true for success response
-             * @constant
-             */
-            success: true;
-            /** @description Response data */
-            data: components["schemas"]["RepositoryOverviewResponse"];
             /**
              * Message
              * @description Optional, message to display to user
@@ -2361,44 +2297,6 @@ export interface components {
              */
             message: string | null;
         };
-        /** ResponseSuccessSchema[list[NodeCalleeItem]] */
-        ResponseSuccessSchema_list_NodeCalleeItem__: {
-            /**
-             * Success
-             * @description Always true for success response
-             * @constant
-             */
-            success: true;
-            /**
-             * Data
-             * @description Response data
-             */
-            data: components["schemas"]["NodeCalleeItem"][];
-            /**
-             * Message
-             * @description Optional, message to display to user
-             */
-            message: string | null;
-        };
-        /** ResponseSuccessSchema[list[NodeUsageItem]] */
-        ResponseSuccessSchema_list_NodeUsageItem__: {
-            /**
-             * Success
-             * @description Always true for success response
-             * @constant
-             */
-            success: true;
-            /**
-             * Data
-             * @description Response data
-             */
-            data: components["schemas"]["NodeUsageItem"][];
-            /**
-             * Message
-             * @description Optional, message to display to user
-             */
-            message: string | null;
-        };
         /** ResponseSuccessSchema[list[PATResponse]] */
         ResponseSuccessSchema_list_PATResponse__: {
             /**
@@ -2475,8 +2373,8 @@ export interface components {
              */
             message: string | null;
         };
-        /** ResponseSuccessSchema[list[SimpleRepositoryResponse]] */
-        ResponseSuccessSchema_list_SimpleRepositoryResponse__: {
+        /** ResponseSuccessSchema[list[ResourceWorkspaceNode]] */
+        ResponseSuccessSchema_list_ResourceWorkspaceNode__: {
             /**
              * Success
              * @description Always true for success response
@@ -2487,7 +2385,7 @@ export interface components {
              * Data
              * @description Response data
              */
-            data: components["schemas"]["SimpleRepositoryResponse"][];
+            data: components["schemas"]["ResourceWorkspaceNode"][];
             /**
              * Message
              * @description Optional, message to display to user
@@ -2572,27 +2470,6 @@ export interface components {
              */
             message: string | null;
         };
-        /**
-         * SimpleRepositoryResponse
-         * @description Repository (one branch) without relations.
-         */
-        SimpleRepositoryResponse: {
-            /** Id */
-            id: number;
-            /** Workspace Id */
-            workspace_id: number;
-            /** Name */
-            name: string;
-            /** Git Url */
-            git_url: string;
-            /** Branch Name */
-            branch_name: string;
-            /** Head Commit Sha */
-            head_commit_sha: string;
-            /** Auto Index */
-            auto_index: boolean;
-            index_status: components["schemas"]["RepositoryIndexStatus"];
-        };
         /** SkippedRepository */
         SkippedRepository: {
             /** Repo Id */
@@ -2610,68 +2487,26 @@ export interface components {
          */
         SourceLanguage: "python" | "javascript" | "typescript";
         /**
-         * SubrepoProfileResponse
-         * @description Schema representing an extracted technical profile of a sub-project.
+         * SymbolCodeInfo
+         * @description Target symbol metadata and raw source code for 1-level graph lookups.
          */
-        SubrepoProfileResponse: {
-            /** Id */
-            id: number;
-            /** Repo Profile Id */
-            repo_profile_id: number;
-            /** Project Id */
-            project_id?: number | null;
-            /** Name */
-            name: string;
-            /** Root Dir */
-            root_dir: string;
-            /** Language */
-            language: string;
-            /** Project Type */
-            project_type: string;
-            /** Frameworks */
-            frameworks?: string[];
-            /** Tech Stack */
-            tech_stack?: {
-                [key: string]: unknown;
-            };
-            /** Key Entrypoints */
-            key_entrypoints?: string[];
-            /** Directory Map */
-            directory_map?: {
-                [key: string]: string;
-            };
-            /** Extra Info */
-            extra_info?: {
-                [key: string]: unknown;
-            };
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-        };
-        /** TargetSymbolInfo */
-        TargetSymbolInfo: {
-            /** Id */
-            id: string;
-            /** Name */
-            name?: string | null;
-            /** Kind */
-            kind?: string | null;
-            /** Signature */
-            signature?: string | null;
+        SymbolCodeInfo: {
+            /** Node Id */
+            node_id: string;
+            /** Repository Id */
+            repository_id?: number | null;
             /** File Path */
             file_path?: string | null;
-            /** File Id */
-            file_id?: string | null;
+            /** Name */
+            name?: string | null;
             /** Start Row */
             start_row?: number | null;
             /** End Row */
             end_row?: number | null;
-            /** Docstring */
-            docstring?: string | null;
-            /** Summary */
-            summary?: string | null;
+            /** Api Endpoints */
+            api_endpoints?: string[] | null;
+            /** Raw Code */
+            raw_code?: string | null;
         };
         /** TokenResponse */
         TokenResponse: {
@@ -2808,6 +2643,12 @@ export interface components {
              * @default 5
              */
             top_k: number;
+            /**
+             * Include Tests
+             * @description Whether to include test files and test functions in search results.
+             * @default false
+             */
+            include_tests: boolean;
         };
         /** WorkspaceIndexingResult */
         WorkspaceIndexingResult: {
@@ -4782,126 +4623,6 @@ export interface operations {
             };
         };
     };
-    get_repository_profile_api_v1_repositories__repository_id__profile_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                repository_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSuccessSchema_RepoProfileResponse_"];
-                };
-            };
-            /** @description Error 400 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Error 404 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Error 500 */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-        };
-    };
-    extract_repository_profile_api_v1_repositories__repository_id__profile_extract_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                repository_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RepoProfileExtractRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSuccessSchema_RepoProfileResponse_"];
-                };
-            };
-            /** @description Error 400 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Error 404 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Error 500 */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-        };
-    };
     list_repository_indexing_jobs_api_v1_repositories__repository_id__indexing_jobs_get: {
         parameters: {
             query?: {
@@ -5922,6 +5643,10 @@ export interface operations {
             query?: {
                 file?: string | null;
                 file_id?: string | null;
+                /** @description Optional 1-based start line (inclusive). */
+                line_start?: number | null;
+                /** @description Optional 1-based end line (inclusive). */
+                line_end?: number | null;
                 repository_id?: number | null;
                 workspace_id?: number | null;
                 project_id?: number | null;
@@ -5981,7 +5706,12 @@ export interface operations {
     };
     get_file_contents_mcp_v1_graph_files__file_id__content_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional 1-based start line (inclusive). */
+                line_start?: number | null;
+                /** @description Optional 1-based end line (inclusive). */
+                line_end?: number | null;
+            };
             header?: never;
             path: {
                 file_id: string;
@@ -6095,16 +5825,20 @@ export interface operations {
             };
         };
     };
-    analyze_symbol_impact_mcp_v1_graph_nodes_impact_get: {
+    get_symbol_callers_mcp_v1_graph_nodes_callers_get: {
         parameters: {
             query: {
-                /** @description Workspace ID to scope impact analysis (required). */
+                /** @description Workspace ID to scope caller lookup (required). */
                 workspace_id: number;
                 symbol?: string | null;
                 node_id?: string | null;
                 file?: string | null;
                 repository_id?: number | null;
                 project_id?: number | null;
+                /** @description Include callers from test files when True (default False). */
+                include_tests?: boolean;
+                /** @description Include target symbol raw source code (set False if already known). */
+                include_target_code?: boolean;
             };
             header?: never;
             path?: never;
@@ -6118,7 +5852,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResponseSuccessSchema_ImpactAnalysisResponse_"];
+                    "application/json": components["schemas"]["ResponseSuccessSchema_GetCallersResponse_"];
                 };
             };
             /** @description Error 401 */
@@ -6159,15 +5893,18 @@ export interface operations {
             };
         };
     };
-    find_symbol_usages_mcp_v1_graph_nodes_usages_get: {
+    get_symbol_callees_mcp_v1_graph_nodes_callees_get: {
         parameters: {
-            query?: {
+            query: {
+                /** @description Workspace ID to scope callee lookup (required). */
+                workspace_id: number;
                 symbol?: string | null;
                 node_id?: string | null;
                 file?: string | null;
                 repository_id?: number | null;
-                workspace_id?: number | null;
                 project_id?: number | null;
+                /** @description Include target symbol raw source code (set False if already known). */
+                include_target_code?: boolean;
             };
             header?: never;
             path?: never;
@@ -6181,7 +5918,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResponseSuccessSchema_list_NodeUsageItem__"];
+                    "application/json": components["schemas"]["ResponseSuccessSchema_GetCalleesResponse_"];
                 };
             };
             /** @description Error 401 */
@@ -6222,15 +5959,24 @@ export interface operations {
             };
         };
     };
-    find_symbol_callees_mcp_v1_graph_nodes_callees_get: {
+    get_symbol_call_hierarchy_mcp_v1_graph_nodes_call_hierarchy_get: {
         parameters: {
-            query?: {
+            query: {
+                /** @description Workspace ID to scope call hierarchy traversal (required). */
+                workspace_id: number;
                 symbol?: string | null;
                 node_id?: string | null;
                 file?: string | null;
                 repository_id?: number | null;
-                workspace_id?: number | null;
                 project_id?: number | null;
+                /** @description Traversal direction: 'both' (default), 'incoming' (callers), or 'outgoing' (callees). */
+                direction?: "both" | "incoming" | "outgoing";
+                /** @description Maximum call levels to traverse per direction (default 3, max 5). */
+                depth?: number;
+                /** @description Maximum unique nodes collected per direction (default 30, max 100). */
+                max_nodes?: number;
+                /** @description Include test files in call hierarchy when True (default False). */
+                include_tests?: boolean;
             };
             header?: never;
             path?: never;
@@ -6244,7 +5990,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResponseSuccessSchema_list_NodeCalleeItem__"];
+                    "application/json": components["schemas"]["ResponseSuccessSchema_GetCallHierarchyResponse_"];
                 };
             };
             /** @description Error 401 */
@@ -6659,9 +6405,12 @@ export interface operations {
             };
         };
     };
-    get_workspaces_mcp_v1_general_workspaces_get: {
+    list_resources_mcp_v1_general_resources_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only return this workspace. */
+                workspace_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6674,187 +6423,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResponseSuccessSchema_list_WorkspaceResponse__"];
-                };
-            };
-            /** @description Error 401 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Error 500 */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-        };
-    };
-    get_repositories_mcp_v1_general_repositories_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RepositoryRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSuccessSchema_list_SimpleRepositoryResponse__"];
-                };
-            };
-            /** @description Error 401 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Error 403 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Error 404 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Error 500 */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-        };
-    };
-    get_projects_mcp_v1_general_projects_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProjectsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSuccessSchema_list_ProjectResponse__"];
-                };
-            };
-            /** @description Error 401 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Error 403 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Error 404 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Error 500 */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseErrorSchema"];
-                };
-            };
-        };
-    };
-    get_repository_overview_mcp_v1_general_repository_overview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RepositoryOverviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSuccessSchema_RepositoryOverviewResponse_"];
+                    "application/json": components["schemas"]["ResponseSuccessSchema_list_ResourceWorkspaceNode__"];
                 };
             };
             /** @description Error 401 */

@@ -2,7 +2,7 @@ import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/errors';
 
 /**
- * Toasts (DESIGN.md §6, requirements §8.2). Success and info hide after 4s and are announced
+ * Toasts (DESIGN.md §6). Success and info hide after 4s and are announced
  * politely; errors stay until closed and are announced as alerts. Form errors belong under the
  * field, not in a toast.
  */

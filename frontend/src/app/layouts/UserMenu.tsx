@@ -22,7 +22,7 @@ import { parseThemePreference } from '@/theme/theme';
 import { useTheme } from '@/theme/useTheme';
 
 /**
- * Avatar menu (requirements §6.3): who is signed in, Account · Tokens · GitHub App, theme and
+ * Avatar menu: who is signed in, Account · Tokens · GitHub App, theme and
  * language, sign out. Radix closes it on a second click, outside click or Esc.
  */
 export function UserMenu() {

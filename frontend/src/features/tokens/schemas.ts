@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Expiry range is a design rule (requirements §10: the backend does not check it yet). */
+/** Expiry range is a design rule (AGENTS.md "Product decisions": the backend does not check it yet). */
 export const EXPIRES_MIN_DAYS = 1;
 export const EXPIRES_MAX_DAYS = 3650;
 

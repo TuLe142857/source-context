@@ -10,13 +10,14 @@ The frontend is not the focus of the project: keep it simple, good-looking and a
 
 ## Read first
 
-1. [`../plans/frontend_rewrite_requirements.md`](../plans/frontend_rewrite_requirements.md) — **what** to build (screens, behaviour, decisions, missing backend data in §10).
-   [`../plans/frontend_rewrite_plan.md`](../plans/frontend_rewrite_plan.md) holds the history of the rewrite and its status (§9); the requirements win when they disagree.
-2. [`DESIGN.md`](DESIGN.md) — design rules: tokens, type, layout, components. Mandatory for any UI change. `/_ds` (dev only) shows every token and component in both themes.
-3. [`design/README.md`](design/README.md) — the design snapshot and which artboard maps to which route. Open the matching
-   artboard before building a screen and copy its spacing, states and copy (both `vi` and `en` strings are in its `dict()`).
-4. Backend contract: `../backend/openapi/openapi.json`, turned into `src/api/schema.d.ts` by `npm run gen:api`. Never guess fields.
-5. When exploring indexed code with the `source-context-mcp` server, follow [`../.agents/rules/03-mcp.md`](../.agents/rules/03-mcp.md).
+1. The repository-wide rules in [`../AGENTS.md`](../AGENTS.md).
+2. [`DESIGN.md`](DESIGN.md) — **the** design standard: tokens, type, layout, components. Mandatory for any UI change.
+   `/_ds` (dev only) shows every token and component in both themes.
+3. [`README.md`](README.md) — how the app works, the screens, the workflow, and what the backend does not return yet (§9).
+4. Backend contract: [`openapi.json`](openapi.json), turned into `src/api/schema.d.ts` by `npm run gen:api`. Never guess fields.
+5. Optional reference: [`design/`](design/README.md) holds a read-only snapshot of the original design canvas
+   (markup, spacing and `vi`/`en` copy per screen). Useful for screens that still show mock data; it is not a standard
+   and is not kept in sync.
 
 ## Commands
 
@@ -28,7 +29,7 @@ npm run lint          # ESLint (incl. no literal JSX text) + scripts/check-local
 npm run build         # tsc -b (app, tests, config) && vite build
 npm test              # Vitest once: unit, screen and axe tests against MSW (`npm run test:watch` to watch)
 npm run format        # Prettier + prettier-plugin-tailwindcss (`npm run format:check` to verify only)
-npm run gen:api       # regenerate src/api/schema.d.ts from ../backend/openapi/openapi.json
+npm run gen:api       # regenerate src/api/schema.d.ts from openapi.json
 ```
 
 Before finishing any change: `npm run lint && npm run build && npm test` must pass.
@@ -84,7 +85,8 @@ A feature folder holds, as needed:
 - **State:** no Redux. Server state lives in TanStack Query; the current user comes from `useCurrentUserQuery`.
 - **Forms:** react-hook-form + zod; validation messages are i18n keys; field errors render under the field, not as toasts.
 - **Missing backend data:** mock it in `src/mocks/beApi.ts` and show `<BeApiTag field="…">` (`requires BE API: <field>`)
-  next to the value; list it in requirements §10. Never add a field the API does not return to typed API code.
+  next to the value; add it to the "backend gaps" table in `README.md` §9. Never add a field the API does not
+  return to typed API code.
   Remove the mock and the tag as soon as the API ships.
 - **Accessibility:** icon-only buttons have `aria-label`; status = dot + text; dialogs trap focus and close on Esc.
 - **Terms:** Workspace, Repository (= one tracked branch), Project (folder + language), Token / Personal Access Token. Never "API token".
@@ -105,9 +107,10 @@ A feature folder holds, as needed:
   (`listWorkspacesApi`, `createWorkspaceApi`), calling the shared `http` client and returning `res.data`.
 - Only `src/api/` uses `http` / axios (plus the session and language wiring in `src/lib/`);
   features and components call the `*Api` functions through their hooks.
-- **Sync with the backend:** refresh the spec from the running backend
-  (`curl -o ../backend/openapi/openapi.json http://localhost:8000/openapi.json`; the file is git-ignored),
-  run `npm run gen:api`, fix the type errors, and commit `src/api/schema.d.ts`.
+- **Sync with the backend:** `openapi.json` (committed) is the contract. With the backend running, run `make openapi`
+  from the repository root (it downloads `http://localhost:8000/openapi.json`; for another URL:
+  `make openapi OPENAPI_URL=…`), then `npm run gen:api` here, fix the type errors, and commit `openapi.json` and
+  `src/api/schema.d.ts` together. Never edit either file by hand.
 
 ## React
 
@@ -146,8 +149,30 @@ A feature folder holds, as needed:
 - Must stay covered: the axios refresh-token interceptor, ThemeProvider, language switching, each form's validation,
   and an axe check for every screen (`src/app/a11y.test.tsx`).
 
-## When the design changes
+## Product decisions
 
-The canvas (https://claude.ai/artifact/Jfa8ZtZrAe9P83UcwefH5i) is the visual source of truth.
-After it changes: re-export the artboards into `design/canvas/`, update the snapshot date in `design/README.md`,
-and update `DESIGN.md` and `/_ds` in the same change.
+Settled behaviour that the code alone does not explain. Keep it unless the product owner changes it.
+
+- **Language:** `en` on the first visit (no browser detection), fallback `en`; the `Accept-Language` header follows the UI.
+  Theme and language are never saved on the server.
+- **Workspace:** name and description cannot be edited (no backend endpoint; the Overview tab says so).
+  Only the owner sees the danger zone; deleting asks to type the workspace name. The owner cannot be removed from members.
+- **Repository** = one tracked branch of a GitHub repository (one repo with several branches = several repositories).
+  "Index outdated" only starts repositories that are UNINDEXED, OUTDATED or FAILED and toasts "started N, skipped M".
+- **Indexing history** refreshes every 5 s while a job is running.
+- **Tokens:** revoke only (the backend cannot delete); the raw token is shown once after creation; expiry is 1–3650
+  days or empty for never. Called "Token" in menus and "Personal Access Token" as the page title, never "API token".
+- **Validation the backend does not do yet:** password ≥ 8 characters, token expiry range. Keep them in the zod schemas.
+- **GitHub App:** install through `installation_url`; there is no field to type an installation id. Coming back from
+  GitHub shows a banner and strips the query (`github_connected`, `pending_installation_id`); a pending installation is
+  linked only when the user clicks **Link**, never automatically.
+- **MCP guide** (Tokens page): agents Claude Code / Antigravity / Codex × scopes global / project shared / project
+  private; every command runs the server with `uvx source-context-mcp run`.
+- **Feedback:** loading skeletons appear only after 300 ms and never for background refetches; toasts: at most 3,
+  success and info hide after 4 s, errors stay until closed; form errors go under the field, not in a toast.
+
+## Changing the design
+
+`DESIGN.md`, `src/styles/tokens.css` and `/_ds` are the standard, whatever tool the design was drawn in.
+To change the look: update `DESIGN.md` (and `tokens.css` for a token) first, then the components and `/_ds`, in the
+same change. The snapshot in `design/` is never updated and never wins over these files.

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * Form schemas. Messages are `validation:` keys, translated by FormField.
- * PASSWORD_MIN is a design rule (requirements §10: the backend does not check it yet); the
+ * PASSWORD_MIN is a design rule (AGENTS.md "Product decisions": the backend does not check it yet); the
  * `validation:passwordMin` text states the same number.
  */
 export const PASSWORD_MIN = 8;

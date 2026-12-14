@@ -4,7 +4,7 @@ import { useTriggerWorkspaceIndexMutation } from './useIndexing';
 
 /**
  * "Index outdated" for a workspace: starts jobs for repositories that are not indexed at their
- * head, then summarises, e.g. "Started 2, skipped 3" (requirements §8.2).
+ * head, then summarises, e.g. "Started 2, skipped 3".
  */
 export function useIndexOutdated(workspaceId: number) {
   const { t } = useTranslation('workspace');

@@ -6,14 +6,14 @@ và quy trình từ lúc nhận việc đến lúc lên production.
 Frontend không phải trọng tâm của dự án. Mục tiêu chỉ là **UI/UX đẹp, dễ nhìn, gọi đúng API backend**:
 ưu tiên đơn giản, đừng thêm thư viện hay tầng trừu tượng nếu không thật cần.
 
-| Cần gì                                             | Đọc file nào                                                                             |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Hiểu frontend, quy trình làm việc                  | File này                                                                                 |
-| Luật code đầy đủ (cho cả người và AI agent)        | [`AGENTS.md`](AGENTS.md)                                                                 |
-| Luật giao diện: màu, chữ, khoảng cách, component   | [`DESIGN.md`](DESIGN.md), trang `/_ds` khi chạy dev                                      |
-| Màn hình nào, hành vi ra sao, backend còn thiếu gì | [`../plans/frontend_rewrite_requirements.md`](../plans/frontend_rewrite_requirements.md) |
-| Bản thiết kế gốc từng màn hình                     | [`design/README.md`](design/README.md)                                                   |
-| Hợp đồng API                                       | `../backend/openapi/openapi.json` → `src/api/schema.d.ts`                                |
+| Cần gì                                            | Đọc file nào                                           |
+| ------------------------------------------------- | ------------------------------------------------------ |
+| Hiểu frontend, quy trình làm việc                 | File này                                               |
+| Luật code đầy đủ (cho cả người và AI agent)       | [`AGENTS.md`](AGENTS.md)                               |
+| Luật giao diện: màu, chữ, khoảng cách, component  | [`DESIGN.md`](DESIGN.md), trang `/_ds` khi chạy dev    |
+| Các quyết định sản phẩm (hành vi đã chốt)         | Mục _Product decisions_ trong [`AGENTS.md`](AGENTS.md) |
+| Bản thiết kế gốc từng màn hình (chỉ để tham khảo) | [`design/README.md`](design/README.md)                 |
+| Hợp đồng API                                      | [`openapi.json`](openapi.json) → `src/api/schema.d.ts` |
 
 ---
 
@@ -96,7 +96,7 @@ Chạy trong `frontend/`:
 | `npm run build`                           | Type-check toàn bộ (`tsc -b`) rồi build ra `dist/`                             |
 | `npm test` / `npm run test:watch`         | Vitest: unit, màn hình, accessibility (axe), API giả bằng MSW                  |
 | `npm run format` / `npm run format:check` | Prettier, tự sắp xếp class Tailwind                                            |
-| `npm run gen:api`                         | Sinh lại `src/api/schema.d.ts` từ `../backend/openapi/openapi.json`            |
+| `npm run gen:api`                         | Sinh lại `src/api/schema.d.ts` từ `openapi.json`                               |
 | `npm run preview`                         | Chạy thử bản build trong `dist/`                                               |
 
 **Trước khi commit:** `npm run lint && npm run build && npm test` phải pass. Repo chưa có CI chạy các lệnh
@@ -201,8 +201,8 @@ Bản đầy đủ ở [`AGENTS.md`](AGENTS.md). Code review sẽ dựa vào đ�
 ## 6. Quy trình làm việc
 
 1. **Tạo nhánh** từ `develop`, đặt tên `<type>/<mô-tả-ngắn>`, ví dụ `feat/workspace-rename`, `fix/login-banner`.
-2. **Code**, chạy `npm run dev` song song với backend thật. Trước khi làm một màn hình, mở artboard tương ứng
-   trong `design/canvas/` (bảng ánh xạ ở [`design/README.md`](design/README.md)) và trang `/_ds`.
+2. **Code**, chạy `npm run dev` song song với backend thật. Dựng giao diện theo [`DESIGN.md`](DESIGN.md) và trang `/_ds`.
+   Muốn đổi thiết kế thì sửa `DESIGN.md` (và `tokens.css`) trước, rồi mới sửa component và `/_ds`.
 3. **Viết hoặc sửa test** cho hành vi mới (xem mục 7.6).
 4. **Kiểm tra:** `npm run format && npm run lint && npm run build && npm test`.
 5. **Commit** theo [Conventional Commits](https://www.conventionalcommits.org/), scope là `frontend`:
@@ -220,17 +220,24 @@ Bản đầy đủ ở [`AGENTS.md`](AGENTS.md). Code review sẽ dựa vào đ�
 
 ### 7.1. Backend đổi API: đồng bộ kiểu
 
+`frontend/openapi.json` là hợp đồng API, được commit vào repo. `make openapi` tải nó bằng `curl` từ backend đang chạy
+(mặc định `http://localhost:8000/openapi.json`; backend chạy chỗ khác thì thêm `OPENAPI_URL=…`):
+
 ```bash
-# 1. Lấy spec mới từ backend đang chạy (file này bị git-ignore, chỉ để ở máy)
-curl -o ../backend/openapi/openapi.json http://localhost:8000/openapi.json
-# 2. Sinh lại kiểu
+# 1. Ở thư mục gốc repo: chạy backend (stack dev tự reload khi code đổi), rồi tải spec về frontend/openapi.json
+make dev-up
+make openapi
+# 2. Trong frontend/: sinh lại src/api/schema.d.ts
 npm run gen:api
 # 3. Sửa chỗ báo lỗi kiểu
 npm run build
 ```
 
-Commit `src/api/schema.d.ts` cùng với phần code sửa theo. Nếu backend đổi tên một schema, sửa alias trong
-`src/api/types/<resource>.ts`. Lưu ý: container backend phải chạy đúng code mới nhất; nếu nghi ngờ thì build lại container.
+Commit `openapi.json` và `src/api/schema.d.ts` cùng nhau, kèm phần code sửa theo. Không sửa tay hai file này.
+Nếu backend đổi tên một schema, sửa alias trong `src/api/types/<resource>.ts`. Xem diff của `openapi.json` là cách
+nhanh nhất để biết backend đã đổi những gì.
+
+Người đổi API ở backend nên chạy luôn hai bước 1–2 trong cùng PR (quy định ở [`../AGENTS.md`](../AGENTS.md)).
 
 ### 7.2. Gọi một endpoint mới
 
@@ -267,7 +274,7 @@ Vẫn dựng giao diện, nhưng phải để người xem thấy rõ đó là d
 
 1. Viết hàm sinh dữ liệu giả trong `src/mocks/beApi.ts` (chỉ ở đây, không ở chỗ khác).
 2. Đặt `<BeApiTag field="tên_trường" />` ngay cạnh giá trị đó (hiện thành nhãn `requires BE API: tên_trường`).
-3. Ghi vào bảng §10 của [`requirements`](../plans/frontend_rewrite_requirements.md) và báo cho người làm backend.
+3. Ghi vào bảng _Backend còn thiếu_ ở mục 9 bên dưới và báo cho người làm backend.
 4. Khi backend có trường đó: chạy lại mục 7.1, xoá hàm mock và `BeApiTag`.
 
 ### 7.6. Viết test
@@ -315,13 +322,28 @@ Dùng lại `components/ui` và `components/patterns` trước. Nếu thật s�
 | `npm run lint` báo `check-locales`                      | Một key có ở `en` mà thiếu ở `vi` (hoặc ngược lại)                                                                                                                                   |
 | `npm run lint` báo `check-design`                       | Có mã màu, màu palette Tailwind hoặc cỡ chữ tuỳ ý trong component: thay bằng token                                                                                                   |
 | ESLint báo `i18next/no-literal-string`                  | Có chữ viết thẳng trong JSX: chuyển vào file locale và dùng `t()`                                                                                                                    |
-| Sau `gen:api`, kiểu bị sai hoặc thiếu route             | `openapi.json` lấy từ backend cũ: build lại container backend rồi tải lại spec                                                                                                       |
+| Sau `gen:api`, kiểu bị sai hoặc thiếu route             | `openapi.json` chưa được tải lại sau khi backend đổi: chạy backend, `make openapi` ở thư mục gốc rồi `npm run gen:api`                                                               |
 
 ---
 
 ## 9. Hiện trạng
 
-- Đã xong toàn bộ màn hình theo thiết kế, có theme sáng/tối, tiếng Việt/Anh, test màn hình và accessibility.
-- Phần backend còn thiếu (số repository, số thành viên, `created_at` của workspace và token, thông tin kết nối
-  GitHub App, đổi tên workspace…) đang dùng dữ liệu giả, liệt kê ở §10 của requirements.
-- Lịch sử và trạng thái của đợt viết lại frontend: §9 của [`../plans/frontend_rewrite_plan.md`](../plans/frontend_rewrite_plan.md).
+- Đã xong toàn bộ màn hình, có theme sáng/tối, tiếng Việt/Anh, test màn hình và accessibility.
+- Các hành vi đã chốt nằm ở mục _Product decisions_ trong [`AGENTS.md`](AGENTS.md).
+
+### Backend còn thiếu
+
+Những giá trị dưới đây đang hiển thị bằng dữ liệu giả trong `src/mocks/beApi.ts`, kèm nhãn `requires BE API`
+(hoặc chỉ được kiểm tra ở frontend). Khi backend bổ sung thì làm theo mục 7.5 bước 4 và xoá dòng tương ứng ở đây.
+
+| Màn hình                | Còn thiếu                                                                                         | Hiện trạng API                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Danh sách workspace     | `repo_count`, `member_count`, tóm tắt chỉ mục, `updated_at`                                       | `WorkspaceResponse` chỉ có `id`, `workspace_name`, `description`, `owner_id`                             |
+| Đầu trang workspace     | `created_at`                                                                                      | Bảng `workspaces` chưa có cột thời gian, cần migration                                                   |
+| Tab Overview            | Đổi tên / sửa mô tả workspace                                                                     | Chưa có `PATCH /workspaces/{id}`; giao diện ghi "chưa hỗ trợ"                                            |
+| Bảng token              | `created_at`                                                                                      | `PATResponse` không có; bảng PAT chưa có cột thời gian                                                   |
+| GitHub App (đã kết nối) | Loại tài khoản, số repo được cấp quyền, ngày kết nối, sự kiện gần nhất, danh sách sự kiện webhook | `GET /webhooks/status` chỉ trả `is_connected`, `github_username`, `github_installation_id`, `manage_url` |
+| Đăng ký, đổi mật khẩu   | Mật khẩu tối thiểu 8 ký tự                                                                        | Chỉ frontend kiểm tra                                                                                    |
+| Tạo token               | Hạn dùng 1–3650 ngày                                                                              | Chỉ frontend kiểm tra                                                                                    |
+
+Vấn đề bảo mật đã ghi nhận ở backend: `POST /webhooks/link` không kiểm tra quyền sở hữu installation.

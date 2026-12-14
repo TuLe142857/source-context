@@ -35,7 +35,7 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
     ]
   : [];
 
-/** Route table (requirements §6.1). Kept apart from the browser router so tests can mount it. */
+/** Route table. Kept apart from the browser router so tests can mount it. */
 export const routes: RouteObject[] = [
   ...devRoutes,
   { path: '/login', element: <LoginPage /> },

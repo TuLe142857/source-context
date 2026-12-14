@@ -22,7 +22,7 @@ function readReturnState(params: URLSearchParams): ReturnState {
 }
 
 /**
- * Back from GitHub (requirements §8.3): the backend redirects to /workspaces or /workspaces/:id
+ * Back from GitHub: the backend redirects to /workspaces or /workspaces/:id
  * with `?github_connected=true` or `?pending_installation_id=…`. Shows a banner, then removes
  * the parameters from the URL. A pending installation is linked only when the user clicks Link.
  */
