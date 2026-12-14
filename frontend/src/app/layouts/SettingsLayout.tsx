@@ -3,6 +3,7 @@ import { KeyRound, PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react
 import { Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { GitHubIcon } from '@/components/patterns/GitHubIcon';
+import { PageContainer } from '@/components/patterns/PageContainer';
 import { SidebarLink } from '@/components/patterns/SidebarLink';
 import { IconButton } from '@/components/ui/icon-button';
 import { DESKTOP_QUERY, useMediaQuery } from '@/lib/useMediaQuery';
@@ -28,8 +29,9 @@ function writeCollapsed(collapsed: boolean): void {
 }
 
 /**
- * Settings pages: sidebar on the left with a full-height divider, sticky
- * under the header, never wrapping above the content.
+ * Settings pages: sidebar at the left edge of the window with a full-height divider, sticky
+ * under the header, never wrapping above the content; the content keeps the centred column
+ * (PageContainer) in the space that is left.
  * - ≥1024px: 220px, or a 40px icon rail when collapsed (saved in localStorage).
  * - <1024px: icon rail; the toggle opens the full sidebar as an overlay with a backdrop that
  *   closes on a pick, an outside click or Esc.
@@ -99,16 +101,11 @@ export function SettingsLayout() {
   );
 
   return (
-    <div
-      className={cn(
-        'mx-auto flex w-full max-w-content flex-1 items-start px-6 pt-10 pb-16 max-lg:px-4 max-lg:pt-6 max-lg:pb-12',
-        expanded ? 'gap-8' : 'gap-5'
-      )}
-    >
+    <div className="flex w-full flex-1">
       <aside
         className={cn(
-          '-mt-10 -mb-16 flex-none self-stretch border-r pt-10 pb-16 max-lg:-mt-6 max-lg:-mb-12 max-lg:pt-6 max-lg:pb-12',
-          expanded ? 'pr-4' : 'pr-3'
+          'flex-none border-r pt-10 pb-16 max-lg:pt-6 max-lg:pb-12',
+          expanded ? 'px-4' : 'px-3 max-lg:px-2'
         )}
       >
         <nav
@@ -153,8 +150,10 @@ export function SettingsLayout() {
           )}
         </nav>
       </aside>
-      <main className="flex min-w-0 flex-[1_1_0] flex-col gap-6">
-        <Outlet />
+      <main className="min-w-0 flex-1">
+        <PageContainer>
+          <Outlet />
+        </PageContainer>
       </main>
     </div>
   );

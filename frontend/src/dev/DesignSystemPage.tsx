@@ -173,12 +173,12 @@ const RADII = [
 const LAYOUT_RULES = [
   [
     'Header',
-    'sticky top 0, height 57px, z 30; logo · breadcrumb · avatar menu (theme, language, sign out inside the menu)',
+    'full width, sticky top 0, height 57px, z 30; logo at the left edge · breadcrumb · avatar menu at the right edge (theme, language, sign out inside the menu)',
   ],
-  ['Content', 'max-width 1120px, padding 40px 24px 64px (24px 16px 48px below 1024px)'],
+  ['Content', 'max-width 1120px, centred, padding 40px 24px 64px (24px 16px 48px below 1024px)'],
   [
     'Settings sidebar',
-    '220px expanded / 40px rail, right divider full height, sticky top 81px; below 1024px rail by default, opens as overlay',
+    'at the left edge of the window; 220px expanded / 40px rail, right divider full height, sticky top 81px; content centred in the rest; below 1024px rail by default, opens as overlay',
   ],
   [
     'Breakpoints',

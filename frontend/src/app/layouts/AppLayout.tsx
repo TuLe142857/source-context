@@ -8,14 +8,15 @@ import { Breadcrumbs } from './Breadcrumbs';
 import { UserMenu } from './UserMenu';
 
 /**
- * Signed-in shell (DESIGN.md §5): sticky 57px header with logo · breadcrumb · avatar menu.
- * Theme and language live in the avatar menu, never in the header itself.
+ * Signed-in shell (DESIGN.md §5): sticky 57px header with logo · breadcrumb · avatar menu, edge to
+ * edge (logo at the left edge, avatar at the right edge, like the auth pages); the page content
+ * below keeps its centred column. Theme and language live in the avatar menu, never in the header.
  */
 export function AppLayout() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b bg-surface">
-        <div className="mx-auto flex min-h-10 max-w-content flex-wrap items-center gap-x-6 gap-y-3 px-6 py-2.5 max-lg:px-4">
+        <div className="flex min-h-10 flex-wrap items-center gap-x-6 gap-y-3 px-6 py-2.5 max-lg:px-4">
           <Link to="/workspaces" className="text-fg no-underline">
             <Logo />
           </Link>
