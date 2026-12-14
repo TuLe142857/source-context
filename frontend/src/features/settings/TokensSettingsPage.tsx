@@ -25,7 +25,6 @@ import { McpGuide } from '@/features/tokens/components/McpGuide';
 import { usePatsQuery, useRevokePatMutation } from '@/features/tokens/useTokens';
 import { formatDate, formatRelativeTime } from '@/lib/format';
 import { notify } from '@/lib/notify';
-import { mockTokenCreatedAt } from '@/mocks/beApi';
 
 type TokenStatus = 'active' | 'expired' | 'revoked';
 
@@ -124,9 +123,7 @@ export function TokensSettingsPage() {
                 <TableCell className="font-mono text-muted max-xl:hidden">
                   {token.token_prefix}…
                 </TableCell>
-                <TableCell className="whitespace-nowrap max-md:hidden">
-                  {formatDate(mockTokenCreatedAt(token.id))}
-                </TableCell>
+                <TableCell className="text-muted max-md:hidden">—</TableCell>
                 <TableCell className="whitespace-nowrap text-muted max-xl:hidden">
                   {token.last_used_at
                     ? formatRelativeTime(token.last_used_at)

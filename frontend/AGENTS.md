@@ -57,7 +57,6 @@ src/
 ├── i18n/           i18next setup, locales/{en,vi}/<namespace>.json
 ├── theme/          ThemeProvider (light / dark / system) and toggle
 ├── styles/         tokens.css (design tokens), theme.css (Tailwind mapping), base.css
-├── mocks/beApi.ts  the only place for values the backend does not return yet
 ├── lib/            formatting, errors, notify (toasts), session wiring, small hooks
 ├── dev/            /_ds living style guide (dev builds only)
 └── test/           MSW server, render helpers, jsdom stubs
@@ -81,10 +80,9 @@ A feature folder holds, as needed:
 - **Theme:** light / dark / system, default system, stored in `localStorage` (`sc-theme`); language in `localStorage` (`sc-lang`). Neither is saved on the server.
 - **State:** no Redux. Server state lives in TanStack Query; the current user comes from `useCurrentUserQuery`.
 - **Forms:** react-hook-form + zod; validation messages are i18n keys; field errors render under the field, not as toasts.
-- **Missing backend data:** mock it in `src/mocks/beApi.ts` and show `<BeApiTag field="…">` (`requires BE API: <field>`)
-  next to the value; add it to the "backend gaps" table in `README.md` §9. Never add a field the API does not
-  return to typed API code.
-  Remove the mock and the tag as soon as the API ships.
+- **Missing backend data:** show `—` with `<BeApiTag field="…">` (`requires BE API: <field>`) next to it, never a
+  made-up value; add it to the "backend gaps" table in `README.md` §9. Never add a field the API does not
+  return to typed API code. Show the real value and remove the tag as soon as the API ships.
 - **Accessibility:** icon-only buttons have `aria-label`; status = dot + text; dialogs trap focus and close on Esc.
 - **Terms:** Workspace, Repository (= one tracked branch), Project (folder + language), Token / Personal Access Token. Never "API token".
 
@@ -155,7 +153,8 @@ Settled behaviour that the code alone does not explain. Keep it unless the produ
 - **Workspace:** name and description cannot be edited (no backend endpoint; the Overview tab says so).
   Only the owner sees the danger zone; deleting asks to type the workspace name. The owner cannot be removed from members.
 - **Repository** = one tracked branch of a GitHub repository (one repo with several branches = several repositories).
-  "Index outdated" only starts repositories that are UNINDEXED, OUTDATED or FAILED and toasts "started N, skipped M".
+  "Index outdated" only starts repositories that are UNINDEXED, OUTDATED or FAILED and toasts "started N, skipped M";
+  it is hidden while the workspace has no repository.
 - **Indexing history** refreshes every 5 s while a job is running.
 - **Tokens:** revoke only (the backend cannot delete); the raw token is shown once after creation; expiry is 1–3650
   days or empty for never. Called "Token" in menus and "Personal Access Token" as the page title, never "API token".

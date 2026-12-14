@@ -15,10 +15,8 @@ import {
   useGitHubStatusQuery,
   useUnlinkGitHubMutation,
 } from '@/features/github/useGitHub';
-import { formatDate, formatRelativeTime } from '@/lib/format';
 import { notify } from '@/lib/notify';
 import { useErrorMessage } from '@/lib/useErrorMessage';
-import { mockGitHubConnection } from '@/mocks/beApi';
 
 function Fact({ label, field, children }: { label: string; field: string; children: ReactNode }) {
   return (
@@ -44,7 +42,6 @@ function Connected({
   const { t } = useTranslation('settings');
   const unlink = useUnlinkGitHubMutation();
   const [unlinkOpen, setUnlinkOpen] = useState(false);
-  const mock = mockGitHubConnection();
 
   return (
     <>
@@ -59,7 +56,7 @@ function Connected({
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{username ? `@${username}` : '—'}</p>
             <p className="flex flex-wrap items-center gap-1.5 text-small text-muted">
-              {t('github.personal')} · {t('github.installation', { id: installationId ?? '—' })}
+              {['—', t('github.installation', { id: installationId ?? '—' })].join(' · ')}
               <BeApiTag field="account_type" />
             </p>
           </div>
@@ -67,13 +64,13 @@ function Connected({
         </div>
         <dl className="grid grid-cols-3 gap-x-6 gap-y-4 border-y py-4 max-md:grid-cols-1">
           <Fact label={t('github.access')} field="repository_count">
-            {t('github.accessValue', { count: mock.repositoryCount })}
+            —
           </Fact>
           <Fact label={t('github.since')} field="connected_at">
-            {formatDate(mock.connectedAt)}
+            —
           </Fact>
           <Fact label={t('github.lastEvent')} field="last_event_at">
-            {formatRelativeTime(mock.lastEventAt)}
+            —
           </Fact>
         </dl>
         <div className="flex flex-wrap items-center gap-3">

@@ -74,6 +74,7 @@ describe('repositories', () => {
     expect(within(card).getByText('· indexed at 3b7e1c0')).toBeInTheDocument();
     expect(screen.getByText('1 outdated')).toBeInTheDocument();
     expect(screen.getByText('1 failed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Index outdated' })).toBeInTheDocument();
     // No project: indexing is not possible yet.
     const docsCard = screen.getByRole('article', { name: 'ptit-lab/docs-site · main' });
     expect(

@@ -46,14 +46,6 @@
       "dismiss": "Dismiss"
     }
   },
-  "indexSummary": {
-    "indexing": "Indexing · {{done}}/{{total}}",
-    "indexed": "Indexed",
-    "outdated_one": "Outdated · {{count}} repository",
-    "outdated_other": "Outdated · {{count}} repositories",
-    "failed_one": "Failed · {{count}} repository",
-    "failed_other": "Failed · {{count}} repositories"
-  },
   "create": {
     "title": "New workspace",
     "description": "A workspace groups repositories so they are indexed and searched together.",

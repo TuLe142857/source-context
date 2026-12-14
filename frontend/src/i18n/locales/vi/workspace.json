@@ -46,14 +46,6 @@
       "dismiss": "Ẩn gợi ý"
     }
   },
-  "indexSummary": {
-    "indexing": "Đang lập chỉ mục · {{done}}/{{total}}",
-    "indexed": "Đã lập chỉ mục",
-    "outdated_one": "Cũ · {{count}} repository",
-    "outdated_other": "Cũ · {{count}} repository",
-    "failed_one": "Lỗi · {{count}} repository",
-    "failed_other": "Lỗi · {{count}} repository"
-  },
   "create": {
     "title": "Tạo workspace",
     "description": "Workspace nhóm các repository để lập chỉ mục và tìm kiếm cùng nhau.",

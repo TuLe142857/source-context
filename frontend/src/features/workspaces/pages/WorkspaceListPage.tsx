@@ -22,10 +22,7 @@ import {
 } from '@/components/ui/table';
 import { useCurrentUser } from '@/features/auth/useCurrentUser';
 import { GitHubReturnBanner } from '@/features/github/GitHubReturnBanner';
-import { formatNumber, formatRelativeTime } from '@/lib/format';
-import { mockWorkspaceSummary } from '@/mocks/beApi';
 import { CreateWorkspaceDialog } from '../components/CreateWorkspaceDialog';
-import { IndexSummaryLabel } from '../components/IndexSummaryLabel';
 import { useWorkspacesQuery } from '../useWorkspaces';
 
 type Filter = 'all' | 'owned' | 'shared';
@@ -199,40 +196,30 @@ export function WorkspaceListPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {visible.map((workspace) => {
-                    const summary = mockWorkspaceSummary(workspace.id);
-                    return (
-                      <TableRow key={workspace.id}>
-                        <th scope="row" className="max-w-64 px-4 py-3 text-left font-normal">
-                          <Link
-                            to={`/workspaces/${workspace.id}`}
-                            className="font-semibold hover:text-accent"
+                  {visible.map((workspace) => (
+                    <TableRow key={workspace.id}>
+                      <th scope="row" className="max-w-64 px-4 py-3 text-left font-normal">
+                        <Link
+                          to={`/workspaces/${workspace.id}`}
+                          className="font-semibold hover:text-accent"
+                        >
+                          {workspace.workspace_name}
+                        </Link>
+                        {workspace.description && (
+                          <p
+                            className="truncate text-small text-muted"
+                            title={workspace.description}
                           >
-                            {workspace.workspace_name}
-                          </Link>
-                          {workspace.description && (
-                            <p
-                              className="truncate text-small text-muted"
-                              title={workspace.description}
-                            >
-                              {workspace.description}
-                            </p>
-                          )}
-                        </th>
-                        <TableCell>{formatNumber(summary.repoCount)}</TableCell>
-                        <TableCell>{formatNumber(summary.memberCount)}</TableCell>
-                        <TableCell>
-                          <IndexSummaryLabel
-                            summary={summary.index}
-                            className="whitespace-normal"
-                          />
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-muted">
-                          {formatRelativeTime(summary.updatedAt)}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
+                            {workspace.description}
+                          </p>
+                        )}
+                      </th>
+                      <TableCell className="text-muted">—</TableCell>
+                      <TableCell className="text-muted">—</TableCell>
+                      <TableCell className="text-muted">—</TableCell>
+                      <TableCell className="text-muted">—</TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
             </div>
@@ -245,27 +232,21 @@ export function WorkspaceListPage() {
                 <BeApiTag field="updated_at" />
               </div>
               <ul className="flex flex-col rounded-table border bg-surface">
-                {visible.map((workspace) => {
-                  const summary = mockWorkspaceSummary(workspace.id);
-                  return (
-                    <li
-                      key={workspace.id}
-                      className="flex flex-col gap-1 border-b px-4 py-3 last:border-b-0"
-                    >
-                      <Link to={`/workspaces/${workspace.id}`} className="font-semibold">
-                        {workspace.workspace_name}
-                      </Link>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-muted">
-                        <IndexSummaryLabel summary={summary.index} />
-                        <span>
-                          {t('list.columns.repositories')} {formatNumber(summary.repoCount)} ·{' '}
-                          {t('list.columns.members')} {formatNumber(summary.memberCount)}
-                        </span>
-                        <span>{formatRelativeTime(summary.updatedAt)}</span>
-                      </div>
-                    </li>
-                  );
-                })}
+                {visible.map((workspace) => (
+                  <li
+                    key={workspace.id}
+                    className="flex flex-col gap-1 border-b px-4 py-3 last:border-b-0"
+                  >
+                    <Link to={`/workspaces/${workspace.id}`} className="font-semibold">
+                      {workspace.workspace_name}
+                    </Link>
+                    {workspace.description && (
+                      <p className="truncate text-small text-muted" title={workspace.description}>
+                        {workspace.description}
+                      </p>
+                    )}
+                  </li>
+                ))}
               </ul>
             </div>
           </>

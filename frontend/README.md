@@ -119,7 +119,6 @@ src/
 ├── i18n/           cấu hình i18next, locales/{en,vi}/<namespace>.json
 ├── theme/          ThemeProvider (sáng / tối / theo hệ thống), nút chuyển theme
 ├── styles/         tokens.css (token thiết kế), theme.css (map sang Tailwind), base.css
-├── mocks/beApi.ts  nơi DUY NHẤT chứa dữ liệu giả cho phần backend chưa trả về
 ├── lib/            định dạng ngày/số, lỗi, toast (notify), phiên đăng nhập, hook nhỏ
 ├── dev/            trang /_ds
 └── test/           MSW server, helper render, stub cho jsdom
@@ -269,12 +268,12 @@ Lỗi từ API (`ApiError`) hiện bằng `FormError` hoặc dưới ô tương 
 
 ### 7.5. Backend chưa trả dữ liệu cần hiển thị
 
-Vẫn dựng giao diện, nhưng phải để người xem thấy rõ đó là dữ liệu giả:
+Vẫn dựng giao diện, nhưng không bịa số liệu:
 
-1. Viết hàm sinh dữ liệu giả trong `src/mocks/beApi.ts` (chỉ ở đây, không ở chỗ khác).
+1. Hiện `—` ở chỗ giá trị đó. Không tạo dữ liệu giả, vì người dùng sẽ tưởng là thật.
 2. Đặt `<BeApiTag field="tên_trường" />` ngay cạnh giá trị đó (hiện thành nhãn `requires BE API: tên_trường`).
 3. Ghi vào bảng _Backend còn thiếu_ ở mục 9 bên dưới và báo cho người làm backend.
-4. Khi backend có trường đó: chạy lại mục 7.1, xoá hàm mock và `BeApiTag`.
+4. Khi backend có trường đó: chạy lại mục 7.1, hiện giá trị thật và xoá `BeApiTag`.
 
 ### 7.6. Viết test
 
@@ -332,8 +331,7 @@ Dùng lại `components/ui` và `components/patterns` trước. Nếu thật s�
 
 ### Backend còn thiếu
 
-Những giá trị dưới đây đang hiển thị bằng dữ liệu giả trong `src/mocks/beApi.ts`, kèm nhãn `requires BE API`
-(hoặc chỉ được kiểm tra ở frontend). Khi backend bổ sung thì làm theo mục 7.5 bước 4 và xoá dòng tương ứng ở đây.
+Những giá trị dưới đây đang hiện `—` kèm nhãn `requires BE API` (hoặc chỉ được kiểm tra ở frontend). Khi backend bổ sung thì làm theo mục 7.5 bước 4 và xoá dòng tương ứng ở đây.
 
 | Màn hình                | Còn thiếu                                                              | Hiện trạng API                                                                                           |
 | ----------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |

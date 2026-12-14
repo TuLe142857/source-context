@@ -75,15 +75,27 @@ Status is never shown by colour alone: always a dot **and** a text label.
   toast `0 8px 24px rgb(0 0 0 / .10)`. Cards, tables and the header have no shadow.
 - **Backdrop** behind dialogs and the mobile sidebar: `rgb(0 0 0 / .28)`.
 
+These values and the layout sizes of §5 are tokens in `tokens.css`, mapped to Tailwind in `theme.css`.
+Use the token or its utility; never repeat the value in a component.
+
+| Token                                      | Value                   | Tailwind                                       |
+| ------------------------------------------ | ----------------------- | ---------------------------------------------- |
+| `--font-family`                            | JetBrains Mono Variable | `font-sans`, `font-mono`                       |
+| `--elevation-menu` / `-dialog` / `-toast`  | the shadows above       | `shadow-menu`, `shadow-dialog`, `shadow-toast` |
+| `--backdrop`                               | `rgb(0 0 0 / .28)`      | `bg-backdrop`                                  |
+| `--header-height`                          | 57px                    | spacing `header` (`h-header`, `top-header` …)  |
+| `--content-max-width`                      | 1120px                  | `max-w-content`                                |
+| `--sidebar-width` / `--sidebar-rail-width` | 220px / 40px            | `w-sidebar` / `w-rail`                         |
+
 ## 5. Layout
 
 | Part           | Rule                                                                                                                                                                                                                                                                                                                  |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Header         | Sticky `top: 0`, 57px tall, `z-index: 30`, `--surface` + bottom border. Logo · breadcrumb · avatar. No nav links.                                                                                                                                                                                                     |
+| Header         | Sticky `top: 0`, 57px tall (`--header-height`), `z-index: 30`, `--surface` + bottom border. Logo · breadcrumb · avatar. No nav links.                                                                                                                                                                                 |
 | Breadcrumb     | `source-context / Workspace / <name>` or `source-context / Settings / <page>`; last item is the current page (600 weight), earlier items are links.                                                                                                                                                                   |
-| Content        | `max-width: 1120px`, centred; padding `40px 24px 64px` (`24px 16px 48px` below 1024px).                                                                                                                                                                                                                               |
+| Content        | `max-width: 1120px` (`--content-max-width`), centred; padding `40px 24px 64px` (`24px 16px 48px` below 1024px).                                                                                                                                                                                                       |
 | Workspace tabs | Links, one route per tab, 2px `--fg` underline on the current one, counts in `--muted`.                                                                                                                                                                                                                               |
-| Settings       | Left sidebar (Account · Tokens · GitHub App) + content. Sidebar 220px expanded / 40px icon rail, full-height right divider, sticky at `top: calc(57px + 24px)`, never wraps above the content.                                                                                                                        |
+| Settings       | Left sidebar (Account · Tokens · GitHub App) + content. Sidebar 220px expanded (`--sidebar-width`) / 40px icon rail (`--sidebar-rail-width`), full-height right divider, sticky at `top: calc(57px + 24px)`, never wraps above the content.                                                                           |
 | Breakpoints    | **1024px:** settings sidebar becomes a rail; expanding it opens an overlay with backdrop. **768px:** tables become two-line lists, card headers wrap, breadcrumb keeps only the last item.                                                                                                                            |
 | Tables         | Never let the page scroll sideways. Drop secondary columns as space runs out (e.g. token prefix and last used below 1280px, shown under the name instead); below 768px move the remaining secondary values under the first cell as a second line. Names and ids stay on one line; status labels and results may wrap. |
 | z-index        | content 0 · sticky sidebar 1 · overlay backdrop 20 · sidebar overlay 21 · header and menus 30 · dialogs/toasts above (Radix portal).                                                                                                                                                                                  |
@@ -115,7 +127,7 @@ Build on shadcn/ui + Radix; restyle them with the tokens. Every component below 
 | Danger zone       | `--err` border on `--err-subtle`; owner only; solid danger button.                                                                                                                                                                                                                                                                                                               |
 | Token reveal      | Shown once after creation: token in a code box + _Copy_, warning that it will not be shown again.                                                                                                                                                                                                                                                                                |
 | Code block        | `--bg` background, border, radius 8, copy button; commands use `uvx source-context-mcp …`.                                                                                                                                                                                                                                                                                       |
-| BE API tag        | `requires BE API: <field>` — 10px, `--warn` text, 1px dashed `--warn` border, radius 4. Place it right next to any value the backend does not return yet; show mock data meanwhile (only from `src/mocks/beApi.ts`); remove it when the API ships. In a table header it may wrap over two lines (`<BeApiTag wrap>`) so the column can stay narrow.                               |
+| BE API tag        | `requires BE API: <field>` — 10px, `--warn` text, 1px dashed `--warn` border, radius 4. Place it right next to any value the backend does not return yet, which shows `—` meanwhile (never made-up data); remove it when the API ships. In a table header it may wrap over two lines (`<BeApiTag wrap>`) so the column can stay narrow.                                          |
 
 ### Where the components live
 

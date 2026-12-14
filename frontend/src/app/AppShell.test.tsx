@@ -48,6 +48,9 @@ describe('app shell', () => {
         )
       );
       expect(await tabs().findByRole('link', { name: /Members\s*1/ })).toBeInTheDocument();
+      // An empty workspace has nothing to index.
+      expect(await tabs().findByRole('link', { name: /Repositories\s*0/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Index outdated' })).not.toBeInTheDocument();
       expect(breadcrumb().getByRole('link', { name: 'Workspaces' })).toHaveAttribute(
         'href',
         '/workspaces'

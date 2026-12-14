@@ -17,7 +17,7 @@ describe('workspaces', () => {
     mockSignedInBackend();
   });
 
-  it('lists, searches and filters workspaces, with the BE API tags on mock columns', async () => {
+  it('lists, searches and filters workspaces, with dashes and BE API tags on missing columns', async () => {
     server.use(mswHttp.get(`${API_URL}/workspaces`, () => ok([testWorkspace, shared])));
     renderApp('/workspaces');
 
@@ -25,6 +25,9 @@ describe('workspaces', () => {
     expect(await screen.findByText('2 workspaces')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'thesis-2026' }).length).toBeGreaterThan(0);
     expect(screen.getAllByText('requires BE API: repo_count').length).toBeGreaterThan(0);
+    // No made-up values: the four columns the backend does not return show a dash.
+    const row = screen.getAllByRole('row').find((r) => within(r).queryByText('thesis-2026'));
+    expect(row && within(row).getAllByText('—')).toHaveLength(4);
 
     await userEvent.click(screen.getByRole('button', { name: 'Shared with me' }));
     expect(screen.getByText('1 workspace')).toBeInTheDocument();

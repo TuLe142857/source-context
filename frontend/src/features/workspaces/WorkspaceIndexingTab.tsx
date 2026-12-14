@@ -44,10 +44,12 @@ export function WorkspaceIndexingTab() {
           <RefreshCw aria-hidden className="size-3.5" />
           {t('autoRefresh')}
         </p>
-        <Button size="sm" onClick={indexOutdated.run} disabled={indexOutdated.pending}>
-          <RefreshCw aria-hidden />
-          {t('indexOutdated')}
-        </Button>
+        {repositories.length > 0 && (
+          <Button size="sm" onClick={indexOutdated.run} disabled={indexOutdated.pending}>
+            <RefreshCw aria-hidden />
+            {t('indexOutdated')}
+          </Button>
+        )}
       </div>
 
       <TabQueryState query={query}>
