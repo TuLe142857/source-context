@@ -221,7 +221,8 @@ class LLMSettings(_Base):
         if self.provider is None:
             warnings.warn(
                 "No LLM provider configured. Code summaries will be generated without an LLM, "
-                "which may negatively affect embedding quality."
+                "which may negatively affect embedding quality.",
+                stacklevel=1,
             )
             return self
 
@@ -306,8 +307,8 @@ class GitHubSettings(_Base):
     )
     """
     GitHub App private key (PEM), used to sign JWTs for GitHub API auth.
-    
-    ENV: ``SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64`` Base64-encoded ``.pem`` content 
+
+    ENV: ``SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64`` Base64-encoded ``.pem`` content
     (``base64 -w 0 private_key.pem``);decoded to PEM on load.
     """
 
@@ -393,7 +394,7 @@ class Settings(_Base):
                     "for security, please change it, at least for deployments."
                 )
                 if self.environment == "dev":
-                    warnings.warn(message)
+                    warnings.warn(message, stacklevel=1)
                 else:
                     raise ValueError(message)
 
