@@ -354,55 +354,72 @@ def format_code_search_results(results: Any) -> str:
     return "\n".join(lines)
 
 
-def _prune_structure_node(node: Any) -> Any:
-    """Remove noisy column coordinates, null fields, and empty children from a structure node.
+def _append_structure_nodes(lines: list[str], nodes: list[Any], *, indent: int = 0) -> None:
+    """Recursively render file structure nodes as a compact indented outline.
 
     Args:
-        node (Any): Raw file structure node dictionary.
-
-    Returns:
-        Any: Pruned dictionary preserving semantic and line-range metadata.
+        lines (list[str]): Output line buffer.
+        nodes (list[Any]): List of file structure node dictionaries.
+        indent (int, optional): Current indentation depth. Defaults to 0.
     """
-    if not isinstance(node, dict):
-        return node
-    pruned: dict[str, Any] = {}
-    for key, value in node.items():
-        if key in ("start_column", "end_column"):
+    prefix = "  " * indent + "- "
+    for node in nodes:
+        if not isinstance(node, dict):
             continue
-        if value is None:
-            continue
-        if key == "children":
-            if isinstance(value, list) and value:
-                pruned["children"] = [_prune_structure_node(child) for child in value]
-            continue
-        pruned[key] = value
-    return pruned
+        node_type = node.get("type")
+        type_part = f"[{node_type}] " if node_type else ""
+        sig = node.get("signature") or node.get("name") or "<anonymous>"
+        start_row = node.get("start_row")
+        end_row = node.get("end_row")
+        if start_row is not None and end_row is not None and end_row != start_row:
+            loc_part = f" (L{start_row}-{end_row})"
+        elif start_row is not None:
+            loc_part = f" (L{start_row})"
+        else:
+            loc_part = ""
+        node_id = node.get("id")
+        id_part = f" [id={node_id}]" if node_id else ""
+        lines.append(f"{prefix}{type_part}{sig}{loc_part}{id_part}")
+
+        children = node.get("children")
+        if isinstance(children, list) and children:
+            _append_structure_nodes(lines, children, indent=indent + 1)
 
 
 def format_file_structure(data: Any) -> str:
-    """Format ``get_file_structure`` payloads as compact JSON without null/column bloat.
+    """Format ``get_file_structure`` payloads as a compact indented outline.
 
     Args:
         data (Any): Response data from ``/graph/files/structure``.
 
     Returns:
-        str: Compact JSON representation.
+        str: Compact outline text, or minified JSON fallback if unexpected shape.
     """
     if not isinstance(data, list):
         return to_compact_json(data)
+    if not data:
+        return "No matching files found."
 
-    cleaned: list[Any] = []
+    lines: list[str] = []
     for entry in data:
         if not isinstance(entry, dict):
-            cleaned.append(entry)
+            lines.append(to_compact_json(entry))
             continue
-        item: dict[str, Any] = {}
-        for key, value in entry.items():
-            if value is None:
-                continue
-            if key == "structure" and isinstance(value, list):
-                item["structure"] = [_prune_structure_node(node) for node in value]
-            else:
-                item[key] = value
-        cleaned.append(item)
-    return to_compact_json(cleaned)
+        file_path = entry.get("file_path") or "<unknown>"
+        meta: list[str] = []
+        if entry.get("file_id"):
+            meta.append(f"file_id={entry['file_id']}")
+        if entry.get("matched_by") and entry.get("matched_by") != "path_match":
+            meta.append(f"matched_by={entry['matched_by']}")
+        if entry.get("matched_symbol"):
+            meta.append(f"matched_symbol={entry['matched_symbol']}")
+        meta_part = f" [{', '.join(meta)}]" if meta else ""
+        lines.append(f"File: {file_path}{meta_part}")
+
+        structure = entry.get("structure")
+        if isinstance(structure, list) and structure:
+            _append_structure_nodes(lines, structure, indent=0)
+        else:
+            lines.append("  (no definitions)")
+
+    return "\n".join(lines)

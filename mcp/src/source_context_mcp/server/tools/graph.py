@@ -25,8 +25,8 @@ def register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(
         description=(
-            "Return a file's AST outline (classes, methods, functions with signatures, line ranges, and docstrings). "
-            "Do not re-read the file afterward unless you need implementation bodies."
+            "Return a file's compact AST outline (type, signature, line range, and node id for each "
+            "class/method/function) to locate symbols before reading specific lines."
         ),
         structured_output=False,
     )

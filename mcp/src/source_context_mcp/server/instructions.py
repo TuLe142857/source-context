@@ -12,7 +12,7 @@ SERVER_INSTRUCTIONS = (
     "`get_callees` (returns callee raw code).\n"
     "4. Multi-level call chains: `get_call_hierarchy` (compact tree with file:line, `call=[...]`, `api=...`; "
     "excludes tests by default). Trust its output without re-calling `get_callers` on every hop.\n"
-    "5. File outline/raw code: `get_file_structure` for signatures/docstrings; `get_file_content` with "
-    "`line_start`/`line_end` only when exact unreturned body lines are needed.\n"
+    "5. File outline/raw code: `get_file_structure` for compact symbol signatures and line ranges; `get_file_content` "
+    "with `line_start`/`line_end` only when exact unreturned body lines are needed.\n"
     "6. Pass `include_tests=True` only when the user explicitly asks about test files.\n"
 )

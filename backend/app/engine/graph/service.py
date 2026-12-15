@@ -253,14 +253,15 @@ class GraphService:
         return file_nodes
 
     def get_file_structure(self, file_id: str) -> list[dict[str, Any]]:
-        """Retrieves hierarchical file structure including classes, methods, and functions.
+        """Retrieves compact hierarchical file structure (classes, methods, and functions).
 
         Args:
             file_id (str): FileNodeModel's uid.
 
         Returns:
-            list[dict[str, Any]]: Hierarchical list of definitions with signatures,
-                line ranges, docstrings, and summaries.
+            list[dict[str, Any]]: Hierarchical list of definitions ordered by ``start_row``
+                with ``id``, ``type``, ``signature``, ``start_row``, ``end_row``, and
+                optional nested ``children``.
 
         Raises:
             AppException: ErrorCode.RESOURCE_NOT_FOUND if file is not found.
@@ -274,20 +275,18 @@ class GraphService:
             for c in n.children.all():
                 if isinstance(c, (TypeDefinitionNodeModel, FunctionNodeModel)):
                     children_res.append(_build_node_dict(c))
+            children_res.sort(key=lambda item: item.get("start_row") or 0)
 
-            return {
+            node_dict: dict[str, Any] = {
                 "id": n.uid,
-                "name": n.name,
                 "type": getattr(n, "kind", n.node_type),
-                "signature": getattr(n, "signature", None),
-                "summary": getattr(n, "summary", None),
-                "docstring": n.docstring,
+                "signature": getattr(n, "signature", None) or n.name,
                 "start_row": n.start_row,
                 "end_row": n.end_row,
-                "start_column": n.start_column,
-                "end_column": n.end_column,
-                "children": children_res,
             }
+            if children_res:
+                node_dict["children"] = children_res
+            return node_dict
 
         nodes: list[UASTNodeModel] = file_node.children.all()
         result: list[dict[str, Any]] = []
@@ -295,6 +294,7 @@ class GraphService:
             if isinstance(node, (TypeDefinitionNodeModel, FunctionNodeModel)):
                 result.append(_build_node_dict(node))
 
+        result.sort(key=lambda item: item.get("start_row") or 0)
         return result
 
     def get_file_content(self, file_node_id: str) -> bytes | None:

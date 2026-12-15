@@ -35,25 +35,24 @@ class FileInfo(BaseModel):
 
 
 class FileStructureNode(BaseModel):
+    """Compact AST outline node for a class, method, or function."""
+
     id: str
-    name: str | None = None
     type: str | None = None
     signature: str | None = None
-    summary: str | None = None
-    docstring: str | None = None
     start_row: int | None = None
     end_row: int | None = None
-    start_column: int | None = None
-    end_column: int | None = None
-    children: list["FileStructureNode"] = []
+    children: list["FileStructureNode"] | None = None
 
 
 class FileStructureResult(BaseModel):
+    """Compact AST outline for a resolved file."""
+
     file_id: str
     file_path: str
-    matched_by: str = "path_match"
+    matched_by: str | None = None
     matched_symbol: str | None = None
-    structure: list[FileStructureNode] = []
+    structure: list[FileStructureNode] = Field(default_factory=list)
 
 
 class SymbolCodeInfo(BaseModel):
@@ -435,12 +434,12 @@ async def resolve_file_structure(
                 FileStructureResult(
                     file_id=f_node.uid,
                     file_path=f_node.relative_path or f_node.name,
-                    matched_by="path_match",
-                    matched_symbol=None,
                     structure=structure,
                 )
             )
-        return APIResponse.ok(matched_results)
+        return APIResponse.ok(
+            [item.model_dump(exclude_none=True) for item in matched_results]
+        )
 
     # 3. Case 2: No file matched by path -> Fallback to semantic vector search
     try:
@@ -489,7 +488,9 @@ async def resolve_file_structure(
             if len(matched_results) >= 2:
                 break
 
-    return APIResponse.ok(matched_results)
+    return APIResponse.ok(
+        [item.model_dump(exclude_none=True) for item in matched_results]
+    )
 
 
 @router.get(
@@ -508,7 +509,10 @@ async def get_file_structure(
     user: CurrentAgent,
 ) -> APIResponse:
     await assert_file_access(db, user, graph_service, file_id)
-    res = graph_service.get_file_structure(file_id)
+    res = [
+        FileStructureNode(**node_data).model_dump(exclude_none=True)
+        for node_data in graph_service.get_file_structure(file_id)
+    ]
     return APIResponse.ok(res)
 
 
