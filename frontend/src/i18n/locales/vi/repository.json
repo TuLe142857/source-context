@@ -1,0 +1,108 @@
+{
+  "status": {
+    "INDEXED": "Đã lập chỉ mục",
+    "INDEXING": "Đang lập chỉ mục",
+    "OUTDATED": "Cũ",
+    "FAILED": "Lỗi",
+    "UNINDEXED": "Chưa lập chỉ mục"
+  },
+  "counts": {
+    "INDEXED": "{{count}} đã lập chỉ mục",
+    "INDEXING": "{{count}} đang chạy",
+    "OUTDATED": "{{count}} cũ",
+    "FAILED": "{{count}} lỗi",
+    "UNINDEXED": "{{count}} chưa lập chỉ mục"
+  },
+  "card": {
+    "autoIndex": "Tự động",
+    "autoIndexHint": "Tự lập chỉ mục khi có push lên nhánh",
+    "index": "Lập chỉ mục",
+    "reindex": "Lập chỉ mục lại",
+    "retry": "Thử lại",
+    "running": "Đang chạy…",
+    "needProject": "Thêm project trước",
+    "actions": "Thao tác cho {{name}}",
+    "fetch": "Lấy commit mới nhất",
+    "fetchHint": "Kiểm tra nhánh trên GitHub",
+    "openGitHub": "Mở trên GitHub",
+    "delete": "Xoá repository…",
+    "behind": "Có commit mới trên nhánh",
+    "viewError": "Xem lỗi",
+    "projects": "Project",
+    "noProjects": "Chưa có project. Thêm thư mục cần lập chỉ mục để bắt đầu.",
+    "addProject": "Thêm project",
+    "editProject": "Sửa project {{path}}",
+    "deleteProject": "Xoá project {{path}}",
+    "indexedAt": "đã lập chỉ mục ở {{sha}}",
+    "progress": "Tiến độ lập chỉ mục",
+    "indexStarted": "Đã bắt đầu lập chỉ mục",
+    "autoOn": "Đã bật tự động lập chỉ mục",
+    "autoOff": "Đã tắt tự động lập chỉ mục",
+    "noNewCommits": "Không có commit mới",
+    "noNewCommitsBody": "Nhánh {{branch}} đã ở commit mới nhất.",
+    "headUpdated": "Đã cập nhật commit",
+    "headUpdatedBody": "{{branch}} hiện ở {{sha}}."
+  },
+  "projectStatus": {
+    "INDEXED": "Đã lập chỉ mục",
+    "OUTDATED": "Cũ",
+    "UNINDEXED": "Chưa lập chỉ mục",
+    "INDEXING": "Đang lập chỉ mục"
+  },
+  "empty": {
+    "title": "Chưa có repository",
+    "description": "Thêm một nhánh của repository GitHub để lập chỉ mục mã nguồn.",
+    "note": "Repository riêng tư cần GitHub App được cấp quyền."
+  },
+  "github": {
+    "connected": "GitHub App đã kết nối: push lên nhánh được theo dõi sẽ tự cập nhật commit.",
+    "disconnected": "Kết nối GitHub App để thêm repository riêng tư và lập chỉ mục mỗi khi push.",
+    "manage": "Quản lý",
+    "connect": "Kết nối"
+  },
+  "add": {
+    "title": "Thêm repository",
+    "urlSubtitle": "Dán URL của repository trên GitHub.",
+    "url": "GitHub URL",
+    "urlHint": "Repository riêng tư cần GitHub App được cấp quyền truy cập.",
+    "continue": "Tiếp tục",
+    "branchSubtitle": "Chọn nhánh cần theo dõi. Mỗi nhánh là một repository riêng trong workspace.",
+    "change": "Đổi",
+    "branch": "Nhánh",
+    "search": "Tìm nhánh",
+    "default": "mặc định",
+    "added": "đã thêm",
+    "branchCount_one": "{{count}} nhánh · Mỗi nhánh chỉ thêm được một lần.",
+    "branchCount_other": "{{count}} nhánh · Mỗi nhánh chỉ thêm được một lần.",
+    "noBranch": "Không có nhánh nào khớp.",
+    "back": "Quay lại",
+    "submit": "Thêm repository",
+    "done": "Đã thêm repository",
+    "branchesFailed": "Không tải được danh sách nhánh",
+    "pickBranch": "Chọn một nhánh."
+  },
+  "delete": {
+    "title": "Xoá repository?",
+    "description_one": "{{name}} · {{branch}} sẽ bị xoá khỏi workspace cùng {{count}} project và chỉ mục của nó. Không thể hoàn tác.",
+    "description_other": "{{name}} · {{branch}} sẽ bị xoá khỏi workspace cùng {{count}} project và chỉ mục của nó. Không thể hoàn tác.",
+    "submit": "Xoá repository",
+    "done": "Đã xoá repository"
+  },
+  "project": {
+    "addTitle": "Thêm project",
+    "addSubtitle": "Thư mục cần lập chỉ mục trong {{repository}}",
+    "editTitle": "Sửa project",
+    "path": "Đường dẫn",
+    "pathHint": "Tính từ gốc repository. Để trống = cả repository.",
+    "language": "Ngôn ngữ",
+    "editNote": "Đổi đường dẫn hoặc ngôn ngữ sẽ cần lập chỉ mục lại project này.",
+    "add": "Thêm project",
+    "save": "Lưu",
+    "added": "Đã thêm project",
+    "saved": "Đã lưu project",
+    "deleteTitle": "Xoá project “{{path}}”?",
+    "deleteDescription": "Chỉ mục của nó sẽ bị xoá khỏi {{repository}}. Có thể thêm lại thư mục này sau.",
+    "deleteSubmit": "Xoá project",
+    "deleted": "Đã xoá project"
+  }
+}

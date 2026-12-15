@@ -1,0 +1,65 @@
+{
+  "app": {
+    "name": "source-context"
+  },
+  "theme": {
+    "label": "Giao diện",
+    "light": "Sáng",
+    "dark": "Tối",
+    "system": "Theo hệ thống"
+  },
+  "language": {
+    "label": "Ngôn ngữ",
+    "en": "English",
+    "vi": "Tiếng Việt"
+  },
+  "actions": {
+    "cancel": "Huỷ",
+    "close": "Đóng",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "retry": "Thử lại",
+    "more": "Thêm thao tác"
+  },
+  "beApi": {
+    "tag": "requires BE API: {{field}}",
+    "hint": "Backend chưa trả về giá trị này; giá trị đang hiển thị là dữ liệu mẫu."
+  },
+  "nav": {
+    "home": "Trang chủ source-context",
+    "breadcrumb": "Đường dẫn",
+    "workspaces": "Workspace",
+    "settings": "Cài đặt",
+    "account": "Tài khoản",
+    "tokens": "Token",
+    "github": "GitHub App"
+  },
+  "userMenu": {
+    "label": "Tài khoản",
+    "githubConnected": "Đã kết nối",
+    "githubDisconnected": "Chưa kết nối",
+    "signOut": "Đăng xuất"
+  },
+  "sidebar": {
+    "collapse": "Thu gọn thanh bên",
+    "expand": "Mở rộng thanh bên"
+  },
+  "session": {
+    "expired": "Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục, bạn sẽ quay về đúng trang đang xem."
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Không tìm thấy trang",
+    "description": "Trang này không tồn tại hoặc đã được chuyển đi.",
+    "back": "Về danh sách workspace"
+  },
+  "loadError": {
+    "title": "Không tải được trang này",
+    "description": "Kiểm tra kết nối mạng rồi thử lại."
+  },
+  "routeError": {
+    "title": "Đã có lỗi xảy ra",
+    "description": "Một lỗi không mong muốn đã dừng trang này. Tải lại trang hoặc quay về danh sách workspace.",
+    "reload": "Tải lại trang"
+  }
+}
