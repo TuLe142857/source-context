@@ -46,9 +46,15 @@ class PatService:
         )
 
     async def get_user_tokens(self) -> list[PATResponse]:
-        stmt = select(PAT).where(
-            PAT.user_id == self.current_user.id,
-            PAT.is_revoked.is_(False),
+        """Lists every token of the current user, revoked ones included, newest first.
+
+        Returns:
+            list[PATResponse]: The user's tokens; ``is_revoked`` tells which still work.
+        """
+        stmt = (
+            select(PAT)
+            .where(PAT.user_id == self.current_user.id)
+            .order_by(PAT.created_at.desc(), PAT.id.desc())
         )
         results = await self.session.scalars(stmt)
         pats = list(results.all())

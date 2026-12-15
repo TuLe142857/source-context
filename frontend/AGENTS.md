@@ -157,8 +157,8 @@ Settled behaviour that the code alone does not explain. Keep it unless the produ
   "Index outdated" only starts repositories that are UNINDEXED, OUTDATED or FAILED and toasts "started N, skipped M";
   it is hidden while the workspace has no repository.
 - **Indexing history** refreshes every 5 s while a job is running.
-- **Tokens:** revoke only (the backend cannot delete); the raw token is shown once after creation; expiry is 1–3650
-  days or empty for never. Called "Token" in menus and "Personal Access Token" as the page title, never "API token".
+- **Tokens:** revoke only (the backend cannot delete); revoked tokens stay in the list, newest first, as history
+  (status Revoked, no action); the raw token is shown once after creation; expiry is 1–3650 days or empty for never. Called "Token" in menus and "Personal Access Token" as the page title, never "API token".
 - **Validation the backend does not do yet:** password ≥ 8 characters, token expiry range. Keep them in the zod schemas.
 - **GitHub App:** install through `installation_url`; there is no field to type an installation id. Coming back from
   GitHub shows a banner and strips the query (`github_connected`, `pending_installation_id`); a pending installation is

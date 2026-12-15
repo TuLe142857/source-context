@@ -210,7 +210,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all Personal Access Tokens for current user */
+        /** List all Personal Access Tokens for current user, revoked ones included */
         get: operations["list_personal_access_tokens_api_v1_user_tokens_get"];
         put?: never;
         /** Create a new Personal Access Token (API Key) */

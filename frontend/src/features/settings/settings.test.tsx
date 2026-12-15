@@ -88,7 +88,7 @@ describe('settings', () => {
       expect(body).toEqual({ name: 'work-laptop', expires_in_days: null });
     });
 
-    it('revokes an active token and shows statuses', async () => {
+    it('revokes an active token and keeps it in the list as revoked', async () => {
       let revoked = false;
       server.use(
         mswHttp.get(`${API_URL}/user/tokens`, () =>
@@ -98,7 +98,7 @@ describe('settings', () => {
               name: 'ci-evaluation',
               token_prefix: 'sc_pat_a81c',
               created_at: '2026-09-02T10:00:00Z',
-              is_revoked: false,
+              is_revoked: revoked,
               expires_at: null,
               last_used_at: null,
             },
@@ -138,6 +138,11 @@ describe('settings', () => {
       expect(dialog).toHaveTextContent('Revoke token “ci-evaluation”?');
       await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke token' }));
       await waitFor(() => expect(revoked).toBe(true));
+      // The list reloads: the token stays, revoked and without an action.
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument()
+      );
+      expect(screen.getByRole('row', { name: /ci-evaluation/ })).toHaveTextContent('Revoked');
     });
 
     it('builds the MCP setup commands for the picked agent and scope', async () => {

@@ -1024,7 +1024,7 @@
         "tags": [
           "Personal Access Tokens (API Keys)"
         ],
-        "summary": "List all Personal Access Tokens for current user",
+        "summary": "List all Personal Access Tokens for current user, revoked ones included",
         "operationId": "list_personal_access_tokens_api_v1_user_tokens_get",
         "responses": {
           "200": {
