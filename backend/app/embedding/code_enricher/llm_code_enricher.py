@@ -154,7 +154,7 @@ STRICT REQUIREMENTS:
             str: Cache key, changed by any change of model or prompt.
         """
         digest = hashlib.sha256(
-            f"{self.SYSTEM_PROMPT}\0{user_prompt}".encode("utf-8")
+            f"{self.SYSTEM_PROMPT}\0{user_prompt}".encode()
         ).hexdigest()
         return f"llm_summary:{self.client.model}:{digest}"
 

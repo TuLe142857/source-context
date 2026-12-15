@@ -1,8 +1,8 @@
 from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
 
 from tree_sitter import Language, Parser
 

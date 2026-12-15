@@ -1,9 +1,9 @@
 import io
 import shlex
 import tarfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Callable
 
 import docker
 from docker import DockerClient  # type: ignore[attr-defined]

@@ -1,7 +1,8 @@
 import hashlib
 import logging
 import struct
-from typing import Sequence, cast
+from collections.abc import Sequence
+from typing import cast
 
 from app.integrations.embedding import BaseEmbedder
 

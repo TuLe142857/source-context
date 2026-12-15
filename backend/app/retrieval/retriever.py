@@ -153,7 +153,7 @@ class CodeRetriever:
                 )
                 hits = query_res.points
             else:
-                hits = getattr(self.client, "search")(
+                hits = getattr(self.client, "search")(  # noqa: B009
                     collection_name=self.collection_name,
                     query_vector=query_vector,
                     query_filter=query_filter,

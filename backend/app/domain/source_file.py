@@ -1,10 +1,11 @@
 """Domain models and language metadata for scanned source files."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
-from typing import Final, Mapping
+from typing import Final
 
 
 class SourceLanguage(StrEnum):

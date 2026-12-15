@@ -1,9 +1,10 @@
 """Utility functions for UAST node source extraction, signature extraction, identifier parsing, and structured embedding formatting."""
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from app.engine.parser.uast import (
     ContainerNode,
