@@ -29,7 +29,7 @@ function contrast(a: string, b: string): number {
 
 const themes = { light: tokens('.light'), dark: tokens('.dark') };
 const TEXT = ['fg', 'muted', 'accent', 'ok', 'warn', 'err'];
-const BACKGROUNDS = ['bg', 'surface', 'subtle'];
+const BACKGROUNDS = ['bg', 'surface', 'surface-header', 'subtle'];
 
 describe('token contrast', () => {
   for (const [theme, values] of Object.entries(themes)) {

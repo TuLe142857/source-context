@@ -8,12 +8,13 @@
 
 :root,
 .light {
-  --bg: #fafafa;
+  --bg: #f0f0f0;
   --surface: #ffffff;
-  --subtle: #f1f1f1;
-  --border: #e3e3e3;
+  --surface-header: #e8e8e8;
+  --subtle: #e5e5e5;
+  --border: #cacaca;
   --fg: #171717;
-  --muted: #636363;
+  --muted: #555555;
   --accent: #2457d6;
   --ok: #16743b;
   --warn: #955800;
@@ -24,6 +25,7 @@
 .dark {
   --bg: #0b0b0b;
   --surface: #131313;
+  --surface-header: #0b0b0b;
   --subtle: #1c1c1c;
   --border: #2b2b2b;
   --fg: #ededed;

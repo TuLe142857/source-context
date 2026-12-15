@@ -113,9 +113,10 @@ const SAMPLE_REPOSITORY: RepositoryResponse = {
 };
 
 const COLOR_TOKENS = [
-  { name: 'bg', use: 'Page background, table header, card header', swatch: 'bg-bg' },
+  { name: 'bg', use: 'Page background and code blocks', swatch: 'bg-bg' },
   { name: 'surface', use: 'Cards, tables, inputs, header, menus, dialogs', swatch: 'bg-surface' },
-  { name: 'subtle', use: 'Hover, selected nav, skeleton, code blocks', swatch: 'bg-subtle' },
+  { name: 'surface-header', use: 'Table and card headers', swatch: 'bg-surface-header' },
+  { name: 'subtle', use: 'Hover, selected nav, skeleton', swatch: 'bg-subtle' },
   { name: 'border', use: 'Hairlines, outlines, dividers', swatch: 'bg-border' },
   { name: 'fg', use: 'Text, primary button fill', swatch: 'bg-fg' },
   { name: 'muted', use: 'Secondary text, labels, meta, icons', swatch: 'bg-muted' },
