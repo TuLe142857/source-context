@@ -26,12 +26,12 @@ Defined once in `src/styles/tokens.css` (`:root` = light, `.dark` = dark), expos
 
 | Token          | Use for                                                                     | Light     | Dark      |
 | -------------- | --------------------------------------------------------------------------- | --------- | --------- |
-| `--bg`         | Page background, table header, card header                                  | `#fafafa` | `#0b0b0b` |
+| `--bg`         | Page background, table header, card header                                  | `#f0f0f0` | `#0b0b0b` |
 | `--surface`    | Cards, tables, inputs, header, menus, dialogs                               | `#ffffff` | `#131313` |
-| `--subtle`     | Hover, selected nav item, skeleton, code blocks                             | `#f1f1f1` | `#1c1c1c` |
-| `--border`     | Hairlines, outlines, dividers                                               | `#e3e3e3` | `#2b2b2b` |
+| `--subtle`     | Hover, selected nav item, skeleton, code blocks                             | `#e5e5e5` | `#1c1c1c` |
+| `--border`     | Hairlines, outlines, dividers                                               | `#cacaca` | `#2b2b2b` |
 | `--fg`         | Text, primary button fill                                                   | `#171717` | `#ededed` |
-| `--muted`      | Secondary text, labels, meta, icons                                         | `#636363` | `#a0a0a0` |
+| `--muted`      | Secondary text, labels, meta, icons                                         | `#555555` | `#a0a0a0` |
 | `--accent`     | Link hover, focus ring, running jobs, info                                  | `#2457d6` | `#80a6ff` |
 | `--ok`         | Indexed, success                                                            | `#16743b` | `#5cd18a` |
 | `--warn`       | Outdated, needs attention, `requires BE API` tag                            | `#955800` | `#e5ae4a` |
