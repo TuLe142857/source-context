@@ -144,7 +144,7 @@ export function RepositoryCard({ repository }: { repository: RepositoryResponse 
 
   return (
     <article aria-label={label} className="rounded-card border bg-surface">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-t-card border-b bg-bg px-4 py-3.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-t-card border-b bg-surface-header px-4 py-3.5">
         <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3 className="font-semibold">{repository.name}</h3>

@@ -10,6 +10,7 @@
 .light {
   --bg: #f0f0f0;
   --surface: #ffffff;
+  --surface-header: #e8e8e8;
   --subtle: #e5e5e5;
   --border: #cacaca;
   --fg: #171717;
@@ -24,6 +25,7 @@
 .dark {
   --bg: #0b0b0b;
   --surface: #131313;
+  --surface-header: #0b0b0b;
   --subtle: #1c1c1c;
   --border: #2b2b2b;
   --fg: #ededed;
