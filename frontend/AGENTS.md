@@ -152,6 +152,7 @@ Settled behaviour that the code alone does not explain. Keep it unless the produ
   Theme and language are never saved on the server.
 - **Workspace:** name and description cannot be edited (no backend endpoint; the Overview tab says so).
   Only the owner sees the danger zone; deleting asks to type the workspace name. The owner cannot be removed from members.
+  The workspace list shows repositories, members and last update; there is no per-workspace index summary.
 - **Repository** = one tracked branch of a GitHub repository (one repo with several branches = several repositories).
   "Index outdated" only starts repositories that are UNINDEXED, OUTDATED or FAILED and toasts "started N, skipped M";
   it is hidden while the workspace has no repository.
@@ -161,7 +162,8 @@ Settled behaviour that the code alone does not explain. Keep it unless the produ
 - **Validation the backend does not do yet:** password ≥ 8 characters, token expiry range. Keep them in the zod schemas.
 - **GitHub App:** install through `installation_url`; there is no field to type an installation id. Coming back from
   GitHub shows a banner and strips the query (`github_connected`, `pending_installation_id`); a pending installation is
-  linked only when the user clicks **Link**, never automatically.
+  linked only when the user clicks **Link**, never automatically. The connected page shows only what
+  `GET /webhooks/status` returns (username, installation id, manage link): no account type, repository count or dates.
 - **MCP guide** (Tokens page): agents Claude Code / Antigravity / Codex × scopes global / project shared / project
   private; every command runs the server with `uvx source-context-mcp run`.
 - **Feedback:** loading skeletons appear only after 300 ms and never for background refetches; toasts: at most 3,

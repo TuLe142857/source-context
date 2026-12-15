@@ -28,11 +28,15 @@
       "name": "Name",
       "repositories": "Repositories",
       "members": "Members",
-      "index": "Index",
       "updated": "Updated"
     },
     "count_one": "{{count}} workspace",
     "count_other": "{{count}} workspaces",
+    "repositoryCount_one": "{{count}} repository",
+    "repositoryCount_other": "{{count}} repositories",
+    "memberCount_one": "{{count}} member",
+    "memberCount_other": "{{count}} members",
+    "summary": "{{repositories}} · {{members}} · updated {{updated}}",
     "noMatch": "No workspace matches “{{query}}”.",
     "empty": {
       "title": "No workspaces yet",

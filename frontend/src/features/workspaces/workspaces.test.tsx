@@ -8,7 +8,16 @@ import { mockSignedInBackend, renderApp, testUser, testWorkspace } from '@/test/
 import { API_URL, server } from '@/test/server';
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, data, message: null });
-const shared = { id: 8, workspace_name: 'thesis-2026', description: 'Thesis code', owner_id: 99 };
+const shared = {
+  id: 8,
+  workspace_name: 'thesis-2026',
+  description: 'Thesis code',
+  owner_id: 99,
+  created_at: '2026-10-01T00:00:00Z',
+  updated_at: '2026-11-20T00:00:00Z',
+  repo_count: 3,
+  member_count: 12,
+};
 
 describe('workspaces', () => {
   beforeEach(async () => {
@@ -17,17 +26,19 @@ describe('workspaces', () => {
     mockSignedInBackend();
   });
 
-  it('lists, searches and filters workspaces, with dashes and BE API tags on missing columns', async () => {
+  it('lists, searches and filters workspaces with their counts', async () => {
     server.use(mswHttp.get(`${API_URL}/workspaces`, () => ok([testWorkspace, shared])));
     renderApp('/workspaces');
 
     // The desktop table and the phone list are both in the DOM (jsdom applies no CSS).
     expect(await screen.findByText('2 workspaces')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'thesis-2026' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('requires BE API: repo_count').length).toBeGreaterThan(0);
-    // No made-up values: the four columns the backend does not return show a dash.
+    expect(screen.queryByText(/requires BE API/)).not.toBeInTheDocument();
     const row = screen.getAllByRole('row').find((r) => within(r).queryByText('thesis-2026'));
-    expect(row && within(row).getAllByText('—')).toHaveLength(4);
+    expect(row && within(row).getByRole('cell', { name: '3' })).toBeInTheDocument();
+    expect(row && within(row).getByRole('cell', { name: '12' })).toBeInTheDocument();
+    // The phone list sums it up in one line.
+    expect(screen.getByText(/^3 repositories · 12 members · updated /)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Shared with me' }));
     expect(screen.getByText('1 workspace')).toBeInTheDocument();
@@ -96,6 +107,7 @@ describe('workspaces', () => {
     );
     const { router } = renderApp('/workspaces/7/overview');
 
+    expect(await screen.findByText('Created Sep 2, 2026')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Delete workspace…' }));
     const dialog = await screen.findByRole('alertdialog');
     const submit = within(dialog).getByRole('button', { name: 'Delete workspace' });

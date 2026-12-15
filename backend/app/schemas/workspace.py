@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict, EmailStr
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class WorkspaceBase(BaseModel):
@@ -23,10 +25,20 @@ class WorkspaceUpdate(BaseModel):
 
 
 class WorkspaceResponse(WorkspaceBase):
+    """A workspace with its timestamps and how many repositories and members it has."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     owner_id: int
+    created_at: datetime
+    updated_at: datetime = Field(
+        description=(
+            "Last change to the workspace, or a repository or member added or removed"
+        )
+    )
+    repo_count: int = Field(description="Repositories (tracked branches)")
+    member_count: int = Field(description="Members, owner included")
 
 
 class AddMemberRequest(BaseModel):

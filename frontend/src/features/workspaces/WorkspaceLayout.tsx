@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { BeApiTag } from '@/components/patterns/BeApiTag';
 import { Delayed } from '@/components/patterns/Delayed';
 import { LoadError } from '@/components/patterns/LoadError';
 import { NotFoundState } from '@/components/patterns/NotFoundState';
@@ -15,6 +14,7 @@ import { GitHubReturnBanner } from '@/features/github/GitHubReturnBanner';
 import { useIndexOutdated } from '@/features/indexing/useIndexOutdated';
 import { AddRepositoryDialog } from '@/features/repositories/components/AddRepositoryDialog';
 import { useRepositoriesQuery } from '@/features/repositories/useRepositories';
+import { formatDate } from '@/lib/format';
 import { useWorkspaceMembersQuery, useWorkspaceQuery } from './useWorkspaces';
 import {
   isWorkspaceNotFound,
@@ -73,8 +73,7 @@ export function WorkspaceLayout() {
         meta={
           <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
             {ownerName && <span>{t('header.owner', { name: ownerName })} ·</span>}
-            <span>{t('header.created', { date: '—' })}</span>
-            <BeApiTag field="created_at" />
+            <span>{t('header.created', { date: formatDate(workspace.created_at) })}</span>
           </span>
         }
         actions={

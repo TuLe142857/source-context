@@ -1512,6 +1512,11 @@ export interface components {
             raw_token: string;
             /** Token Prefix */
             token_prefix: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Expired At */
             expired_at?: string | null;
             /** Expires At */
@@ -1525,6 +1530,11 @@ export interface components {
             name: string;
             /** Token Prefix */
             token_prefix: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Last Used At */
             last_used_at?: string | null;
             /** Expired At */
@@ -2657,7 +2667,10 @@ export interface components {
             /** Skipped */
             skipped?: components["schemas"]["SkippedRepository"][];
         };
-        /** WorkspaceResponse */
+        /**
+         * WorkspaceResponse
+         * @description A workspace with its timestamps and how many repositories and members it has.
+         */
         WorkspaceResponse: {
             /** Workspace Name */
             workspace_name: string;
@@ -2667,6 +2680,27 @@ export interface components {
             id: number;
             /** Owner Id */
             owner_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description Last change to the workspace, or a repository or member added or removed
+             */
+            updated_at: string;
+            /**
+             * Repo Count
+             * @description Repositories (tracked branches)
+             */
+            repo_count: number;
+            /**
+             * Member Count
+             * @description Members, owner included
+             */
+            member_count: number;
         };
     };
     responses: never;

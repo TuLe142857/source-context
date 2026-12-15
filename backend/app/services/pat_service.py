@@ -40,6 +40,7 @@ class PatService:
             name=pat.name,
             raw_token=raw_token,
             token_prefix=pat.token_prefix,
+            created_at=pat.created_at,
             expired_at=pat.expired_at,
             expires_at=pat.expired_at,
         )

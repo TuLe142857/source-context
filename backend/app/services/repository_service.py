@@ -35,6 +35,7 @@ from app.services.index_status import (
     get_project_index_status,
     get_repository_index_states,
 )
+from app.services.workspace_service import touch_workspace
 from app.services.indexing_service import (
     IndexingRejectedError,
     enqueue_repository_index,
@@ -210,6 +211,7 @@ class RepositoryService:
         )
         repo.head_commit_sha = await self._fetch_head_commit_sha(repo)
         self.session.add(repo)
+        await touch_workspace(self.session, workspace_id)
         await self.session.commit()
 
         return (await build_repository_responses(self.session, [repo]))[0]
@@ -264,7 +266,9 @@ class RepositoryService:
         """Delete a repository with its projects, jobs and profile."""
         repo = await assert_repository_access(self.session, self.current_user, repo_id)
         await assert_not_indexing(self.session, repo.id)
+        workspace_id = repo.workspace_id
         await self.session.delete(repo)
+        await touch_workspace(self.session, workspace_id)
         await self.session.commit()
 
     async def sync_head(self, repo_id: int) -> RepositoryResponse:

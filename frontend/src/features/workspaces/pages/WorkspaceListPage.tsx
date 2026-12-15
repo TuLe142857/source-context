@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { ArrowRight, Boxes, Plug, Plus, Search, XIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { BeApiTag } from '@/components/patterns/BeApiTag';
 import { Delayed } from '@/components/patterns/Delayed';
 import { EmptyState } from '@/components/patterns/EmptyState';
 import { LoadError } from '@/components/patterns/LoadError';
@@ -22,6 +21,7 @@ import {
 } from '@/components/ui/table';
 import { useCurrentUser } from '@/features/auth/useCurrentUser';
 import { GitHubReturnBanner } from '@/features/github/GitHubReturnBanner';
+import { formatNumber, formatRelativeTime } from '@/lib/format';
 import { CreateWorkspaceDialog } from '../components/CreateWorkspaceDialog';
 import { useWorkspacesQuery } from '../useWorkspaces';
 
@@ -169,30 +169,9 @@ export function WorkspaceListPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t('list.columns.name')}</TableHead>
-                    <TableHead className="whitespace-normal">
-                      <span className="inline-flex flex-wrap items-center gap-1.5">
-                        {t('list.columns.repositories')}
-                        <BeApiTag field="repo_count" wrap />
-                      </span>
-                    </TableHead>
-                    <TableHead className="whitespace-normal">
-                      <span className="inline-flex flex-wrap items-center gap-1.5">
-                        {t('list.columns.members')}
-                        <BeApiTag field="member_count" wrap />
-                      </span>
-                    </TableHead>
-                    <TableHead className="whitespace-normal">
-                      <span className="inline-flex flex-wrap items-center gap-1.5">
-                        {t('list.columns.index')}
-                        <BeApiTag field="index summary" wrap />
-                      </span>
-                    </TableHead>
-                    <TableHead className="whitespace-normal">
-                      <span className="inline-flex flex-wrap items-center gap-1.5">
-                        {t('list.columns.updated')}
-                        <BeApiTag field="updated_at" wrap />
-                      </span>
-                    </TableHead>
+                    <TableHead className="text-right">{t('list.columns.repositories')}</TableHead>
+                    <TableHead className="text-right">{t('list.columns.members')}</TableHead>
+                    <TableHead>{t('list.columns.updated')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -214,10 +193,15 @@ export function WorkspaceListPage() {
                           </p>
                         )}
                       </th>
-                      <TableCell className="text-muted">—</TableCell>
-                      <TableCell className="text-muted">—</TableCell>
-                      <TableCell className="text-muted">—</TableCell>
-                      <TableCell className="text-muted">—</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatNumber(workspace.repo_count)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatNumber(workspace.member_count)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-muted">
+                        {formatRelativeTime(workspace.updated_at)}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -225,12 +209,6 @@ export function WorkspaceListPage() {
             </div>
 
             <div className="flex flex-col gap-2 md:hidden">
-              <div className="flex flex-wrap gap-1.5">
-                <BeApiTag field="repo_count" />
-                <BeApiTag field="member_count" />
-                <BeApiTag field="index summary" />
-                <BeApiTag field="updated_at" />
-              </div>
               <ul className="flex flex-col rounded-table border bg-surface">
                 {visible.map((workspace) => (
                   <li
@@ -245,6 +223,13 @@ export function WorkspaceListPage() {
                         {workspace.description}
                       </p>
                     )}
+                    <p className="text-small text-muted">
+                      {t('list.summary', {
+                        repositories: t('list.repositoryCount', { count: workspace.repo_count }),
+                        members: t('list.memberCount', { count: workspace.member_count }),
+                        updated: formatRelativeTime(workspace.updated_at),
+                      })}
+                    </p>
                   </li>
                 ))}
               </ul>

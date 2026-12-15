@@ -28,11 +28,15 @@
       "name": "Tên",
       "repositories": "Repository",
       "members": "Thành viên",
-      "index": "Chỉ mục",
       "updated": "Cập nhật"
     },
     "count_one": "{{count}} workspace",
     "count_other": "{{count}} workspace",
+    "repositoryCount_one": "{{count}} repository",
+    "repositoryCount_other": "{{count}} repository",
+    "memberCount_one": "{{count}} thành viên",
+    "memberCount_other": "{{count}} thành viên",
+    "summary": "{{repositories}} · {{members}} · cập nhật {{updated}}",
     "noMatch": "Không có workspace nào khớp “{{query}}”.",
     "empty": {
       "title": "Chưa có workspace",

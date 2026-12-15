@@ -333,14 +333,10 @@ Dùng lại `components/ui` và `components/patterns` trước. Nếu thật s�
 
 Những giá trị dưới đây đang hiện `—` kèm nhãn `requires BE API` (hoặc chỉ được kiểm tra ở frontend). Khi backend bổ sung thì làm theo mục 7.5 bước 4 và xoá dòng tương ứng ở đây.
 
-| Màn hình                | Còn thiếu                                                              | Hiện trạng API                                                                                           |
-| ----------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Danh sách workspace     | `repo_count`, `member_count`, tóm tắt chỉ mục, `updated_at`            | `WorkspaceResponse` chỉ có `id`, `workspace_name`, `description`, `owner_id`                             |
-| Đầu trang workspace     | `created_at`                                                           | Bảng `workspaces` chưa có cột thời gian, cần migration                                                   |
-| Tab Overview            | Đổi tên / sửa mô tả workspace                                          | Chưa có `PATCH /workspaces/{id}`; giao diện ghi "chưa hỗ trợ"                                            |
-| Bảng token              | `created_at`                                                           | `PATResponse` không có; bảng PAT chưa có cột thời gian                                                   |
-| GitHub App (đã kết nối) | Loại tài khoản, số repo được cấp quyền, ngày kết nối, sự kiện gần nhất | `GET /webhooks/status` chỉ trả `is_connected`, `github_username`, `github_installation_id`, `manage_url` |
-| Đăng ký, đổi mật khẩu   | Mật khẩu tối thiểu 8 ký tự                                             | Chỉ frontend kiểm tra                                                                                    |
-| Tạo token               | Hạn dùng 1–3650 ngày                                                   | Chỉ frontend kiểm tra                                                                                    |
+| Màn hình              | Còn thiếu                     | Hiện trạng API                                                |
+| --------------------- | ----------------------------- | ------------------------------------------------------------- |
+| Tab Overview          | Đổi tên / sửa mô tả workspace | Chưa có `PATCH /workspaces/{id}`; giao diện ghi "chưa hỗ trợ" |
+| Đăng ký, đổi mật khẩu | Mật khẩu tối thiểu 8 ký tự    | Chỉ frontend kiểm tra                                         |
+| Tạo token             | Hạn dùng 1–3650 ngày          | Chỉ frontend kiểm tra                                         |
 
 Vấn đề bảo mật đã ghi nhận ở backend: `POST /webhooks/link` không kiểm tra quyền sở hữu installation.

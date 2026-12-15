@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { KeyRound, Plus, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PATCreateResponse, PATResponse } from '@/api/types/tokens';
-import { BeApiTag } from '@/components/patterns/BeApiTag';
 import { CodeBlock } from '@/components/patterns/CodeBlock';
 import { ConfirmDeleteDialog } from '@/components/patterns/ConfirmDeleteDialog';
 import { Delayed } from '@/components/patterns/Delayed';
@@ -88,12 +87,7 @@ export function TokensSettingsPage() {
           <TableRow>
             <TableHead>{t('tokens.columns.name')}</TableHead>
             <TableHead className="max-xl:hidden">{t('tokens.columns.token')}</TableHead>
-            <TableHead className="whitespace-normal max-md:hidden">
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {t('tokens.columns.created')}
-                <BeApiTag field="created_at" wrap />
-              </span>
-            </TableHead>
+            <TableHead className="max-md:hidden">{t('tokens.columns.created')}</TableHead>
             <TableHead className="max-xl:hidden">{t('tokens.columns.lastUsed')}</TableHead>
             <TableHead className="max-md:hidden">{t('tokens.columns.expires')}</TableHead>
             <TableHead className="max-md:hidden">{t('tokens.columns.status')}</TableHead>
@@ -123,7 +117,9 @@ export function TokensSettingsPage() {
                 <TableCell className="font-mono text-muted max-xl:hidden">
                   {token.token_prefix}…
                 </TableCell>
-                <TableCell className="text-muted max-md:hidden">—</TableCell>
+                <TableCell className="whitespace-nowrap text-muted max-md:hidden">
+                  {formatDate(token.created_at)}
+                </TableCell>
                 <TableCell className="whitespace-nowrap text-muted max-xl:hidden">
                   {token.last_used_at
                     ? formatRelativeTime(token.last_used_at)

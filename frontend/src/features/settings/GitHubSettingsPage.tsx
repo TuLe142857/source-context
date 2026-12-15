@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Check, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { BeApiTag } from '@/components/patterns/BeApiTag';
 import { ConfirmDeleteDialog } from '@/components/patterns/ConfirmDeleteDialog';
 import { Delayed } from '@/components/patterns/Delayed';
 import { GitHubIcon } from '@/components/patterns/GitHubIcon';
@@ -17,18 +16,6 @@ import {
 } from '@/features/github/useGitHub';
 import { notify } from '@/lib/notify';
 import { useErrorMessage } from '@/lib/useErrorMessage';
-
-function Fact({ label, field, children }: { label: string; field: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="flex flex-wrap items-center gap-1.5 text-small text-muted">
-        {label}
-        <BeApiTag field={field} />
-      </dt>
-      <dd className="font-medium">{children}</dd>
-    </div>
-  );
-}
 
 function Connected({
   username,
@@ -55,25 +42,13 @@ function Connected({
           </span>
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{username ? `@${username}` : '—'}</p>
-            <p className="flex flex-wrap items-center gap-1.5 text-small text-muted">
-              {['—', t('github.installation', { id: installationId ?? '—' })].join(' · ')}
-              <BeApiTag field="account_type" />
+            <p className="text-small text-muted">
+              {t('github.installation', { id: installationId ?? '—' })}
             </p>
           </div>
           <StatusLabel tone="ok">{t('github.connected')}</StatusLabel>
         </div>
-        <dl className="grid grid-cols-3 gap-x-6 gap-y-4 border-y py-4 max-md:grid-cols-1">
-          <Fact label={t('github.access')} field="repository_count">
-            —
-          </Fact>
-          <Fact label={t('github.since')} field="connected_at">
-            —
-          </Fact>
-          <Fact label={t('github.lastEvent')} field="last_event_at">
-            —
-          </Fact>
-        </dl>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 border-t pt-4">
           {manageUrl && (
             <Button variant="primary" asChild>
               <a href={manageUrl} target="_blank" rel="noreferrer">

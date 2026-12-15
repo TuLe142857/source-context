@@ -9616,6 +9616,11 @@
             "type": "string",
             "title": "Token Prefix"
           },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
           "expired_at": {
             "anyOf": [
               {
@@ -9646,7 +9651,8 @@
           "id",
           "name",
           "raw_token",
-          "token_prefix"
+          "token_prefix",
+          "created_at"
         ],
         "title": "PATCreateResponse"
       },
@@ -9663,6 +9669,11 @@
           "token_prefix": {
             "type": "string",
             "title": "Token Prefix"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
           },
           "last_used_at": {
             "anyOf": [
@@ -9710,6 +9721,7 @@
           "id",
           "name",
           "token_prefix",
+          "created_at",
           "is_revoked"
         ],
         "title": "PATResponse"
@@ -12156,15 +12168,41 @@
           "owner_id": {
             "type": "integer",
             "title": "Owner Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "Last change to the workspace, or a repository or member added or removed"
+          },
+          "repo_count": {
+            "type": "integer",
+            "title": "Repo Count",
+            "description": "Repositories (tracked branches)"
+          },
+          "member_count": {
+            "type": "integer",
+            "title": "Member Count",
+            "description": "Members, owner included"
           }
         },
         "type": "object",
         "required": [
           "workspace_name",
           "id",
-          "owner_id"
+          "owner_id",
+          "created_at",
+          "updated_at",
+          "repo_count",
+          "member_count"
         ],
-        "title": "WorkspaceResponse"
+        "title": "WorkspaceResponse",
+        "description": "A workspace with its timestamps and how many repositories and members it has."
       }
     },
     "securitySchemes": {

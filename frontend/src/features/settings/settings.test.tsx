@@ -97,6 +97,7 @@ describe('settings', () => {
               id: 1,
               name: 'ci-evaluation',
               token_prefix: 'sc_pat_a81c',
+              created_at: '2026-09-02T10:00:00Z',
               is_revoked: false,
               expires_at: null,
               last_used_at: null,
@@ -105,10 +106,17 @@ describe('settings', () => {
               id: 2,
               name: 'old-desktop',
               token_prefix: 'sc_pat_0d3e',
+              created_at: '2019-06-15T10:00:00Z',
               is_revoked: false,
               expires_at: '2020-01-01T00:00:00Z',
             },
-            { id: 3, name: 'macbook-cli', token_prefix: 'sc_pat_c27e', is_revoked: true },
+            {
+              id: 3,
+              name: 'macbook-cli',
+              token_prefix: 'sc_pat_c27e',
+              created_at: '2025-01-10T10:00:00Z',
+              is_revoked: true,
+            },
           ])
         ),
         mswHttp.delete(`${API_URL}/user/tokens/1`, () => {
@@ -122,6 +130,8 @@ describe('settings', () => {
       expect((await screen.findAllByText('Expired')).length).toBeGreaterThan(0);
       expect(screen.getAllByText('Revoked').length).toBeGreaterThan(0);
       expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(1);
+      expect(screen.getByText('Sep 2, 2026')).toBeInTheDocument();
+      expect(screen.queryByText(/requires BE API/)).not.toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
       const dialog = await screen.findByRole('alertdialog');
@@ -190,6 +200,8 @@ describe('settings', () => {
       renderApp('/settings/github');
 
       expect(await screen.findByText('@an-nguyen')).toBeInTheDocument();
+      expect(screen.getByText('Installation 58213307')).toBeInTheDocument();
+      expect(screen.queryByText(/requires BE API/)).not.toBeInTheDocument();
       expect(screen.getByRole('link', { name: /Manage on GitHub/ })).toHaveAttribute(
         'href',
         'https://github.com/settings/installations/58213307'
