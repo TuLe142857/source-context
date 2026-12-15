@@ -1,31 +1,16 @@
-/** Backend IndexingJobStatus. */
-export type IndexingJobStatus = 'PROCESSING' | 'SUCCESS' | 'FAILED';
+import type { Schemas } from './schema';
 
+export type IndexingJobStatus = Schemas['IndexingJobStatus'];
 /** One indexing run of one commit of a repository (one tracked branch). */
-export interface IndexingJobResponse {
-  id: number;
-  repo_id: number;
-  commit_sha: string;
-  status: IndexingJobStatus;
-  progress_pct: number;
-  error_message: string | null;
-  created_at: string;
-  updated_at: string;
-}
+export type IndexingJobResponse = Schemas['IndexingJobResponse'];
+export type TriggerIndexingRequest = Schemas['TriggerIndexingRequest'];
+export type TriggerWorkspaceIndexingRequest = Schemas['TriggerWorkspaceIndexingRequest'];
+export type WorkspaceIndexingResult = Schemas['WorkspaceIndexingResult'];
+export type SkippedRepository = Schemas['SkippedRepository'];
 
-export interface TriggerIndexingRequest {
-  /** Index the head again even if every project is already indexed at it. */
-  force?: boolean;
-}
-
-export interface TriggerWorkspaceIndexingRequest {
-  /** Only repositories whose status is UNINDEXED, OUTDATED or FAILED. Defaults to true. */
-  only_outdated?: boolean;
-}
-
-export type SkipReason = 'PROCESSING' | 'NO_PROJECTS' | 'UP_TO_DATE';
-
-export interface WorkspaceIndexingResult {
-  created: IndexingJobResponse[];
-  skipped: { repo_id: number; reason: SkipReason }[];
-}
+/**
+ * Reasons the backend sends today for a skipped repository. The API types `reason` as a plain
+ * string, so always handle an unknown value too.
+ */
+export const KNOWN_SKIP_REASONS = ['PROCESSING', 'NO_PROJECTS', 'UP_TO_DATE'] as const;
+export type SkipReason = (typeof KNOWN_SKIP_REASONS)[number];

@@ -4,7 +4,27 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SourceContext</title>
+    <meta name="theme-color" content="#fafafa" />
+    <title>source-context</title>
+    <!--
+      Runs before the first paint so the page never flashes the wrong theme.
+      Keep the keys and values in sync with src/theme/theme.ts and src/i18n/config.ts.
+    -->
+    <script>
+      (function () {
+        var r = document.documentElement;
+        try {
+          var p = localStorage.getItem('sc-theme');
+          if (p !== 'light' && p !== 'dark') p = 'system';
+          var dark =
+            p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+          r.classList.toggle('dark', dark);
+          r.style.colorScheme = dark ? 'dark' : 'light';
+          var l = localStorage.getItem('sc-lang');
+          if (l === 'vi' || l === 'en') r.lang = l;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

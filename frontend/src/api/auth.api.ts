@@ -42,9 +42,7 @@ export function getMeApi(): Promise<UserResponse> {
 
 /** Sends a reset OTP to the account's email and returns that email masked. */
 export function forgotPasswordApi(data: ForgotPasswordRequest): Promise<ForgotPasswordResponse> {
-  return http
-    .post<ForgotPasswordResponse>('/auth/password/forgot', data)
-    .then((res) => res.data);
+  return http.post<ForgotPasswordResponse>('/auth/password/forgot', data).then((res) => res.data);
 }
 
 export function resetPasswordApi(data: ResetPasswordRequest): Promise<void> {

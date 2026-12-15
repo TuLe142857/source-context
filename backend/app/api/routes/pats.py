@@ -36,7 +36,7 @@ async def create_personal_access_token(
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
-    summary="List all Personal Access Tokens for current user",
+    summary="List all Personal Access Tokens for current user, revoked ones included",
 )
 async def list_personal_access_tokens(
     pat_service: PatServiceDep,

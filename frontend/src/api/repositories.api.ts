@@ -42,7 +42,9 @@ export function updateRepositoryApi(
   repositoryId: number,
   data: RepositoryUpdateRequest
 ): Promise<RepositoryResponse> {
-  return http.patch<RepositoryResponse>(`/repositories/${repositoryId}`, data).then((res) => res.data);
+  return http
+    .patch<RepositoryResponse>(`/repositories/${repositoryId}`, data)
+    .then((res) => res.data);
 }
 
 /** 409 RESOURCE_IN_USE while the repository is indexing. */
@@ -52,5 +54,7 @@ export function deleteRepositoryApi(repositoryId: number): Promise<void> {
 
 /** Reads the branch head from GitHub; the backend auto-indexes it if it moved and auto_index is on. */
 export function syncRepositoryHeadApi(repositoryId: number): Promise<RepositoryResponse> {
-  return http.post<RepositoryResponse>(`/repositories/${repositoryId}/sync`).then((res) => res.data);
+  return http
+    .post<RepositoryResponse>(`/repositories/${repositoryId}/sync`)
+    .then((res) => res.data);
 }

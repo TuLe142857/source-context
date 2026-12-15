@@ -1,0 +1,10 @@
+{
+  "required": "This field is required.",
+  "email": "Enter a valid email address.",
+  "otp": "Enter the 6-digit code.",
+  "passwordMin": "At least 8 characters.",
+  "passwordMismatch": "The passwords do not match.",
+  "nameMax": "At most 100 characters.",
+  "githubUrl": "Enter a GitHub repository URL, e.g. https://github.com/owner/repo.",
+  "expiresRange": "Enter a whole number from 1 to 3650."
+}
