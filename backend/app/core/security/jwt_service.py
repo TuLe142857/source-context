@@ -6,9 +6,9 @@ This module only signs and checks tokens. Whether a token was revoked
 """
 
 import dataclasses
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Literal
-import uuid
 
 import jwt
 
@@ -58,9 +58,7 @@ class JWTPayload:
             ValueError: Unknown token type or a reserved key in ``claim``.
         """
         if self.token_type not in ("access", "refresh"):
-            raise ValueError(
-                f"Invalid token_type '{self.token_type}'. Expected 'access' or 'refresh'."
-            )
+            raise ValueError(f"Invalid token_type '{self.token_type}'. Expected 'access' or 'refresh'.")
         for key in self.claim:
             if key in self.RESERVED_KEYS:
                 raise ValueError(f"Claim key '{key}' is reserved.")
@@ -188,13 +186,9 @@ class JWTService:
             )
             return JWTPayload.from_dict(data)
         except jwt.ExpiredSignatureError as exc:
-            raise AppException(
-                ErrorCode.JWT_TOKEN_EXPIRED, "JWT token has expired."
-            ) from exc
+            raise AppException(ErrorCode.JWT_TOKEN_EXPIRED, "JWT token has expired.") from exc
         except (jwt.InvalidTokenError, ValueError) as exc:
-            raise AppException(
-                ErrorCode.INVALID_JWT_TOKEN, "Invalid JWT token."
-            ) from exc
+            raise AppException(ErrorCode.INVALID_JWT_TOKEN, "Invalid JWT token.") from exc
 
     def _create(
         self,
@@ -232,9 +226,7 @@ class JWTService:
         Returns:
             tuple[str, JWTPayload]: The encoded token and its claims.
         """
-        return self._create(
-            "access", sub, fresh, self.access_token_expire_seconds, claim
-        )
+        return self._create("access", sub, fresh, self.access_token_expire_seconds, claim)
 
     def create_refresh_token(
         self,
@@ -250,13 +242,9 @@ class JWTService:
         Returns:
             tuple[str, JWTPayload]: The encoded token and its claims.
         """
-        return self._create(
-            "refresh", sub, False, self.refresh_token_expire_seconds, claim
-        )
+        return self._create("refresh", sub, False, self.refresh_token_expire_seconds, claim)
 
-    def validate_access_token(
-        self, token: str, require_fresh: bool = False
-    ) -> JWTPayload:
+    def validate_access_token(self, token: str, require_fresh: bool = False) -> JWTPayload:
         """Decodes a token and checks that it is a (fresh) access token.
 
         Args:
@@ -276,13 +264,9 @@ class JWTService:
         """
         payload = self.decode(token)
         if payload.token_type != "access":
-            raise AppException(
-                ErrorCode.INVALID_JWT_TOKEN, "An access token is required."
-            )
+            raise AppException(ErrorCode.INVALID_JWT_TOKEN, "An access token is required.")
         if require_fresh and not payload.fresh:
-            raise AppException(
-                ErrorCode.JWT_TOKEN_NOT_FRESH, "A fresh access token is required."
-            )
+            raise AppException(ErrorCode.JWT_TOKEN_NOT_FRESH, "A fresh access token is required.")
         return payload
 
     def validate_refresh_token(self, token: str) -> JWTPayload:
@@ -301,7 +285,5 @@ class JWTService:
         """
         payload = self.decode(token)
         if payload.token_type != "refresh":
-            raise AppException(
-                ErrorCode.INVALID_JWT_TOKEN, "A refresh token is required."
-            )
+            raise AppException(ErrorCode.INVALID_JWT_TOKEN, "A refresh token is required.")
         return payload

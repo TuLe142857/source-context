@@ -32,12 +32,8 @@ class CodeSearchResult(BaseModel):
     file_path: str = Field(..., description="Relative or full file path")
     signature: str = Field(..., description="Function or class signature")
     summary: str | None = Field(default=None, description="AI semantic summary")
-    docstring: str | None = Field(
-        default=None, description="Original docstring if available"
-    )
-    identifiers: list[str] = Field(
-        default_factory=list, description="Extracted code identifiers"
-    )
+    docstring: str | None = Field(default=None, description="Original docstring if available")
+    identifiers: list[str] = Field(default_factory=list, description="Extracted code identifiers")
 
 
 class CodeSearchResponse(BaseModel):

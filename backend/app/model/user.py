@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String, BigInteger
+from sqlalchemy import BigInteger, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -20,22 +20,14 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    username: Mapped[str] = mapped_column(
-        String(100), unique=True, index=True, nullable=False
-    )
-    email: Mapped[str] = mapped_column(
-        String(255), unique=True, index=True, nullable=False
-    )
-    github_installation_id: Mapped[int | None] = mapped_column(
-        BigInteger, unique=True, nullable=True
-    )
+    username: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    github_installation_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, nullable=True)
     github_username: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    full_name: Mapped[str | None] = mapped_column(
-        String(255), nullable=True, default=None
-    )
+    full_name: Mapped[str | None] = mapped_column(String(255), nullable=True, default=None)
     is_active: Mapped[str] = mapped_column(String(50), default="active", nullable=False)
 
     # Relationships
@@ -45,9 +37,5 @@ class User(Base):
     workspace_memberships: Mapped[list["Member"]] = relationship(
         "Member", back_populates="user", cascade="all, delete-orphan"
     )
-    pats: Mapped[list["PAT"]] = relationship(
-        "PAT", back_populates="user", cascade="all, delete-orphan"
-    )
-    added_repositories: Mapped[list["Repository"]] = relationship(
-        "Repository", back_populates="added_by_user"
-    )
+    pats: Mapped[list["PAT"]] = relationship("PAT", back_populates="user", cascade="all, delete-orphan")
+    added_repositories: Mapped[list["Repository"]] = relationship("Repository", back_populates="added_by_user")

@@ -22,22 +22,14 @@ class PythonRestApiHandler(RestApiHandler):
     def detect_api(self, ctx: ApiMapContext) -> list[Detection]:
         paths = ctx.paths(self.language)
         detections = self._detect_frameworks(ctx, paths)  # Hướng 2
-        detections += text_pattern.detect(
-            self, ctx, paths, PYTHON_REST_PATTERNS
-        )  # Hướng 1
+        detections += text_pattern.detect(self, ctx, paths, PYTHON_REST_PATTERNS)  # Hướng 1
         return detections
 
-    def _detect_frameworks(
-        self, ctx: ApiMapContext, paths: list[str]
-    ) -> list[Detection]:
+    def _detect_frameworks(self, ctx: ApiMapContext, paths: list[str]) -> list[Detection]:
         """One pass over the call sites of every file, dispatched to the interested specs."""
 
-        states: dict[str, dict[str, Any]] = {
-            name: {} for name in PYTHON_REST_FRAMEWORKS
-        }
-        method_names = frozenset().union(
-            *(names for names, _, _ in PYTHON_REST_FRAMEWORKS.values())
-        )
+        states: dict[str, dict[str, Any]] = {name: {} for name in PYTHON_REST_FRAMEWORKS}
+        method_names = frozenset().union(*(names for names, _, _ in PYTHON_REST_FRAMEWORKS.values()))
         for path in paths:
             try:
                 sites = list(iter_sites(ctx, path, method_names))

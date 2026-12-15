@@ -1,5 +1,6 @@
+from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Annotated, Any, Literal, Mapping, Sequence
+from typing import Annotated, Any, Literal
 
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
@@ -10,13 +11,9 @@ from app.core.error_code import ErrorCode
 
 
 class ResponseSuccessSchema[T](BaseModel):
-    success: Annotated[
-        Literal[True], Field(description="Always true for success response")
-    ]
+    success: Annotated[Literal[True], Field(description="Always true for success response")]
     data: Annotated[T, Field(description="Response data")]
-    message: Annotated[
-        str | None, Field(description="Optional, message to display to user")
-    ]
+    message: Annotated[str | None, Field(description="Optional, message to display to user")]
 
 
 class PaginationMeta(BaseModel):
@@ -29,9 +26,7 @@ class PaginationMeta(BaseModel):
     total_items: Annotated[int, Field(ge=0, description="Total number of items")]
     total_pages: Annotated[int, Field(ge=0, description="Total number of pages")]
     has_next: Annotated[bool, Field(description="Whether the next page is available")]
-    has_prev: Annotated[
-        bool, Field(description="Whether the previous page is available")
-    ]
+    has_prev: Annotated[bool, Field(description="Whether the previous page is available")]
 
 
 class ResponsePaginationSchema[T](ResponseSuccessSchema[Sequence[T]]):
@@ -45,12 +40,8 @@ class ResponsePaginationSchema[T](ResponseSuccessSchema[Sequence[T]]):
 
 class ResponseErrorSchema(BaseModel):
     success: Annotated[Literal[False], Field("Always false for error response")]
-    error_code: Annotated[
-        str, Field(description="Error code, give client more info about error")
-    ]
-    message: Annotated[
-        str | None, Field(description="Optional, message to display to user")
-    ]
+    error_code: Annotated[str, Field(description="Error code, give client more info about error")]
+    message: Annotated[str | None, Field(description="Optional, message to display to user")]
 
 
 def build_error_docs(
@@ -125,9 +116,7 @@ class APIResponse(JSONResponse):
         super().__init__(content, status_code, headers, media_type, background)
 
     @staticmethod
-    def ok(
-        data: Any = None, message: str | None = None, status_code: int = 200
-    ) -> "APIResponse":
+    def ok(data: Any = None, message: str | None = None, status_code: int = 200) -> "APIResponse":
         """
         Build JSON response for success response.
         Body will be built as ResponseSuccessSchema.
@@ -171,9 +160,7 @@ class APIResponse(JSONResponse):
         return APIResponse(content=body, status_code=status_code)
 
     @staticmethod
-    def error(
-        error_code: ErrorCode = ErrorCode.UNKNOWN_ERROR, message: str | None = None
-    ) -> "APIResponse":
+    def error(error_code: ErrorCode = ErrorCode.UNKNOWN_ERROR, message: str | None = None) -> "APIResponse":
         """
         Build JSON response for error response.
         Body will be built as ResponseErrorSchema.

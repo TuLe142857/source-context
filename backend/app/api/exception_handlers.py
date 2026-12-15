@@ -20,15 +20,11 @@ def register_exception_handlers(app: FastAPI) -> None:
         return APIResponse.error(exc.error_code, exc.message)
 
     @app.exception_handler(IntegrityError)
-    def sqlalchemy_integrity_error_handler(
-        request: Request, exc: IntegrityError
-    ) -> APIResponse:
+    def sqlalchemy_integrity_error_handler(request: Request, exc: IntegrityError) -> APIResponse:
         return APIResponse.error(ErrorCode.DATA_INTEGRITY_ERROR, str(exc))
 
     @app.exception_handler(RequestValidationError)
-    def request_validation_error_handler(
-        request: Request, exc: RequestValidationError
-    ) -> APIResponse:
+    def request_validation_error_handler(request: Request, exc: RequestValidationError) -> APIResponse:
         return APIResponse.error(ErrorCode.VALIDATION_ERROR, str(exc.errors()))
 
     @app.exception_handler(HTTPException)

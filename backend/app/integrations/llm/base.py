@@ -41,16 +41,11 @@ class BaseLLMClient(ABC):
         messages.append({"role": "user", "content": message})
 
         try:
-            content = self._complete(
-                messages, max_tokens=max_tokens, temperature=temperature
-            )
+            content = self._complete(messages, max_tokens=max_tokens, temperature=temperature)
         except LLMError:
             raise
         except Exception as exc:
-            raise LLMError(
-                f"{self.provider}/{self.model} chat failed: "
-                f"{exc.__class__.__name__}: {exc}"
-            ) from exc
+            raise LLMError(f"{self.provider}/{self.model} chat failed: {exc.__class__.__name__}: {exc}") from exc
         return (content or "").strip()
 
     @abstractmethod

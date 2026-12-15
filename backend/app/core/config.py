@@ -1,13 +1,13 @@
 import base64
 import binascii
 import os
+import warnings
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-import warnings
 
 
 class _Base(BaseSettings):
@@ -86,14 +86,7 @@ class PostgresSettings(_Base):
     """ENV: ``SOURCE_CONTEXT_POSTGRES_PASSWORD``"""
 
     def _build_url(self, driver: str) -> str:
-        return (
-            f"postgresql+{driver}://"
-            f"{self.user}:"
-            f"{self.password.get_secret_value()}@"
-            f"{self.host}:"
-            f"{self.port}/"
-            f"{self.db}"
-        )
+        return f"postgresql+{driver}://{self.user}:{self.password.get_secret_value()}@{self.host}:{self.port}/{self.db}"
 
     @property
     def database_url(self) -> str:
@@ -127,10 +120,7 @@ class Neo4jSettings(_Base):
 
         Format: bolt://[user]:[password]@[host]:[bolt_port]
         """
-        return (
-            f"bolt://{self.user}:{self.password.get_secret_value()}@"
-            f"{self.host}:{self.port}"
-        )
+        return f"bolt://{self.user}:{self.password.get_secret_value()}@{self.host}:{self.port}"
 
 
 class RedisSettings(_Base):
@@ -221,7 +211,8 @@ class LLMSettings(_Base):
         if self.provider is None:
             warnings.warn(
                 "No LLM provider configured. Code summaries will be generated without an LLM, "
-                "which may negatively affect embedding quality."
+                "which may negatively affect embedding quality.",
+                stacklevel=1,
             )
             return self
 
@@ -231,9 +222,7 @@ class LLMSettings(_Base):
         if self.provider == "openai" and not self.api_key.get_secret_value():
             missing.append("SOURCE_CONTEXT_LLM_API_KEY")
         if missing:
-            raise ValueError(
-                f"LLM provider '{self.provider}' requires: {', '.join(missing)}"
-            )
+            raise ValueError(f"LLM provider '{self.provider}' requires: {', '.join(missing)}")
         return self
 
 
@@ -301,13 +290,11 @@ class GitHubSettings(_Base):
     app_id: str = Field()
     """ENV: ``SOURCE_CONTEXT_GITHUB_APP_ID``"""
 
-    app_private_key: SecretStr = Field(
-        validation_alias="SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64"
-    )
+    app_private_key: SecretStr = Field(validation_alias="SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64")
     """
     GitHub App private key (PEM), used to sign JWTs for GitHub API auth.
-    
-    ENV: ``SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64`` Base64-encoded ``.pem`` content 
+
+    ENV: ``SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64`` Base64-encoded ``.pem`` content
     (``base64 -w 0 private_key.pem``);decoded to PEM on load.
     """
 
@@ -319,9 +306,7 @@ class GitHubSettings(_Base):
             decoded = base64.b64decode(raw).decode("utf-8")
             return SecretStr(decoded.strip())
         except (binascii.Error, UnicodeDecodeError) as exc:
-            raise ValueError(
-                "SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64 is not valid Base64"
-            ) from exc
+            raise ValueError("SOURCE_CONTEXT_GITHUB_APP_PRIVATE_KEY_BASE64 is not valid Base64") from exc
 
 
 class Settings(_Base):
@@ -393,7 +378,7 @@ class Settings(_Base):
                     "for security, please change it, at least for deployments."
                 )
                 if self.environment == "dev":
-                    warnings.warn(message)
+                    warnings.warn(message, stacklevel=1)
                 else:
                     raise ValueError(message)
 

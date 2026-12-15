@@ -35,19 +35,17 @@ from app.services.index_status import (
     get_project_index_status,
     get_repository_index_states,
 )
-from app.services.workspace_service import touch_workspace
 from app.services.indexing_service import (
     IndexingRejectedError,
     enqueue_repository_index,
 )
+from app.services.workspace_service import touch_workspace
 from app.util.git_util import fetch_remote_branches_via_git, get_latest_commit_hash
 
 logger = logging.getLogger(__name__)
 
 
-async def build_repository_responses(
-    db: AsyncSession, repos: Sequence[Repository]
-) -> list[RepositoryResponse]:
+async def build_repository_responses(db: AsyncSession, repos: Sequence[Repository]) -> list[RepositoryResponse]:
     """Build API responses with computed index status, latest job and projects.
 
     Args:
@@ -63,9 +61,7 @@ async def build_repository_responses(
     states = await get_repository_index_states(db, repos)
     projects_by_repo: dict[int, list[Project]] = {repo.id: [] for repo in repos}
     for project in await db.scalars(
-        select(Project)
-        .where(Project.repo_id.in_(projects_by_repo))
-        .order_by(Project.path, Project.language)
+        select(Project).where(Project.repo_id.in_(projects_by_repo)).order_by(Project.path, Project.language)
     ):
         projects_by_repo[project.repo_id].append(project)
 
@@ -85,14 +81,9 @@ async def build_repository_responses(
                 added_by_user_id=repo.added_by_user_id,
                 created_at=repo.created_at,
                 latest_job=(
-                    IndexingJobResponse.model_validate(state.latest_job)
-                    if state.latest_job is not None
-                    else None
+                    IndexingJobResponse.model_validate(state.latest_job) if state.latest_job is not None else None
                 ),
-                projects=[
-                    build_project_response(project, repo)
-                    for project in projects_by_repo[repo.id]
-                ],
+                projects=[build_project_response(project, repo) for project in projects_by_repo[repo.id]],
             )
         )
     return responses
@@ -130,16 +121,12 @@ class RepositoryService:
         installation_id = self.current_user.github_installation_id
 
         # 1. Try git ls-remote first (fast, complete branch list without GitHub REST rate limits)
-        branches = fetch_remote_branches_via_git(
-            ref.clone_url, installation_id=installation_id
-        )
+        branches = fetch_remote_branches_via_git(ref.clone_url, installation_id=installation_id)
 
         # 2. Try RepositoryManager (paginated GitHub API with or without auth token)
         if not branches:
             try:
-                branches = RepositoryManager().list_branches(
-                    ref.owner, ref.repository, installation_id=installation_id
-                )
+                branches = RepositoryManager().list_branches(ref.owner, ref.repository, installation_id=installation_id)
             except Exception:
                 branches = []
 
@@ -170,9 +157,7 @@ class RepositoryService:
             branches=branches,
         )
 
-    async def add_repository(
-        self, workspace_id: int, payload: RepositoryCreateRequest
-    ) -> RepositoryResponse:
+    async def add_repository(self, workspace_id: int, payload: RepositoryCreateRequest) -> RepositoryResponse:
         """Track one branch of a GitHub repository in a workspace."""
         await assert_workspace_access(self.session, self.current_user, workspace_id)
 
@@ -196,10 +181,7 @@ class RepositoryService:
         if existing is not None:
             raise AppException(
                 error_code=ErrorCode.RESOURCE_ALREADY_EXISTS,
-                message=(
-                    f"Branch '{branch_name}' of {git_url} is already in this "
-                    f"workspace (repository {existing})."
-                ),
+                message=(f"Branch '{branch_name}' of {git_url} is already in this workspace (repository {existing})."),
             )
 
         repo = Repository(
@@ -238,11 +220,7 @@ class RepositoryService:
         if auto_index is not None:
             stmt = stmt.where(Repository.auto_index == auto_index)
 
-        repos = list(
-            await self.session.scalars(
-                stmt.order_by(Repository.name, Repository.branch_name)
-            )
-        )
+        repos = list(await self.session.scalars(stmt.order_by(Repository.name, Repository.branch_name)))
         responses = await build_repository_responses(self.session, repos)
         if index_status is not None:
             responses = [r for r in responses if r.index_status == index_status]
@@ -253,9 +231,7 @@ class RepositoryService:
         repo = await assert_repository_access(self.session, self.current_user, repo_id)
         return (await build_repository_responses(self.session, [repo]))[0]
 
-    async def update_repository(
-        self, repo_id: int, payload: RepositoryUpdateRequest
-    ) -> RepositoryResponse:
+    async def update_repository(self, repo_id: int, payload: RepositoryUpdateRequest) -> RepositoryResponse:
         """Change the settings of a repository (only ``auto_index``)."""
         repo = await assert_repository_access(self.session, self.current_user, repo_id)
         repo.auto_index = payload.auto_index
@@ -290,9 +266,7 @@ class RepositoryService:
         return (await build_repository_responses(self.session, [repo]))[0]
 
     async def _fetch_head_commit_sha(self, repo: Repository) -> str:
-        installation_id = await resolve_repository_installation_id(
-            db=self.session, repo=repo
-        )
+        installation_id = await resolve_repository_installation_id(db=self.session, repo=repo)
         head_sha = get_latest_commit_hash(
             repo_url=repo.git_url,
             branch_name=repo.branch_name,
@@ -302,8 +276,7 @@ class RepositoryService:
             raise AppException(
                 error_code=ErrorCode.BAD_REQUEST,
                 message=(
-                    f"Branch '{repo.branch_name}' not found in {repo.git_url}, "
-                    "or the repository is not accessible."
+                    f"Branch '{repo.branch_name}' not found in {repo.git_url}, or the repository is not accessible."
                 ),
             )
         return head_sha

@@ -65,9 +65,7 @@ class GitHubAppService:
         computed = "sha256=" + hmac.new(secret, payload, hashlib.sha256).hexdigest()
         return hmac.compare_digest(computed, signature)
 
-    async def resolve_state_to_user_and_workspace(
-        self, state: str | None
-    ) -> tuple[int | None, int | None]:
+    async def resolve_state_to_user_and_workspace(self, state: str | None) -> tuple[int | None, int | None]:
         """Parses state string to resolve user_id and workspace_id.
 
         Supports JSON format, delimited format (user_X_ws_Y or X:Y), or simple numeric ID.
@@ -132,9 +130,7 @@ class GitHubAppService:
 
         return val, None
 
-    async def handle_webhook(
-        self, event: str | None, payload: dict[str, Any]
-    ) -> GitHubWebhookResponse:
+    async def handle_webhook(self, event: str | None, payload: dict[str, Any]) -> GitHubWebhookResponse:
         """Processes incoming GitHub webhook events.
 
         Handles push events and installation lifecycle events. Repositories are
@@ -160,9 +156,7 @@ class GitHubAppService:
             return GitHubWebhookResponse(status="ignored", reason="no installation_id")
 
         if event == "installation" and action == "deleted":
-            user_stmt = select(User).where(
-                User.github_installation_id == installation_id
-            )
+            user_stmt = select(User).where(User.github_installation_id == installation_id)
             user_res = await self.session.execute(user_stmt)
             user = user_res.scalar_one_or_none()
             if user:
@@ -190,9 +184,7 @@ class GitHubAppService:
         try:
             redis_client = get_redis_async_client()
             cache_data = json.dumps({"username": gh_username})
-            await redis_client.setex(
-                f"github_installation:{installation_id}", 3600, cache_data
-            )
+            await redis_client.setex(f"github_installation:{installation_id}", 3600, cache_data)
         except (RedisError, ConnectionError) as exc:
             logger.debug("Could not cache installation info in Redis: %s", exc)
 
@@ -208,9 +200,7 @@ class GitHubAppService:
             )
             return GitHubWebhookResponse(
                 status="ok",
-                reason=(
-                    f"installation cached; pending callback for installation_id {installation_id}"
-                ),
+                reason=(f"installation cached; pending callback for installation_id {installation_id}"),
             )
 
         if gh_username and user.github_username != gh_username:
@@ -251,9 +241,7 @@ class GitHubAppService:
         try:
             git_url = normalize_git_url(repo_url)
         except InvalidGitHubUrlError:
-            return GitHubWebhookResponse(
-                status="ignored", reason="unsupported repository url"
-            )
+            return GitHubWebhookResponse(status="ignored", reason="unsupported repository url")
 
         result = await self.session.execute(
             update(Repository)
@@ -287,9 +275,7 @@ class GitHubAppService:
                     jobs_triggered += 1
                 except IndexingRejectedError as exc:
                     # A running job picks the new head up when it ends.
-                    logger.info(
-                        "Push on repo_id=%d not indexed now: %s", repo.id, exc.reason
-                    )
+                    logger.info("Push on repo_id=%d not indexed now: %s", repo.id, exc.reason)
 
         return GitHubWebhookResponse(
             status="ok",
@@ -328,9 +314,7 @@ class GitHubAppService:
         workspace_id: int | None = None
 
         if state:
-            user_id, workspace_id = await self.resolve_state_to_user_and_workspace(
-                state
-            )
+            user_id, workspace_id = await self.resolve_state_to_user_and_workspace(state)
             if user_id:
                 user_stmt = select(User).where(User.id == user_id)
                 user_res = await self.session.execute(user_stmt)
@@ -338,9 +322,7 @@ class GitHubAppService:
 
         if not user:
             # Check if this installation_id already belongs to an existing user
-            existing_stmt = select(User).where(
-                User.github_installation_id == installation_id
-            )
+            existing_stmt = select(User).where(User.github_installation_id == installation_id)
             existing_res = await self.session.execute(existing_stmt)
             user = existing_res.scalar_one_or_none()
 
@@ -369,9 +351,7 @@ class GitHubAppService:
         # Check Redis cache for early webhook delivery
         try:
             redis_client = get_redis_async_client()
-            cached_str = await redis_client.get(
-                f"github_installation:{installation_id}"
-            )
+            cached_str = await redis_client.get(f"github_installation:{installation_id}")
             if cached_str:
                 cached_data = json.loads(cached_str)
                 gh_username = cached_data.get("username")
@@ -409,12 +389,9 @@ class GitHubAppService:
             await assert_workspace_access(self.session, user, workspace_id)
 
         app_name = settings.github.app_name
-        state = json.dumps(
-            {"user_id": user.id, "workspace_id": workspace_id}, separators=(",", ":")
-        )
-        installation_url = (
-            f"https://github.com/apps/{quote(app_name, safe='')}/installations/new?"
-            + urlencode({"state": state})
+        state = json.dumps({"user_id": user.id, "workspace_id": workspace_id}, separators=(",", ":"))
+        installation_url = f"https://github.com/apps/{quote(app_name, safe='')}/installations/new?" + urlencode(
+            {"state": state}
         )
         return GitHubInstallationInfoResponse(
             app_id=settings.github.app_id,
@@ -433,9 +410,7 @@ class GitHubAppService:
         """
         is_connected = user.github_installation_id is not None
         manage_url = (
-            f"https://github.com/settings/installations/{user.github_installation_id}"
-            if is_connected
-            else None
+            f"https://github.com/settings/installations/{user.github_installation_id}" if is_connected else None
         )
         return GitHubStatusResponse(
             is_connected=is_connected,
@@ -495,9 +470,7 @@ class GitHubAppService:
         # Check Redis cache for early webhook delivery
         try:
             redis_client = get_redis_async_client()
-            cached_str = await redis_client.get(
-                f"github_installation:{installation_id}"
-            )
+            cached_str = await redis_client.get(f"github_installation:{installation_id}")
             if cached_str:
                 cached_data = json.loads(cached_str)
                 gh_username = cached_data.get("username")

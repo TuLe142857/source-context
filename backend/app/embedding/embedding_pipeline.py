@@ -1,13 +1,12 @@
 import logging
 from pathlib import Path
 
-from app.infra.qdrant import QdrantVectorStore
-from app.embedding.utils import EnrichedNodeData, chunk_list
-
-from app.engine.parser.uast import UASTNode
-from app.integrations.embedding import BaseEmbedder
-from app.embedding.code_enricher import CodeEnricher
 from app.embedding.cache import VectorCache
+from app.embedding.code_enricher import CodeEnricher
+from app.embedding.utils import EnrichedNodeData, chunk_list
+from app.engine.parser.uast import UASTNode
+from app.infra.qdrant import QdrantVectorStore
+from app.integrations.embedding import BaseEmbedder
 
 # Setup logger for pipeline execution
 logger = logging.getLogger(__name__)
@@ -69,9 +68,7 @@ def embedding_uast_batch(
 
     all_embedded_batches: list[list[EnrichedNodeData]] = []
 
-    for batch_idx, chunk in enumerate(
-        chunk_list(candidate_tuples, batch_size), start=1
-    ):
+    for batch_idx, chunk in enumerate(chunk_list(candidate_tuples, batch_size), start=1):
         logger.info(
             "--- Batch %d/%d: Enriching & Embedding %d nodes ---",
             batch_idx,
@@ -101,10 +98,7 @@ def embedding_uast_batch(
             )
 
         # 2. Embed, reusing cached vectors when possible
-        embed_texts = [
-            item.formatted_embed_text or item.summary or item.signature
-            for item in enriched_batch
-        ]
+        embed_texts = [item.formatted_embed_text or item.summary or item.signature for item in enriched_batch]
         vectors = (
             vector_cache.embed_documents(embedder, embed_texts)
             if vector_cache is not None
@@ -115,18 +109,13 @@ def embedding_uast_batch(
 
         # 3. Upsert to Qdrant
         # upsert_batch logs Qdrant errors and returns 0 instead of raising
-        upserted_count = vector_store.upsert_batch(
-            enriched_batch, vector_size=embedder.dimensions
-        )
+        upserted_count = vector_store.upsert_batch(enriched_batch, vector_size=embedder.dimensions)
         if upserted_count != len(enriched_batch):
             raise RuntimeError(
-                f"Qdrant stored {upserted_count}/{len(enriched_batch)} nodes "
-                f"of batch {batch_idx}/{total_batches}"
+                f"Qdrant stored {upserted_count}/{len(enriched_batch)} nodes of batch {batch_idx}/{total_batches}"
             )
 
         all_embedded_batches.append(enriched_batch)
-        logger.info(
-            "Batch %d/%d embedded and uploaded to Qdrant.", batch_idx, total_batches
-        )
+        logger.info("Batch %d/%d embedded and uploaded to Qdrant.", batch_idx, total_batches)
 
     return all_embedded_batches

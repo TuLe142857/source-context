@@ -44,21 +44,15 @@ CONFIDENCE_TEMPLATE = 0.8
 CONFIDENCE_UNKNOWN = 0.6
 
 
-def visit(
-    state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj: ObjectInfo
-) -> None:
+def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj: ObjectInfo) -> None:
     if "handler" in site:
         return
     kind, constructor, _ = obj
     method, args = text(site["method"]), site["args"]
-    found: tuple[str, str | None, Node | None, str | None] | None = (
-        None  # (library, method, url, base)
-    )
+    found: tuple[str, str | None, Node | None, str | None] | None = None  # (library, method, url, base)
 
     if "receiver" not in site:
-        if method == "fetch" and (
-            kind in ("node-fetch", "cross-fetch") or _global(ctx, path, site["method"])
-        ):
+        if method == "fetch" and (kind in ("node-fetch", "cross-fetch") or _global(ctx, path, site["method"])):
             found = (
                 "fetch",
                 _option_method(ctx, path, arg(args, 1)) or "GET",
@@ -105,9 +99,7 @@ def visit(
     )
 
 
-def finish(
-    state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext
-) -> list[Detection]:
+def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -> list[Detection]:
     ordinals: Counter[tuple[str, str, str | None, str | None]] = Counter()
     detections: list[Detection] = []
     for call in state.get("calls", []):
@@ -132,15 +124,11 @@ def finish(
             rule=f"{call['library']}.call",
             confidence=confidence,
         )
-        detections.append(
-            (node, (call["file"], call["site"].start_byte, call["site"].end_byte))
-        )
+        detections.append((node, (call["file"], call["site"].start_byte, call["site"].end_byte)))
     return detections
 
 
-def _client(
-    ctx: ApiMapContext, kind: str | None, constructor: Any
-) -> tuple[str | None, str | None]:
+def _client(ctx: ApiMapContext, kind: str | None, constructor: Any) -> tuple[str | None, str | None]:
     """(library, base URL) of the object a request is made on."""
 
     if kind is None:

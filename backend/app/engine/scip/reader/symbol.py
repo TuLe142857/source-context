@@ -249,11 +249,7 @@ def _parse_descriptors(text: str) -> tuple[tuple[Descriptor, ...], bool]:
 
         if char in "([":
             closing = ")" if char == "(" else "]"
-            suffix = (
-                DescriptorSuffix.PARAMETER
-                if char == "("
-                else DescriptorSuffix.TYPE_PARAMETER
-            )
+            suffix = DescriptorSuffix.PARAMETER if char == "(" else DescriptorSuffix.TYPE_PARAMETER
             name, index, ok = _read_until(text, index + 1, closing)
             if not ok:
                 return tuple(descriptors), False

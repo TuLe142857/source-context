@@ -17,8 +17,8 @@ from tree_sitter import Node, Query, QueryCursor, QueryError
 
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.rest_api_handler import join_url
-from app.engine.scip.reader.symbol import is_local_symbol
 from app.engine.parser.languages import get_language_registry
+from app.engine.scip.reader.symbol import is_local_symbol
 
 type Site = dict[str, Node]
 """Captures of one ``sites.scm`` match, plus ``handler`` for decorator sites."""
@@ -34,9 +34,7 @@ type ObjectInfo = tuple[str | None, Bound | None, str | None]
 JS_LANGUAGES = ("javascript", "typescript", "tsx")
 MAX_DEPTH = 8
 
-FUNCTION_VALUES = frozenset(
-    {"arrow_function", "function_expression", "function", "generator_function"}
-)
+FUNCTION_VALUES = frozenset({"arrow_function", "function_expression", "function", "generator_function"})
 DECLARATIONS = frozenset(
     {
         "function_declaration",
@@ -67,9 +65,7 @@ def _sites_query(language: str) -> Query:
     grammar = get_language_registry().get_language(language)
     try:
         return Query(grammar, source)
-    except (
-        QueryError
-    ):  # a grammar without decorators in class bodies: drop that pattern
+    except QueryError:  # a grammar without decorators in class bodies: drop that pattern
         return Query(grammar, "; <receiver>" + source.split("; <receiver>", 1)[1])
 
 
@@ -90,9 +86,7 @@ def unwrap(node: Node | None) -> Node | None:
 # ---------------------------------------------------------------------- sites and arguments
 
 
-def iter_sites(
-    ctx: ApiMapContext, path: str, method_names: frozenset[str]
-) -> Iterator[Site]:
+def iter_sites(ctx: ApiMapContext, path: str, method_names: frozenset[str]) -> Iterator[Site]:
     """Decorator and call sites whose called name is in ``method_names``.
 
     The call inside a decorator also matches the bare-call pattern; decorator matches are
@@ -104,9 +98,7 @@ def iter_sites(
     if language not in JS_LANGUAGES:
         return
     matches = QueryCursor(_sites_query(language)).matches(ctx.tree(path).root_node)
-    matches.sort(
-        key=lambda match: ("decorator" not in match[1], match[1]["site"][0].start_byte)
-    )
+    matches.sort(key=lambda match: ("decorator" not in match[1], match[1]["site"][0].start_byte))
     seen: set[tuple[int, int]] = set()
     for _, captures in matches:
         site = {name: nodes[0] for name, nodes in captures.items()}
@@ -126,9 +118,7 @@ def _decorated_member(decorator: Node) -> Node | None:
     sibling = decorator.next_named_sibling
     while sibling is not None and sibling.type in ("decorator", "comment"):
         sibling = sibling.next_named_sibling
-    return (
-        sibling if sibling is not None and sibling.type == "method_definition" else None
-    )
+    return sibling if sibling is not None and sibling.type == "method_definition" else None
 
 
 def arg(args: Node | None, position: int) -> Node | None:
@@ -142,17 +132,11 @@ def arg(args: Node | None, position: int) -> Node | None:
             break
         if child.type != "comment":
             positional.append(child)
-    return (
-        positional[position] if -len(positional) <= position < len(positional) else None
-    )
+    return positional[position] if -len(positional) <= position < len(positional) else None
 
 
 def arguments(args: Node | None) -> list[Node]:
-    return (
-        [c for c in args.named_children if c.type != "comment"]
-        if args is not None
-        else []
-    )
+    return [c for c in args.named_children if c.type != "comment"] if args is not None else []
 
 
 def object_property(node: Node | None, key: str) -> Node | None:
@@ -171,9 +155,7 @@ def object_property(node: Node | None, key: str) -> Node | None:
     return None
 
 
-def constructor_property(
-    constructor: Bound | None, position: int, key: str
-) -> Bound | None:
+def constructor_property(constructor: Bound | None, position: int, key: str) -> Bound | None:
     """Property of an options object passed to the call that built an object."""
 
     if constructor is None:
@@ -208,14 +190,8 @@ def binding(ctx: ApiMapContext, path: str, node: Node | None) -> Binding | None:
     return _bind(ctx, path, node)[2] if node is not None else None
 
 
-def _bind(
-    ctx: ApiMapContext, path: str, node: Node
-) -> tuple[str | None, bool, Binding | None]:
-    target = (
-        node.child_by_field_name("property")
-        if node.type == "member_expression"
-        else node
-    )
+def _bind(ctx: ApiMapContext, path: str, node: Node) -> tuple[str | None, bool, Binding | None]:
+    target = node.child_by_field_name("property") if node.type == "member_expression" else node
     if target is None:
         return None, False, None
     symbol = ctx.symbol_at(path, target.start_byte, target.end_byte)
@@ -235,32 +211,20 @@ def _bind(
     return symbol, bound is not None, bound
 
 
-def _binding_at(
-    ctx: ApiMapContext, path: str, start_byte: int, end_byte: int
-) -> Binding | None:
+def _binding_at(ctx: ApiMapContext, path: str, start_byte: int, end_byte: int) -> Binding | None:
     """Climb from a definition identifier to the construct that binds it."""
 
-    node: Node | None = ctx.tree(path).root_node.descendant_for_byte_range(
-        start_byte, end_byte
-    )
+    node: Node | None = ctx.tree(path).root_node.descendant_for_byte_range(start_byte, end_byte)
     while node is not None and node.parent is not None:
         parent = node.parent
-        if parent.type == "member_expression" and _same(
-            parent.child_by_field_name("property"), node
-        ):
+        if parent.type == "member_expression" and _same(parent.child_by_field_name("property"), node):
             node = parent  # this.client = ...
             continue
-        if parent.type == "variable_declarator" and _same(
-            parent.child_by_field_name("name"), node
-        ):
+        if parent.type == "variable_declarator" and _same(parent.child_by_field_name("name"), node):
             return _declarator_binding(path, parent)
-        if parent.type in DECLARATIONS and _same(
-            parent.child_by_field_name("name"), node
-        ):
+        if parent.type in DECLARATIONS and _same(parent.child_by_field_name("name"), node):
             return "definition", path, parent
-        if parent.type == "assignment_expression" and _same(
-            parent.child_by_field_name("left"), node
-        ):
+        if parent.type == "assignment_expression" and _same(parent.child_by_field_name("left"), node):
             right = parent.child_by_field_name("right")
             return ("value", path, right) if right is not None else None
         if parent.type in ("public_field_definition", "field_definition"):
@@ -289,11 +253,7 @@ def _declarator_binding(path: str, declarator: Node) -> Binding | None:
 def _field_binding(path: str, field: Node) -> Binding | None:
     value = field.child_by_field_name("value")
     if value is not None:
-        return (
-            ("definition", path, field)
-            if value.type in FUNCTION_VALUES
-            else ("value", path, value)
-        )
+        return ("definition", path, field) if value.type in FUNCTION_VALUES else ("value", path, value)
     annotation = field.child_by_field_name("type")
     return ("annotation", path, annotation) if annotation is not None else None
 
@@ -312,11 +272,7 @@ def _local_binding(ctx: ApiMapContext, path: str, node: Node) -> Binding | None:
                 parameter = _parameter(scope, name)
                 if parameter is not None:
                     annotation = parameter.child_by_field_name("type")
-                    return (
-                        ("annotation", path, annotation)
-                        if annotation is not None
-                        else None
-                    )
+                    return ("annotation", path, annotation) if annotation is not None else None
                 found = _last_binding(path, scope, name, node.start_byte)
                 if found is not None:
                     return found
@@ -325,10 +281,7 @@ def _local_binding(ctx: ApiMapContext, path: str, node: Node) -> Binding | None:
             scope = scope.parent
         return None
 
-    if (
-        node.type == "member_expression"
-        and text(node.child_by_field_name("object")) == "this"
-    ):
+    if node.type == "member_expression" and text(node.child_by_field_name("object")) == "this":
         member = text(node.child_by_field_name("property"))
         body: Node | None = node.parent
         while body is not None and body.type != "class_body":
@@ -338,19 +291,13 @@ def _local_binding(ctx: ApiMapContext, path: str, node: Node) -> Binding | None:
 
 
 def _parameter(function: Node, name: str) -> Node | None:
-    parameters = function.child_by_field_name(
-        "parameters"
-    ) or function.child_by_field_name("parameter")
+    parameters = function.child_by_field_name("parameters") or function.child_by_field_name("parameter")
     if parameters is None:
         return None
     if parameters.type == "identifier":
         return parameters if text(parameters) == name else None
     for child in parameters.named_children:
-        pattern = (
-            child.child_by_field_name("pattern")
-            or child.child_by_field_name("left")
-            or child
-        )
+        pattern = child.child_by_field_name("pattern") or child.child_by_field_name("left") or child
         if text(pattern) == name:
             return child
     return None
@@ -370,16 +317,11 @@ def _scope_nodes(scope: Node) -> Iterator[Node]:
 def _last_binding(path: str, scope: Node, name: str, before: int) -> Binding | None:
     found: list[tuple[int, Binding]] = []
     for node in _scope_nodes(scope):
-        if (
-            node.type == "variable_declarator"
-            and text(node.child_by_field_name("name")) == name
-        ):
+        if node.type == "variable_declarator" and text(node.child_by_field_name("name")) == name:
             bound = _declarator_binding(path, node)
             if bound is not None:
                 found.append((node.start_byte, bound))
-        elif (
-            node.type in DECLARATIONS and text(node.child_by_field_name("name")) == name
-        ):
+        elif node.type in DECLARATIONS and text(node.child_by_field_name("name")) == name:
             found.append((node.start_byte, ("definition", path, node)))
     earlier = [bound for start, bound in found if start < before]
     if earlier:
@@ -392,13 +334,7 @@ def _class_member(path: str, body: Node, member: str) -> Binding | None:
 
     for child in body.named_children:
         if child.type in ("public_field_definition", "field_definition"):
-            if (
-                text(
-                    child.child_by_field_name("name")
-                    or child.child_by_field_name("property")
-                )
-                == member
-            ):
+            if text(child.child_by_field_name("name") or child.child_by_field_name("property")) == member:
                 return _field_binding(path, child)
     for node in _scope_nodes_deep(body):
         if node.type == "assignment_expression":
@@ -411,14 +347,10 @@ def _class_member(path: str, body: Node, member: str) -> Binding | None:
             ):
                 right = node.child_by_field_name("right")
                 return ("value", path, right) if right is not None else None
-        elif node.type == "required_parameter" and any(
-            c.type == "accessibility_modifier" for c in node.children
-        ):
+        elif node.type == "required_parameter" and any(c.type == "accessibility_modifier" for c in node.children):
             if text(node.child_by_field_name("pattern")) == member:
                 annotation = node.child_by_field_name("type")
-                return (
-                    ("annotation", path, annotation) if annotation is not None else None
-                )
+                return ("annotation", path, annotation) if annotation is not None else None
     return None
 
 
@@ -434,9 +366,7 @@ def _scope_nodes_deep(body: Node) -> Iterator[Node]:
 # ---------------------------------------------------------------------- objects
 
 
-def resolve_object(
-    ctx: ApiMapContext, path: str, node: Node | None, depth: int = 0
-) -> ObjectInfo:
+def resolve_object(ctx: ApiMapContext, path: str, node: Node | None, depth: int = 0) -> ObjectInfo:
     """Kind, constructor and identity of the object an expression evaluates to.
 
     kind: qualified name of a module or export (``"axios"``, ``"express.Router"``,
@@ -454,20 +384,14 @@ def resolve_object(
             return followed
         if node.type != "member_expression":
             imported = ctx.import_table(path).get(text(node))
-            return (
-                (imported, None, None) if imported is not None else (None, None, None)
-            )
-        base, _, _ = resolve_object(
-            ctx, path, node.child_by_field_name("object"), depth + 1
-        )
+            return (imported, None, None) if imported is not None else (None, None, None)
+        base, _, _ = resolve_object(ctx, path, node.child_by_field_name("object"), depth + 1)
         if base is not None and not base.endswith("()"):
             return f"{base}.{text(node.child_by_field_name('property'))}", None, None
         return None, None, None
 
     if node.type in ("call_expression", "new_expression"):
-        function = node.child_by_field_name("function") or node.child_by_field_name(
-            "constructor"
-        )
+        function = node.child_by_field_name("function") or node.child_by_field_name("constructor")
         if function is not None and text(function) == "require":  # require("axios")
             module = arg(node.child_by_field_name("arguments"), 0)
             return (
@@ -512,20 +436,12 @@ def site_object(ctx: ApiMapContext, path: str, site: Site) -> ObjectInfo:
     while indexing), its owner wins.
     """
 
-    memo: dict[tuple[str, int, int], ObjectInfo] = ctx.memo.setdefault(
-        "javascript.site_object", {}
-    )
+    memo: dict[tuple[str, int, int], ObjectInfo] = ctx.memo.setdefault("javascript.site_object", {})
     key = (path, site["site"].start_byte, site["site"].end_byte)
     if key not in memo:
-        kind, constructor, identity = resolve_object(
-            ctx, path, site.get("receiver", site["method"])
-        )
+        kind, constructor, identity = resolve_object(ctx, path, site.get("receiver", site["method"]))
         method = site["method"]
-        tier_a = (
-            ctx.scip_owner(path, method.start_byte, method.end_byte)
-            if "receiver" in site
-            else None
-        )
+        tier_a = ctx.scip_owner(path, method.start_byte, method.end_byte) if "receiver" in site else None
         memo[key] = (tier_a or kind, constructor, identity)
     return memo[key]
 
@@ -538,9 +454,7 @@ def _placeholder(expression: Node) -> str:
     return "{" + name + "}" if re.fullmatch(r"[A-Za-z_$][\w$]*", name) else "{}"
 
 
-def evaluate(
-    ctx: ApiMapContext, path: str, node: Node | None, depth: int = 0
-) -> str | None:
+def evaluate(ctx: ApiMapContext, path: str, node: Node | None, depth: int = 0) -> str | None:
     """String value of an expression as a template; unknown parts become ``{name}`` placeholders,
     environment variables ``{$NAME}`` (their ``|| "default"`` / ``?? "default"`` when given)."""
 
@@ -558,21 +472,12 @@ def evaluate(
             elif child.type == "template_substitution":
                 expression = child.named_children[0] if child.named_children else None
                 value = evaluate(ctx, path, expression, depth + 1)
-                parts.append(
-                    value
-                    if value is not None
-                    else _placeholder(expression)
-                    if expression
-                    else "{}"
-                )
+                parts.append(value if value is not None else _placeholder(expression) if expression else "{}")
         return "".join(parts)
     if kind == "binary_expression":
         return _binary(ctx, path, node, depth)
     if kind == "ternary_expression":
-        branches = (
-            evaluate(ctx, path, node.child_by_field_name(f), depth + 1)
-            for f in ("consequence", "alternative")
-        )
+        branches = (evaluate(ctx, path, node.child_by_field_name(f), depth + 1) for f in ("consequence", "alternative"))
         return next((value for value in branches if value is not None), None)
     if kind == "member_expression" and (env := _ENV.match(text(node))):
         return "{$" + env.group(1) + "}"
@@ -581,33 +486,21 @@ def evaluate(
         if bound is None or bound[0] != "value":
             return None
         return evaluate(ctx, bound[1], bound[2], depth + 1)
-    if (
-        kind == "new_expression"
-        and text(node.child_by_field_name("constructor")) == "URL"
-    ):
+    if kind == "new_expression" and text(node.child_by_field_name("constructor")) == "URL":
         args = node.child_by_field_name("arguments")  # new URL(path, base)
         return _urljoin(
             evaluate(ctx, path, arg(args, 1), depth + 1),
             evaluate(ctx, path, arg(args, 0), depth + 1),
         )
-    if (
-        kind == "call_expression"
-        and text(node.child_by_field_name("function")) == "String"
-    ):
-        return evaluate(
-            ctx, path, arg(node.child_by_field_name("arguments"), 0), depth + 1
-        )
+    if kind == "call_expression" and text(node.child_by_field_name("function")) == "String":
+        return evaluate(ctx, path, arg(node.child_by_field_name("arguments"), 0), depth + 1)
     return None
 
 
 def _string(ctx: ApiMapContext, path: str, node: Node, depth: int) -> str | None:
     if node.type != "string":
         return evaluate(ctx, path, node, depth + 1)
-    return "".join(
-        text(c)
-        for c in node.named_children
-        if c.type in ("string_fragment", "escape_sequence")
-    )
+    return "".join(text(c) for c in node.named_children if c.type in ("string_fragment", "escape_sequence"))
 
 
 def _binary(ctx: ApiMapContext, path: str, node: Node, depth: int) -> str | None:

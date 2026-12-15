@@ -1,6 +1,7 @@
 from celery import Celery  # type: ignore[import-untyped]
-from app.core.logging import configure_logging
+
 from app.core.config import Settings, settings
+from app.core.logging import configure_logging
 
 
 def create_worker(config: Settings) -> Celery:

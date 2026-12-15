@@ -1,4 +1,5 @@
-from typing import Literal, Sequence
+from collections.abc import Sequence
+from typing import Literal
 
 from ollama import Client
 
@@ -32,9 +33,7 @@ class OllamaEmbedder(BaseEmbedder):
 
         super().__init__(dimensions, model, batch_size=batch_size)
 
-    def _embed(
-        self, texts: list[str], input_type: Literal["query", "document"]
-    ) -> Sequence[Sequence[float]]:
+    def _embed(self, texts: list[str], input_type: Literal["query", "document"]) -> Sequence[Sequence[float]]:
         prefix = self._query_prefix if input_type == "query" else self._document_prefix
         if prefix:
             texts = [prefix + text for text in texts]

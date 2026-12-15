@@ -34,9 +34,7 @@ class IndexingRejectedError(AppException):
         self.reason = reason
 
 
-async def enqueue_repository_index(
-    db: AsyncSession, repo: Repository, *, force: bool = False
-) -> IndexingJob:
+async def enqueue_repository_index(db: AsyncSession, repo: Repository, *, force: bool = False) -> IndexingJob:
     """Start indexing the head commit of a repository, without any access check.
 
     Shared by the REST API, the GitHub push webhook and the indexing task itself
@@ -79,11 +77,7 @@ async def enqueue_repository_index(
         )
 
     head_sha = repo.head_commit_sha
-    job = await db.scalar(
-        select(IndexingJob).where(
-            IndexingJob.repo_id == repo.id, IndexingJob.commit_sha == head_sha
-        )
-    )
+    job = await db.scalar(select(IndexingJob).where(IndexingJob.repo_id == repo.id, IndexingJob.commit_sha == head_sha))
     if job is None:
         job = IndexingJob(
             repo_id=repo.id,
@@ -130,9 +124,7 @@ class IndexingService:
         self.session = session
         self.current_user = current_user
 
-    async def trigger_repository_indexing(
-        self, repo_id: int, force: bool = False
-    ) -> IndexingJobResponse:
+    async def trigger_repository_indexing(self, repo_id: int, force: bool = False) -> IndexingJobResponse:
         """Index the head commit of one repository."""
         repo = await assert_repository_access(self.session, self.current_user, repo_id)
         job = await enqueue_repository_index(self.session, repo, force=force)
@@ -146,9 +138,7 @@ class IndexingService:
 
         repos = list(
             await self.session.scalars(
-                select(Repository)
-                .where(Repository.workspace_id == workspace_id)
-                .order_by(Repository.id)
+                select(Repository).where(Repository.workspace_id == workspace_id).order_by(Repository.id)
             )
         )
         states = await get_repository_index_states(self.session, repos)
@@ -165,9 +155,7 @@ class IndexingService:
             try:
                 job = await enqueue_repository_index(self.session, repo)
             except IndexingRejectedError as exc:
-                result.skipped.append(
-                    SkippedRepository(repo_id=repo.id, reason=exc.reason)
-                )
+                result.skipped.append(SkippedRepository(repo_id=repo.id, reason=exc.reason))
             else:
                 result.created.append(IndexingJobResponse.model_validate(job))
         return result
@@ -181,9 +169,7 @@ class IndexingService:
     ) -> tuple[list[IndexingJobResponse], int]:
         """List the jobs of one repository, newest first."""
         await assert_repository_access(self.session, self.current_user, repo_id)
-        return await self._list_jobs(
-            [IndexingJob.repo_id == repo_id], page, per_page, status
-        )
+        return await self._list_jobs([IndexingJob.repo_id == repo_id], page, per_page, status)
 
     async def list_workspace_jobs(
         self,
@@ -195,9 +181,7 @@ class IndexingService:
         """List the jobs of every repository of a workspace, newest first."""
         await assert_workspace_access(self.session, self.current_user, workspace_id)
         repo_ids = select(Repository.id).where(Repository.workspace_id == workspace_id)
-        return await self._list_jobs(
-            [IndexingJob.repo_id.in_(repo_ids)], page, per_page, status
-        )
+        return await self._list_jobs([IndexingJob.repo_id.in_(repo_ids)], page, per_page, status)
 
     async def get_job(self, job_id: int) -> IndexingJobResponse:
         """Return one job, if the user can access its repository."""
@@ -227,9 +211,7 @@ class IndexingService:
         if status is not None:
             where.append(IndexingJob.status == status)
 
-        total = await self.session.scalar(
-            select(func.count()).select_from(IndexingJob).where(*where)
-        )
+        total = await self.session.scalar(select(func.count()).select_from(IndexingJob).where(*where))
         jobs = await self.session.scalars(
             select(IndexingJob)
             .where(*where)

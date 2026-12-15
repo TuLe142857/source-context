@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.deps import ProjectServiceDep
-from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
 from app.core import ErrorCode
 from app.schemas.project import (
     ProjectCreateRequest,

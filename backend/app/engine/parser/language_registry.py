@@ -1,8 +1,8 @@
 from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
 
 from tree_sitter import Language, Parser
 
@@ -29,21 +29,11 @@ class LanguageConfig:
 
     def __post_init__(self) -> None:
         if len(self.extensions) != len(set(self.extensions)):
-            duplicates = [
-                name for name, count in Counter(self.extensions).items() if count > 1
-            ]
-            raise ValueError(
-                f"Duplicate file extensions for language '{self.name}': {duplicates}"
-            )
+            duplicates = [name for name, count in Counter(self.extensions).items() if count > 1]
+            raise ValueError(f"Duplicate file extensions for language '{self.name}': {duplicates}")
         if len(self.filename_patterns) != len(set(self.filename_patterns)):
-            duplicates = [
-                name
-                for name, count in Counter(self.filename_patterns).items()
-                if count > 1
-            ]
-            raise ValueError(
-                f"Duplicate filename patterns for language '{self.name}': {duplicates}"
-            )
+            duplicates = [name for name, count in Counter(self.filename_patterns).items() if count > 1]
+            raise ValueError(f"Duplicate filename patterns for language '{self.name}': {duplicates}")
 
     def match(self, filename: str) -> bool:
         """
@@ -55,9 +45,7 @@ class LanguageConfig:
 
         """
         path = Path(filename)
-        match_pattern = any(
-            [fnmatch(path.name, pattern) for pattern in self.filename_patterns]
-        )
+        match_pattern = any([fnmatch(path.name, pattern) for pattern in self.filename_patterns])
         match_extension = path.suffix in self.extensions
         return match_pattern or match_extension
 
@@ -65,35 +53,21 @@ class LanguageConfig:
 class LanguageRegistry:
     def __init__(self, configs: Sequence[LanguageConfig] | list[LanguageConfig]):
         language_names = [config.name for config in configs]
-        language_patterns = [
-            pattern for config in configs for pattern in config.filename_patterns
-        ]
-        language_extensions = [
-            extension for config in configs for extension in config.extensions
-        ]
+        language_patterns = [pattern for config in configs for pattern in config.filename_patterns]
+        language_extensions = [extension for config in configs for extension in config.extensions]
 
         if len(language_names) != len(set(language_names)):
-            duplicates = [
-                name for name, count in Counter(language_names).items() if count > 1
-            ]
+            duplicates = [name for name, count in Counter(language_names).items() if count > 1]
             raise ValueError(f"Duplicate language names: {duplicates}")
 
         if len(language_patterns) != len(set(language_patterns)):
-            duplicates = [
-                name for name, count in Counter(language_patterns).items() if count > 1
-            ]
+            duplicates = [name for name, count in Counter(language_patterns).items() if count > 1]
             raise ValueError(f"Duplicate language patterns: {duplicates}")
         if len(language_extensions) != len(set(language_extensions)):
-            duplicates = [
-                name
-                for name, count in Counter(language_extensions).items()
-                if count > 1
-            ]
+            duplicates = [name for name, count in Counter(language_extensions).items() if count > 1]
             raise ValueError(f"Duplicate language extensions: {duplicates}")
 
-        self._configs: dict[str, LanguageConfig] = {
-            config.name: config for config in configs
-        }
+        self._configs: dict[str, LanguageConfig] = {config.name: config for config in configs}
         self._supported_languages: Sequence[str] = tuple(language_names)
         self._supported_file_patterns: Sequence[str] = tuple(language_patterns)
         self._supported_file_extensions = tuple(language_extensions)
@@ -136,9 +110,7 @@ class LanguageRegistry:
         for language_name, config in self.configs.items():
             if config.match(filename):
                 return language_name
-        raise UnsupportedLanguageError(
-            f"No Supported Language for file name: {filename}"
-        )
+        raise UnsupportedLanguageError(f"No Supported Language for file name: {filename}")
 
     def get_language(self, lang_name: str) -> Language:
         """

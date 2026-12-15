@@ -1,23 +1,22 @@
+import hashlib
 import io
 from pathlib import Path
 
 from neomodel import db
 
+from app.core.config import settings
 from app.engine.parser.uast import (
     ContainerNode,
     UASTNode,
 )
+from app.infra.s3 import get_s3_client
 
 from .model import (
-    ProjectNodeModel,
     FileNodeModel,
+    ProjectNodeModel,
     UASTNodeModel,
     get_model_cls_for_uast_node,
 )
-
-from app.infra.s3 import get_s3_client
-from app.core.config import settings
-import hashlib
 
 SOURCE_CODE_CONTENT_TYPE = "text/plain; charset=utf-8"
 
@@ -51,10 +50,7 @@ def save_file_node(
         raise ValueError("Expected `ContainerNode` for `uast_root`")
 
     if uast_root.kind != "file":
-        raise ValueError(
-            f"build_graph_for_file expects a container node with kind='file', "
-            f"got kind={uast_root.kind!r}"
-        )
+        raise ValueError(f"build_graph_for_file expects a container node with kind='file', got kind={uast_root.kind!r}")
 
     if (source_bytes is not None) and (len(source_bytes) > 0):
         source_code_key = _build_source_code_key(source_bytes)

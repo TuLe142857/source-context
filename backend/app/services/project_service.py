@@ -29,15 +29,11 @@ class ProjectService:
         """List the projects of a repository."""
         repo = await assert_repository_access(self.session, self.current_user, repo_id)
         projects = await self.session.scalars(
-            select(Project)
-            .where(Project.repo_id == repo.id)
-            .order_by(Project.path, Project.language)
+            select(Project).where(Project.repo_id == repo.id).order_by(Project.path, Project.language)
         )
         return [build_project_response(p, repo) for p in projects]
 
-    async def create_project(
-        self, repo_id: int, payload: ProjectCreateRequest
-    ) -> ProjectResponse:
+    async def create_project(self, repo_id: int, payload: ProjectCreateRequest) -> ProjectResponse:
         """Add a project to a repository; it starts unindexed."""
         repo = await assert_repository_access(self.session, self.current_user, repo_id)
         await assert_not_indexing(self.session, repo.id)
@@ -48,20 +44,14 @@ class ProjectService:
         await self.session.commit()
         return build_project_response(project, repo)
 
-    async def update_project(
-        self, project_id: int, payload: ProjectUpdateRequest
-    ) -> ProjectResponse:
+    async def update_project(self, project_id: int, payload: ProjectUpdateRequest) -> ProjectResponse:
         """Change a project's path or language; it must be indexed again."""
-        project = await assert_project_access(
-            self.session, self.current_user, project_id
-        )
+        project = await assert_project_access(self.session, self.current_user, project_id)
         repo = await self._get_repo(project)
         await assert_not_indexing(self.session, repo.id)
 
         path = payload.path if payload.path is not None else project.path
-        language = (
-            payload.language if payload.language is not None else project.language
-        )
+        language = payload.language if payload.language is not None else project.language
         if (path, language) != (project.path, project.language):
             await self._assert_unique(repo.id, path, language)
             project.path = path
@@ -73,9 +63,7 @@ class ProjectService:
 
     async def delete_project(self, project_id: int) -> None:
         """Delete a project."""
-        project = await assert_project_access(
-            self.session, self.current_user, project_id
-        )
+        project = await assert_project_access(self.session, self.current_user, project_id)
         await assert_not_indexing(self.session, project.repo_id)
         await self.session.delete(project)
         await self.session.commit()
@@ -86,9 +74,7 @@ class ProjectService:
             raise AppException(error_code=ErrorCode.RESOURCE_NOT_FOUND)
         return repo
 
-    async def _assert_unique(
-        self, repo_id: int, path: str, language: SourceLanguage
-    ) -> None:
+    async def _assert_unique(self, repo_id: int, path: str, language: SourceLanguage) -> None:
         existing = await self.session.scalar(
             select(Project.id).where(
                 Project.repo_id == repo_id,
@@ -99,8 +85,5 @@ class ProjectService:
         if existing is not None:
             raise AppException(
                 error_code=ErrorCode.RESOURCE_ALREADY_EXISTS,
-                message=(
-                    f"Project '{path or '.'}' ({language}) already exists in "
-                    f"repository {repo_id}."
-                ),
+                message=(f"Project '{path or '.'}' ({language}) already exists in repository {repo_id}."),
             )

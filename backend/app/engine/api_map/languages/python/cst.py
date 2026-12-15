@@ -17,8 +17,8 @@ from tree_sitter import Node, Query, QueryCursor
 
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.rest_api_handler import join_url
-from app.engine.scip.reader.symbol import is_local_symbol
 from app.engine.parser.languages.python.adapter import get_language
+from app.engine.scip.reader.symbol import is_local_symbol
 
 type Site = dict[str, Node]
 """Captures of one ``sites.scm`` match: ``site``, ``method``, ``args``, maybe ``receiver`` / ``handler``."""
@@ -61,9 +61,7 @@ def text(node: Node | None) -> str:
 # ---------------------------------------------------------------------- sites and arguments
 
 
-def iter_sites(
-    ctx: ApiMapContext, path: str, method_names: frozenset[str]
-) -> Iterator[Site]:
+def iter_sites(ctx: ApiMapContext, path: str, method_names: frozenset[str]) -> Iterator[Site]:
     """Decorator and call sites of a file whose called name is in ``method_names``.
 
     A decorator's ``call`` also matches the plain-call pattern, and that match completes before
@@ -141,9 +139,7 @@ def binding(ctx: ApiMapContext, path: str, node: Node | None) -> Binding | None:
     return _bind(ctx, path, node)[2] if node is not None else None
 
 
-def _bind(
-    ctx: ApiMapContext, path: str, node: Node
-) -> tuple[str | None, bool, Binding | None]:
+def _bind(ctx: ApiMapContext, path: str, node: Node) -> tuple[str | None, bool, Binding | None]:
     """``(symbol, resolved, binding)``; ``resolved`` is False when nothing could tell."""
 
     target = node.child_by_field_name("attribute") if node.type == "attribute" else node
@@ -166,14 +162,10 @@ def _bind(
     return symbol, bound is not None, bound
 
 
-def _binding_at(
-    ctx: ApiMapContext, path: str, start_byte: int, end_byte: int
-) -> Binding | None:
+def _binding_at(ctx: ApiMapContext, path: str, start_byte: int, end_byte: int) -> Binding | None:
     """Climb from a definition identifier to the construct that binds it."""
 
-    node: Node | None = ctx.tree(path).root_node.descendant_for_byte_range(
-        start_byte, end_byte
-    )
+    node: Node | None = ctx.tree(path).root_node.descendant_for_byte_range(start_byte, end_byte)
     while node is not None and node.parent is not None:
         parent = node.parent
         if parent.type in ("attribute", "as_pattern_target"):
@@ -235,20 +227,14 @@ def _local_binding(ctx: ApiMapContext, path: str, node: Node) -> Binding | None:
 
 def _is_parameter(function: Node, name: str) -> bool:
     parameters = function.child_by_field_name("parameters")
-    return parameters is not None and any(
-        text(_parameter_name(child)) == name for child in parameters.named_children
-    )
+    return parameters is not None and any(text(_parameter_name(child)) == name for child in parameters.named_children)
 
 
 def _parameter_name(parameter: Node) -> Node | None:
     if parameter.type == "identifier":
         return parameter
     named = parameter.child_by_field_name("name")
-    return (
-        named
-        if named is not None
-        else (parameter.named_children[0] if parameter.named_children else None)
-    )
+    return named if named is not None else (parameter.named_children[0] if parameter.named_children else None)
 
 
 def _parameter_binding(path: str, function: Node, name: str) -> Binding | None:
@@ -290,8 +276,7 @@ def _last_binding(path: str, scope: Node, name: str, before: int) -> Binding | N
             if alias is not None and text(alias) == name and node.named_children:
                 found.append((node.start_byte, ("value", path, node.named_children[0])))
         elif (
-            node.type in ("function_definition", "class_definition")
-            and text(node.child_by_field_name("name")) == name
+            node.type in ("function_definition", "class_definition") and text(node.child_by_field_name("name")) == name
         ):
             found.append((node.start_byte, ("definition", path, node)))
     earlier = [bound for start, bound in found if start < before]
@@ -309,16 +294,8 @@ def _class_attribute(path: str, cls: Node, attribute: str) -> Binding | None:
     for statement in body.named_children:
         if statement.type == "expression_statement" and statement.named_children:
             assignment = statement.named_children[0]
-            left = (
-                assignment.child_by_field_name("left")
-                if assignment.type == "assignment"
-                else None
-            )
-            if (
-                left is not None
-                and left.type == "identifier"
-                and text(left) == attribute
-            ):
+            left = assignment.child_by_field_name("left") if assignment.type == "assignment" else None
+            if left is not None and left.type == "identifier" and text(left) == attribute:
                 return _assignment_binding(path, assignment)
     stack = list(body.children)
     while stack:
@@ -340,9 +317,7 @@ def _class_attribute(path: str, cls: Node, attribute: str) -> Binding | None:
 # ---------------------------------------------------------------------- objects
 
 
-def resolve_object(
-    ctx: ApiMapContext, path: str, node: Node | None, depth: int = 0
-) -> ObjectInfo:
+def resolve_object(ctx: ApiMapContext, path: str, node: Node | None, depth: int = 0) -> ObjectInfo:
     """Kind, constructor and identity of the object an expression evaluates to.
 
     kind: qualified name of a module or class (``"httpx"``, ``"fastapi.APIRouter"``); a trailing
@@ -368,20 +343,14 @@ def resolve_object(
             return followed
         if node.type == "identifier":
             imported = ctx.import_table(path).get(text(node))
-            return (
-                (imported, None, None) if imported is not None else (None, None, None)
-            )
-        base, _, _ = resolve_object(
-            ctx, path, node.child_by_field_name("object"), depth + 1
-        )
+            return (imported, None, None) if imported is not None else (None, None, None)
+        base, _, _ = resolve_object(ctx, path, node.child_by_field_name("object"), depth + 1)
         if base is not None and not base.endswith("()"):
             return f"{base}.{text(node.child_by_field_name('attribute'))}", None, None
         return None, None, None
 
     if node.type == "call":
-        callee, _, _ = resolve_object(
-            ctx, path, node.child_by_field_name("function"), depth + 1
-        )
+        callee, _, _ = resolve_object(ctx, path, node.child_by_field_name("function"), depth + 1)
         callee = INSTANCE_FACTORIES.get(callee or "", callee)
         if callee is not None and not callee.endswith("()"):
             return f"{callee}()", (path, node), None
@@ -415,20 +384,12 @@ def site_object(ctx: ApiMapContext, path: str, site: Site) -> ObjectInfo:
     (``urllib.request.urlopen``); frameworks tell the two apart with ``"receiver" in site``.
     """
 
-    memo: dict[tuple[str, int, int], ObjectInfo] = ctx.memo.setdefault(
-        "python.site_object", {}
-    )
+    memo: dict[tuple[str, int, int], ObjectInfo] = ctx.memo.setdefault("python.site_object", {})
     key = (path, site["site"].start_byte, site["site"].end_byte)
     if key not in memo:
-        kind, constructor, identity = resolve_object(
-            ctx, path, site.get("receiver", site["method"])
-        )
+        kind, constructor, identity = resolve_object(ctx, path, site.get("receiver", site["method"]))
         method = site["method"]
-        tier_a = (
-            ctx.scip_owner(path, method.start_byte, method.end_byte)
-            if "receiver" in site
-            else None
-        )
+        tier_a = ctx.scip_owner(path, method.start_byte, method.end_byte) if "receiver" in site else None
         memo[key] = (tier_a or kind, constructor, identity)
     return memo[key]
 
@@ -441,9 +402,7 @@ def _placeholder(expression: Node) -> str:
     return "{" + name + "}" if re.fullmatch(r"[A-Za-z_]\w*", name) else "{}"
 
 
-def evaluate(
-    ctx: ApiMapContext, path: str, node: Node | None, depth: int = 0
-) -> str | None:
+def evaluate(ctx: ApiMapContext, path: str, node: Node | None, depth: int = 0) -> str | None:
     """String value of an expression as a template; unknown parts become ``{name}`` placeholders.
 
     ``None`` when nothing at all is known (a bare parameter, the result of an arbitrary call).
@@ -455,9 +414,7 @@ def evaluate(
     if kind == "string":
         return _string(ctx, path, node, depth)
     if kind == "concatenated_string":
-        return "".join(
-            evaluate(ctx, path, part, depth + 1) or "{}" for part in node.named_children
-        )
+        return "".join(evaluate(ctx, path, part, depth + 1) or "{}" for part in node.named_children)
     if kind == "binary_operator":
         return _binary(ctx, path, node, depth)
     if kind == "parenthesized_expression":
@@ -467,12 +424,8 @@ def evaluate(
             node.named_children[0] if node.named_children else None,
             depth + 1,
         )
-    if (
-        kind == "conditional_expression"
-    ):  # `a if c else b`: the first branch that is known
-        branches = (
-            evaluate(ctx, path, child, depth + 1) for child in node.named_children[::2]
-        )
+    if kind == "conditional_expression":  # `a if c else b`: the first branch that is known
+        branches = (evaluate(ctx, path, child, depth + 1) for child in node.named_children[::2])
         return next((value for value in branches if value is not None), None)
     if kind in ("identifier", "attribute"):
         bound = binding(ctx, path, node)
@@ -482,9 +435,7 @@ def evaluate(
     if kind == "call":
         return _call(ctx, path, node, depth)
     if kind == "subscript":  # os.environ["X"]
-        value, _, _ = resolve_object(
-            ctx, path, node.child_by_field_name("value"), depth + 1
-        )
+        value, _, _ = resolve_object(ctx, path, node.child_by_field_name("value"), depth + 1)
         if value == "os.environ":
             name = evaluate(ctx, path, node.child_by_field_name("subscript"), depth + 1)
             return "{$" + name + "}" if name else None
@@ -501,9 +452,7 @@ def _string(ctx: ApiMapContext, path: str, node: Node, depth: int) -> str:
             if expression is None:
                 parts.append("{}")
                 continue
-            parts.append(
-                evaluate(ctx, path, expression, depth + 1) or _placeholder(expression)
-            )
+            parts.append(evaluate(ctx, path, expression, depth + 1) or _placeholder(expression))
     return "".join(parts)
 
 
@@ -526,10 +475,7 @@ def _call(ctx: ApiMapContext, path: str, node: Node, depth: int) -> str | None:
     if function is None:
         return None
 
-    if (
-        function.type == "attribute"
-        and text(function.child_by_field_name("attribute")) == "format"
-    ):
+    if function.type == "attribute" and text(function.child_by_field_name("attribute")) == "format":
         base = evaluate(ctx, path, function.child_by_field_name("object"), depth + 1)
         if base is None:
             return None
@@ -555,9 +501,7 @@ def _call(ctx: ApiMapContext, path: str, node: Node, depth: int) -> str | None:
             evaluate(ctx, path, arg(args, 0, "base"), depth + 1),
             evaluate(ctx, path, arg(args, 1, "url"), depth + 1),
         )
-    if name == "Field" or (callee or "").endswith(
-        ".Field"
-    ):  # pydantic field with a default
+    if name == "Field" or (callee or "").endswith(".Field"):  # pydantic field with a default
         return evaluate(ctx, path, arg(args, 0, "default"), depth + 1)
     return None
 

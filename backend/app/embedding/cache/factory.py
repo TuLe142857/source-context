@@ -1,9 +1,10 @@
 from datetime import timedelta
 
-from .store import RedisCacheStore
-from .vector_cache import VectorCache
 from app.infra.redis import get_redis_sync_client
 from app.integrations.embedding import BaseEmbedder
+
+from .store import RedisCacheStore
+from .vector_cache import VectorCache
 
 
 def get_vector_cache(embedder: BaseEmbedder) -> VectorCache:

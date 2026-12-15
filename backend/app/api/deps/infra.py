@@ -25,7 +25,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 def get_vector_retriever(
-    qdrant_client: QdrantClient = Depends(get_qdrant_client),
+    qdrant_client: Annotated[QdrantClient, Depends(get_qdrant_client)],
 ) -> CodeRetriever:
     return CodeRetriever(client=qdrant_client)
 

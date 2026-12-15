@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from typing import ClassVar, Literal, Sequence
+from collections.abc import Sequence
+from typing import ClassVar, Literal
 
 from .exception import EmbeddingError
 
@@ -55,9 +56,7 @@ class BaseEmbedder(ABC):
         """
         return self._embed_checked([text], "query")[0]
 
-    def _embed_checked(
-        self, texts: list[str], input_type: Literal["query", "document"]
-    ) -> list[Sequence[float]]:
+    def _embed_checked(self, texts: list[str], input_type: Literal["query", "document"]) -> list[Sequence[float]]:
         if not texts:
             return []
         try:
@@ -65,24 +64,16 @@ class BaseEmbedder(ABC):
         except EmbeddingError:
             raise
         except Exception as exc:
-            raise EmbeddingError(
-                f"{self.provider}/{self.model} embed failed: "
-                f"{exc.__class__.__name__}: {exc}"
-            ) from exc
+            raise EmbeddingError(f"{self.provider}/{self.model} embed failed: {exc.__class__.__name__}: {exc}") from exc
         if len(vectors) != len(texts):
-            raise EmbeddingError(
-                f"{self.model} returned {len(vectors)} vectors for {len(texts)} texts"
-            )
+            raise EmbeddingError(f"{self.model} returned {len(vectors)} vectors for {len(texts)} texts")
         for vector in vectors:
             if len(vector) != self._dimensions:
                 raise EmbeddingError(
-                    f"{self.model} returned a {len(vector)}-dimensional vector, "
-                    f"expected {self._dimensions}"
+                    f"{self.model} returned a {len(vector)}-dimensional vector, expected {self._dimensions}"
                 )
         return vectors
 
     @abstractmethod
-    def _embed(
-        self, texts: list[str], input_type: Literal["query", "document"]
-    ) -> Sequence[Sequence[float]]:
+    def _embed(self, texts: list[str], input_type: Literal["query", "document"]) -> Sequence[Sequence[float]]:
         """Send one request to the provider. Use embed_query or embed_document instead"""

@@ -44,9 +44,7 @@ CONFIDENCE = 0.9
 """Below FastAPI/Express: which module serves a controller is not checked."""
 
 
-def visit(
-    state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj: ObjectInfo
-) -> None:
+def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj: ObjectInfo) -> None:
     method = text(site["method"])
     if method == "setGlobalPrefix":
         if obj[0] in APP_KINDS:
@@ -76,17 +74,11 @@ def visit(
     )
 
 
-def finish(
-    state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext
-) -> list[Detection]:
+def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -> list[Detection]:
     global_prefix = state.get("global_prefix", "")
     detections: list[Detection] = []
     for route in state.get("routes", []):
-        parts = [
-            p.strip("/")
-            for p in (global_prefix, route["controller"], route["path"])
-            if p.strip("/")
-        ]
+        parts = [p.strip("/") for p in (global_prefix, route["controller"], route["path"]) if p.strip("/")]
         member: Node = route["member"]
         node = handler.endpoint_node(
             ctx,

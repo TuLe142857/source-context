@@ -1,9 +1,10 @@
-"""Utility functions for UAST node source extraction, signature extraction, identifier parsing, and structured embedding formatting."""
+"""Extract UAST source, signatures, and identifiers, and format structured embeddings."""
 
+import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-import re
-from typing import Any, Iterator
+from typing import Any
 
 from app.engine.parser.uast import (
     ContainerNode,
@@ -177,11 +178,7 @@ def extract_clean_identifiers(node: UASTNode) -> list[str]:
         split_token = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token).replace("_", " ")
         words = [w.strip().lower() for w in split_token.split() if w.strip()]
 
-        filtered_words = [
-            w
-            for w in words
-            if len(w) >= 2 and w not in NOISE_STOPWORDS and not w.isdigit()
-        ]
+        filtered_words = [w for w in words if len(w) >= 2 and w not in NOISE_STOPWORDS and not w.isdigit()]
 
         if filtered_words:
             if len(filtered_words) > 1:

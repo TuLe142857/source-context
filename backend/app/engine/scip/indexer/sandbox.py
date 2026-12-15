@@ -1,14 +1,14 @@
-import shlex
-from dataclasses import dataclass
-from typing import Callable
-import tarfile
 import io
+import shlex
+import tarfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import lru_cache
+
 import docker
 from docker import DockerClient  # type: ignore[attr-defined]
-from docker.types import Mount  # type: ignore[import-not-found]
 from docker.models.containers import Container  # type: ignore[import-not-found]
-
-from functools import lru_cache
+from docker.types import Mount  # type: ignore[import-not-found]
 
 
 @lru_cache
@@ -113,11 +113,11 @@ class SCIPSandbox:
                 )
             ]
 
+            command = self.command_builder(f"/sandbox/projects/{project_path}", "/sandbox/output/index.scip")
+
             container = docker_client.containers.run(
                 image=image_tag,
-                command=self.command_builder(
-                    f"/sandbox/projects/{project_path}", "/sandbox/output/index.scip"
-                ),
+                command=command,
                 mounts=mounts,
                 detach=True,
                 working_dir=f"/sandbox/projects/{project_path}",
@@ -126,13 +126,9 @@ class SCIPSandbox:
             result = container.wait()
             status_code = result.get("StatusCode", -1)
             if status_code != 0:
-                raise RuntimeError(
-                    f"Container run failed. Command={self.command_builder(f'/sandbox/projects/{project_path}', '/sandbox/output/index.scip')} Logs={container.logs()}"
-                )
+                raise RuntimeError(f"Container run failed. Command={command} Logs={container.logs()}")
 
-            index_bytes = self.read_file_in_container(
-                container, "/sandbox/output/index.scip"
-            )
+            index_bytes = self.read_file_in_container(container, "/sandbox/output/index.scip")
             if index_bytes is None:
                 raise RuntimeError("indexing error")
             return index_bytes
@@ -192,9 +188,7 @@ def get_scip_sandbox_registry() -> SCIPSandboxRegistry:
                 "sandbox/python313:latest",
                 "sandbox/python314:latest",
             ],
-            command_builder=lambda project_path, output_path: (
-                f"scip-python index --output {output_path}"
-            ),
+            command_builder=lambda project_path, output_path: f"scip-python index --output {output_path}",
         ),
         # Currently java have some error when config sandboxes
         # SCIPSandbox(

@@ -41,9 +41,7 @@ CONFIDENCE_TEMPLATE = 0.8
 CONFIDENCE_UNKNOWN = 0.6
 
 
-def visit(
-    state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj: ObjectInfo
-) -> None:
+def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj: ObjectInfo) -> None:
     """Record one HTTP request made through a known library object."""
 
     if "handler" in site:
@@ -56,11 +54,7 @@ def visit(
 
     if "receiver" not in site:  # from requests import get / urlopen(url)
         function = (kind or "").rsplit(".", 1)[-1]
-        method = (
-            function
-            if function in VERBS or function in ("request", "stream")
-            else method
-        )
+        method = function if function in VERBS or function in ("request", "stream") else method
     http_method: str | None
     if kind in BARE_FUNCTIONS:
         http_method, url_node = "GET", arg(args, 0, "url")
@@ -74,10 +68,7 @@ def visit(
         return
 
     base, base_text = None, None
-    if (
-        base_keyword is not None
-        and (value := constructor_arg(constructor, base_keyword)) is not None
-    ):
+    if base_keyword is not None and (value := constructor_arg(constructor, base_keyword)) is not None:
         base, base_text = evaluate(ctx, *value), text(value[1])
     state.setdefault("calls", []).append(
         {
@@ -92,9 +83,7 @@ def visit(
     )
 
 
-def finish(
-    state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext
-) -> list[Detection]:
+def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -> list[Detection]:
     ordinals: Counter[tuple[str, str, str | None, str | None]] = Counter()
     detections: list[Detection] = []
     for call in state.get("calls", []):
@@ -120,9 +109,7 @@ def finish(
             confidence=confidence,
             base_url=call["base_url"],
         )
-        detections.append(
-            (node, (call["file"], call["site"].start_byte, call["site"].end_byte))
-        )
+        detections.append((node, (call["file"], call["site"].start_byte, call["site"].end_byte)))
     return detections
 
 
