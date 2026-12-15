@@ -24,21 +24,6 @@ from app.services.vector_service import VectorService
 from app.services.workspace_service import WorkspaceService
 
 
-def get_vector_service(
-    code_retriever: CodeRetrieverDep,
-    db: DBSession,
-    current_agent: CurrentAgent,
-) -> VectorService:
-    return VectorService(
-        retriever=code_retriever,
-        db_session=db,
-        current_agent=current_agent,
-    )
-
-
-VectorServiceDep = Annotated[VectorService, Depends(get_vector_service)]
-
-
 def get_graph_service(
     s3_client: Annotated[S3Client, Depends(get_s3_client)],
 ) -> GraphService:
@@ -46,6 +31,23 @@ def get_graph_service(
 
 
 GraphServiceDep = Annotated[GraphService, Depends(get_graph_service)]
+
+
+def get_vector_service(
+    code_retriever: CodeRetrieverDep,
+    graph_service: GraphServiceDep,
+    db: DBSession,
+    current_agent: CurrentAgent,
+) -> VectorService:
+    return VectorService(
+        retriever=code_retriever,
+        graph_service=graph_service,
+        db_session=db,
+        current_agent=current_agent,
+    )
+
+
+VectorServiceDep = Annotated[VectorService, Depends(get_vector_service)]
 
 
 def get_notification_service() -> NotificationService:
