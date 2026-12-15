@@ -33,9 +33,7 @@ class WorkspaceResponse(WorkspaceBase):
     owner_id: int
     created_at: datetime
     updated_at: datetime = Field(
-        description=(
-            "Last change to the workspace, or a repository or member added or removed"
-        )
+        description=("Last change to the workspace, or a repository or member added or removed")
     )
     repo_count: int = Field(description="Repositories (tracked branches)")
     member_count: int = Field(description="Members, owner included")

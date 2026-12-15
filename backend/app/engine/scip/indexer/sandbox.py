@@ -128,9 +128,7 @@ class SCIPSandbox:
             if status_code != 0:
                 raise RuntimeError(f"Container run failed. Command={command} Logs={container.logs()}")
 
-            index_bytes = self.read_file_in_container(
-                container, "/sandbox/output/index.scip"
-            )
+            index_bytes = self.read_file_in_container(container, "/sandbox/output/index.scip")
             if index_bytes is None:
                 raise RuntimeError("indexing error")
             return index_bytes
@@ -190,9 +188,7 @@ def get_scip_sandbox_registry() -> SCIPSandboxRegistry:
                 "sandbox/python313:latest",
                 "sandbox/python314:latest",
             ],
-            command_builder=lambda project_path, output_path: (
-                f"scip-python index --output {output_path}"
-            ),
+            command_builder=lambda project_path, output_path: f"scip-python index --output {output_path}",
         ),
         # Currently java have some error when config sandboxes
         # SCIPSandbox(

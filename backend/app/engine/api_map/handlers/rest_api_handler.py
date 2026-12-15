@@ -42,9 +42,7 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "0.0.0.0")
 _SCHEME_HOST = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*")
 _PLACEHOLDER = re.compile(r"\{[^{}]*\}")
 _MULTI = re.compile(r"\{[^{}/]*:path\}|<path:[^>]+>|\[\[?\.\.\.[^\]]+\]\]?|(?<=/)\*\w*")
-_ONE = re.compile(
-    r"\$\{[^}]*\}|\{[^{}/]*\}|<[^<>/]+>|(?<=/):[A-Za-z_]\w*\??|\[[^\]/]+\]"
-)
+_ONE = re.compile(r"\$\{[^}]*\}|\{[^{}/]*\}|<[^<>/]+>|(?<=/):[A-Za-z_]\w*\??|\[[^\]/]+\]")
 _NAME = re.compile(
     r"\{\$?([A-Za-z_]\w*)[^{}]*\}|<(?:[^:<>]+:)?([A-Za-z_]\w*)>|(?<=/):([A-Za-z_]\w*)"
     r"|\[(?:\.\.\.)?([A-Za-z_]\w*)\]"
@@ -100,9 +98,7 @@ def normalize_path(path: str | None) -> tuple[str | None, list[str]]:
     return "/" + "/".join(segment for segment in key.split("/") if segment), names
 
 
-def compose_route_paths(
-    router: str, prefixes: dict[str, str], mounts: list[Mount]
-) -> list[tuple[str, bool]]:
+def compose_route_paths(router: str, prefixes: dict[str, str], mounts: list[Mount]) -> list[tuple[str, bool]]:
     """Every full prefix of ``router``, one per chain of mounts reaching it from a root.
 
     Returns ``(prefix, mounted)``; a router no mount reaches yields its own prefix with
@@ -111,18 +107,10 @@ def compose_route_paths(
 
     def chains(key: str, on_chain: frozenset[str]) -> list[str]:
         own = prefixes.get(key, "")
-        parents = [
-            (parent, prefix)
-            for parent, child, prefix in mounts
-            if child == key and parent not in on_chain
-        ]
+        parents = [(parent, prefix) for parent, child, prefix in mounts if child == key and parent not in on_chain]
         if not parents:
             return [own]
-        return [
-            chain + prefix + own
-            for parent, prefix in parents
-            for chain in chains(parent, on_chain | {key})
-        ]
+        return [chain + prefix + own for parent, prefix in parents for chain in chains(parent, on_chain | {key})]
 
     mounted = any(child == router for _, child, _ in mounts)
     return [(prefix, mounted) for prefix in dict.fromkeys(chains(router, frozenset()))]
@@ -142,10 +130,7 @@ def segment_match(a: str, b: str) -> bool:
         return True
     if "{}" in a or "{}" in b:
         pattern, value = (a, b) if "{}" in a else (b, a)
-        return (
-            re.fullmatch(re.escape(pattern).replace(r"\{\}", "[^/]+"), value)
-            is not None
-        )
+        return re.fullmatch(re.escape(pattern).replace(r"\{\}", "[^/]+"), value) is not None
     return False
 
 
@@ -163,19 +148,10 @@ def segments_match(call: list[str], endpoint: list[str]) -> bool:
 def suffix_match(call: list[str], endpoint: list[str]) -> bool:
     """The shorter side (>= 2 segments, >= 1 literal) matches the tail of the longer one."""
 
-    shorter, longer = (
-        (call, endpoint) if len(call) < len(endpoint) else (endpoint, call)
-    )
-    if (
-        len(shorter) < 2
-        or len(shorter) == len(longer)
-        or all("{" in s for s in shorter)
-    ):
+    shorter, longer = (call, endpoint) if len(call) < len(endpoint) else (endpoint, call)
+    if len(shorter) < 2 or len(shorter) == len(longer) or all("{" in s for s in shorter):
         return False
-    return all(
-        segment_match(a, b)
-        for a, b in zip(shorter, longer[-len(shorter) :], strict=True)
-    )
+    return all(segment_match(a, b) for a, b in zip(shorter, longer[-len(shorter) :], strict=True))
 
 
 def _is_local_target(target_hint: str | None) -> bool:
@@ -192,14 +168,9 @@ def _is_local_target(target_hint: str | None) -> bool:
 class RestApiHandler(ApiHandler, ABC):
     """REST protocol: node building, match keys and matching. Detection stays per language."""
 
-    def __init__(
-        self, kind: API_KIND, language: str, languages: tuple[str, ...] = ()
-    ) -> None:
+    def __init__(self, kind: API_KIND, language: str, languages: tuple[str, ...] = ()) -> None:
         super().__init__(kind, language, languages)
-        self._index_cache: (
-            tuple[list[ApiEndpointNodeModel], dict[int, list[ApiEndpointNodeModel]]]
-            | None
-        ) = None
+        self._index_cache: tuple[list[ApiEndpointNodeModel], dict[int, list[ApiEndpointNodeModel]]] | None = None
         """Endpoint index of the last list ``resolve_call`` saw: linking passes the same list
         for every call of a protocol."""
 
@@ -277,9 +248,7 @@ class RestApiHandler(ApiHandler, ABC):
             path = None
         match_key, _ = normalize_path(path)
         return RestCallNodeModel(
-            uid=api_uid(
-                ctx.project_id, self.kind, "call", file, scope, method, raw, ordinal
-            ),
+            uid=api_uid(ctx.project_id, self.kind, "call", file, scope, method, raw, ordinal),
             project_id=ctx.project_id,
             match_key=match_key,
             signature=f"{method or '?'} {path or url or '?'}",
@@ -301,13 +270,8 @@ class RestApiHandler(ApiHandler, ABC):
             },
         )
 
-    def match_api(
-        self, endpoint: ApiEndpointNodeModel, call: ApiCallNodeModel
-    ) -> tuple[str, float] | None:
-        if not (
-            isinstance(endpoint, RestEndpointNodeModel)
-            and isinstance(call, RestCallNodeModel)
-        ):
+    def match_api(self, endpoint: ApiEndpointNodeModel, call: ApiCallNodeModel) -> tuple[str, float] | None:
+        if not (isinstance(endpoint, RestEndpointNodeModel) and isinstance(call, RestCallNodeModel)):
             return None
         if call.match_key is None or endpoint.match_key is None:
             return None
@@ -327,18 +291,12 @@ class RestApiHandler(ApiHandler, ABC):
         else:
             return None
 
-        confidence = (
-            RULE_SCORE[rule]
-            * detection_confidence(call)
-            * detection_confidence(endpoint)
-        )
+        confidence = RULE_SCORE[rule] * detection_confidence(call) * detection_confidence(endpoint)
         if call.http_method is None:
             confidence *= UNKNOWN_METHOD_FACTOR
         return rule, round(confidence, 3)
 
-    def resolve_call(
-        self, call: ApiCallNodeModel, endpoints: list[ApiEndpointNodeModel]
-    ) -> list[Match]:
+    def resolve_call(self, call: ApiCallNodeModel, endpoints: list[ApiEndpointNodeModel]) -> list[Match]:
         """Indexed matching: exact and pattern candidates come from the endpoints with the same
         segment count (or a ``{*}``); the full scan for ``suffix`` only runs when they gave nothing.
 
@@ -351,34 +309,19 @@ class RestApiHandler(ApiHandler, ABC):
         index = self._index(endpoints)
         length = len(segments(call.match_key))
         candidates = index.get(length, []) + index.get(-1, [])
-        scored = [
-            (endpoint, *m)
-            for endpoint in candidates
-            if (m := self.match_api(endpoint, call))
-        ]
+        scored = [(endpoint, *m) for endpoint in candidates if (m := self.match_api(endpoint, call))]
         if not scored:
-            scored = [
-                (endpoint, *m)
-                for endpoint in endpoints
-                if (m := self.match_api(endpoint, call))
-            ]
+            scored = [(endpoint, *m) for endpoint in endpoints if (m := self.match_api(endpoint, call))]
 
         if isinstance(call, RestCallNodeModel) and _is_local_target(call.target_hint):
-            local = [
-                match for match in scored if match[0].project_id == call.project_id
-            ]
+            local = [match for match in scored if match[0].project_id == call.project_id]
             if local:
                 best_local = max(confidence for _, _, confidence in local)
-                if (
-                    best_local
-                    >= max(confidence for _, _, confidence in scored) - TIE_MARGIN
-                ):
+                if best_local >= max(confidence for _, _, confidence in scored) - TIE_MARGIN:
                     scored = local
         return best_matches(scored)
 
-    def _index(
-        self, endpoints: list[ApiEndpointNodeModel]
-    ) -> dict[int, list[ApiEndpointNodeModel]]:
+    def _index(self, endpoints: list[ApiEndpointNodeModel]) -> dict[int, list[ApiEndpointNodeModel]]:
         """Endpoints by segment count; ``-1`` holds those ending with ``{*}``. Cached per list."""
 
         if self._index_cache is not None and self._index_cache[0] is endpoints:
@@ -388,8 +331,6 @@ class RestApiHandler(ApiHandler, ABC):
             if endpoint.match_key is None:
                 continue
             key_segments = segments(endpoint.match_key)
-            index[
-                -1 if key_segments and key_segments[-1] == "{*}" else len(key_segments)
-            ].append(endpoint)
+            index[-1 if key_segments and key_segments[-1] == "{*}" else len(key_segments)].append(endpoint)
         self._index_cache = (endpoints, index)
         return index

@@ -80,9 +80,7 @@ class CodeRetriever:
         """
         self.embedder = embedder or get_embeder()
         self.client = client or get_qdrant_client()
-        self.collection_name = (
-            collection_name or settings.qdrant.collection_name or "code_chunks"
-        )
+        self.collection_name = collection_name or settings.qdrant.collection_name or "code_chunks"
 
     def retrieve(
         self,
@@ -188,11 +186,7 @@ class CodeRetriever:
             results.append(res)
 
         if not include_tests:
-            non_test_results = [
-                item
-                for item in results
-                if not _is_test_result(item.file_path, item.name)
-            ]
+            non_test_results = [item for item in results if not _is_test_result(item.file_path, item.name)]
             if non_test_results:
                 return non_test_results[:top_k]
 

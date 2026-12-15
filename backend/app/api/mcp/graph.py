@@ -212,13 +212,8 @@ def _to_hierarchy_node(
 ) -> HierarchyNode:
     """Convert a raw hierarchy tree node dictionary into a ``HierarchyNode``."""
     project_id = raw.get("project_id")
-    node_repo_id = (
-        project_to_repo.get(int(project_id)) if project_id is not None else None
-    )
-    children = [
-        _to_hierarchy_node(child, project_to_repo, target_repo_id)
-        for child in raw.get("children", [])
-    ]
+    node_repo_id = project_to_repo.get(int(project_id)) if project_id is not None else None
+    children = [_to_hierarchy_node(child, project_to_repo, target_repo_id) for child in raw.get("children", [])]
     api_endpoints = raw.get("api_endpoints") or None
     return HierarchyNode(
         node_id=str(raw["node_id"]),
@@ -283,9 +278,7 @@ async def _resolve_target_symbol(
             workspace_id=workspace_id,
         )
     except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
-        logger.warning(
-            "Vector retrieval fallback failed for symbol '%s': %s", symbol, exc
-        )
+        logger.warning("Vector retrieval fallback failed for symbol '%s': %s", symbol, exc)
         hits = []
 
     allowed_set = set(project_ids)
@@ -349,10 +342,7 @@ async def get_files(
     user: CurrentAgent,
 ) -> APIResponse:
     await assert_project_access(db, user, project_id)
-    res = [
-        FileInfo(path=_[0], id=_[1])
-        for _ in graph_service.list_files_in_projects(project_id)
-    ]
+    res = [FileInfo(path=_[0], id=_[1]) for _ in graph_service.list_files_in_projects(project_id)]
     return APIResponse.ok(res)
 
 
@@ -419,16 +409,11 @@ async def resolve_file_structure(
     matched_results: list[FileStructureResult] = []
 
     # 2. Case 1 & Case 3: Try path/name/ID matching in Neo4j
-    file_nodes = graph_service.find_files_by_path(
-        query=query, project_ids=project_ids, limit=3
-    )
+    file_nodes = graph_service.find_files_by_path(query=query, project_ids=project_ids, limit=3)
 
     if file_nodes:
         for f_node in file_nodes:
-            structure = [
-                FileStructureNode(**node_data)
-                for node_data in graph_service.get_file_structure(f_node.uid)
-            ]
+            structure = [FileStructureNode(**node_data) for node_data in graph_service.get_file_structure(f_node.uid)]
             matched_results.append(
                 FileStructureResult(
                     file_id=f_node.uid,
@@ -436,9 +421,7 @@ async def resolve_file_structure(
                     structure=structure,
                 )
             )
-        return APIResponse.ok(
-            [item.model_dump(exclude_none=True) for item in matched_results]
-        )
+        return APIResponse.ok([item.model_dump(exclude_none=True) for item in matched_results])
 
     # 3. Case 2: No file matched by path -> Fallback to semantic vector search
     try:
@@ -471,10 +454,7 @@ async def resolve_file_structure(
             except AppException:
                 continue
 
-            structure = [
-                FileStructureNode(**node_data)
-                for node_data in graph_service.get_file_structure(f_node.uid)
-            ]
+            structure = [FileStructureNode(**node_data) for node_data in graph_service.get_file_structure(f_node.uid)]
             matched_results.append(
                 FileStructureResult(
                     file_id=f_node.uid,
@@ -487,9 +467,7 @@ async def resolve_file_structure(
             if len(matched_results) >= 2:
                 break
 
-    return APIResponse.ok(
-        [item.model_dump(exclude_none=True) for item in matched_results]
-    )
+    return APIResponse.ok([item.model_dump(exclude_none=True) for item in matched_results])
 
 
 @router.get(
@@ -531,12 +509,8 @@ async def resolve_file_content(
     user: CurrentAgent,
     file: str | None = None,
     file_id: str | None = None,
-    line_start: int | None = Query(
-        default=None, ge=1, description="Optional 1-based start line (inclusive)."
-    ),
-    line_end: int | None = Query(
-        default=None, ge=1, description="Optional 1-based end line (inclusive)."
-    ),
+    line_start: int | None = Query(default=None, ge=1, description="Optional 1-based start line (inclusive)."),
+    line_end: int | None = Query(default=None, ge=1, description="Optional 1-based end line (inclusive)."),
     repository_id: int | None = None,
     workspace_id: int | None = None,
     project_id: int | None = None,
@@ -555,9 +529,7 @@ async def resolve_file_content(
         repository_id=repository_id,
         project_id=project_id,
     )
-    file_nodes = graph_service.find_files_by_path(
-        query=query, project_ids=project_ids, limit=1
-    )
+    file_nodes = graph_service.find_files_by_path(query=query, project_ids=project_ids, limit=1)
     if not file_nodes:
         raise AppException(
             ErrorCode.RESOURCE_NOT_FOUND,
@@ -592,12 +564,8 @@ async def get_file_contents(
     graph_service: GraphServiceDep,
     db: DBSession,
     user: CurrentAgent,
-    line_start: int | None = Query(
-        default=None, ge=1, description="Optional 1-based start line (inclusive)."
-    ),
-    line_end: int | None = Query(
-        default=None, ge=1, description="Optional 1-based end line (inclusive)."
-    ),
+    line_start: int | None = Query(default=None, ge=1, description="Optional 1-based start line (inclusive)."),
+    line_end: int | None = Query(default=None, ge=1, description="Optional 1-based end line (inclusive)."),
 ) -> APIResponse:
     await assert_file_access(db, user, graph_service, file_id)
     content_bytes = graph_service.get_file_content(file_id)
@@ -724,11 +692,7 @@ async def get_symbol_callers(
     )
 
     target_api_endpoints = graph_service.get_node_api_endpoints(target_node.uid) or None
-    target_repo_id = (
-        project_to_repo.get(target_project_id)
-        if target_project_id is not None
-        else None
-    )
+    target_repo_id = project_to_repo.get(target_project_id) if target_project_id is not None else None
     target_info = SymbolCodeInfo(
         node_id=target_node.uid,
         repository_id=target_repo_id,
@@ -741,17 +705,11 @@ async def get_symbol_callers(
     )
     caller_items: list[CallerItem] = []
     for c in raw_callers:
-        caller_repo_id = (
-            project_to_repo.get(c["project_id"])
-            if c.get("project_id") is not None
-            else None
-        )
+        caller_repo_id = project_to_repo.get(c["project_id"]) if c.get("project_id") is not None else None
         caller_items.append(
             CallerItem(
                 node_id=c["node_id"],
-                repository_id=(
-                    caller_repo_id if caller_repo_id != target_repo_id else None
-                ),
+                repository_id=(caller_repo_id if caller_repo_id != target_repo_id else None),
                 file_path=c.get("file_path"),
                 name=c.get("name"),
                 start_row=c.get("start_row"),
@@ -857,11 +815,7 @@ async def get_symbol_callees(
     )
 
     target_api_endpoints = graph_service.get_node_api_endpoints(target_node.uid) or None
-    target_repo_id = (
-        project_to_repo.get(target_project_id)
-        if target_project_id is not None
-        else None
-    )
+    target_repo_id = project_to_repo.get(target_project_id) if target_project_id is not None else None
     target_info = SymbolCodeInfo(
         node_id=target_node.uid,
         repository_id=target_repo_id,
@@ -874,17 +828,11 @@ async def get_symbol_callees(
     )
     callee_items: list[CalleeItem] = []
     for c in raw_callees:
-        callee_repo_id = (
-            project_to_repo.get(c["project_id"])
-            if c.get("project_id") is not None
-            else None
-        )
+        callee_repo_id = project_to_repo.get(c["project_id"]) if c.get("project_id") is not None else None
         callee_items.append(
             CalleeItem(
                 node_id=c["node_id"],
-                repository_id=(
-                    callee_repo_id if callee_repo_id != target_repo_id else None
-                ),
+                repository_id=(callee_repo_id if callee_repo_id != target_repo_id else None),
                 file_path=c.get("file_path"),
                 name=c.get("name"),
                 start_row=c.get("start_row"),
@@ -1009,11 +957,7 @@ async def get_symbol_call_hierarchy(
         include_tests=include_tests,
     )
 
-    target_repo_id = (
-        project_to_repo.get(target_project_id)
-        if target_project_id is not None
-        else None
-    )
+    target_repo_id = project_to_repo.get(target_project_id) if target_project_id is not None else None
     target_info = HierarchyTargetInfo(
         node_id=target_node.uid,
         name=target_node.name,
@@ -1032,10 +976,7 @@ async def get_symbol_call_hierarchy(
         return HierarchyBranch(
             total_nodes=int(raw_branch.get("total_nodes", 0)),
             truncated=bool(raw_branch.get("truncated", False)),
-            tree=[
-                _to_hierarchy_node(item, project_to_repo, target_repo_id)
-                for item in raw_branch.get("tree", [])
-            ],
+            tree=[_to_hierarchy_node(item, project_to_repo, target_repo_id) for item in raw_branch.get("tree", [])],
         )
 
     payload = GetCallHierarchyResponse(

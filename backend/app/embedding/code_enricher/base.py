@@ -138,9 +138,7 @@ class CodeEnricher(ABC):
 
         cleaned_terms: set[str] = set()
         for token in raw_tokens:
-            split_token = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token).replace(
-                "_", " "
-            )
+            split_token = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token).replace("_", " ")
             words = [
                 word
                 for word in split_token.lower().split()

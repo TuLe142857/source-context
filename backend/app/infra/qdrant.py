@@ -20,9 +20,7 @@ def get_qdrant_client() -> QdrantClient:
     Connects to the Qdrant Docker service configured in settings.
     Raises ConnectionError if the server is unreachable.
     """
-    api_key = (
-        settings.qdrant.api_key.get_secret_value() if settings.qdrant.api_key else None
-    )
+    api_key = settings.qdrant.api_key.get_secret_value() if settings.qdrant.api_key else None
     if not api_key or api_key.strip() == "":
         api_key = None
 
@@ -67,9 +65,7 @@ class QdrantVectorStore:
             collection_name (str | None): Custom collection name (defaults to settings.QDRANT_COLLECTION_NAME).
         """
         self.client = client or get_qdrant_client()
-        self.collection_name = (
-            collection_name or settings.qdrant.collection_name or "code_chunks"
-        )
+        self.collection_name = collection_name or settings.qdrant.collection_name or "code_chunks"
 
     def ensure_collection(self, vector_size: int = 1024) -> None:
         """Ensures that the target Qdrant collection exists with the specified vector dimension and Cosine distance.

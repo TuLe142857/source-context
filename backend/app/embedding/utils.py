@@ -178,11 +178,7 @@ def extract_clean_identifiers(node: UASTNode) -> list[str]:
         split_token = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token).replace("_", " ")
         words = [w.strip().lower() for w in split_token.split() if w.strip()]
 
-        filtered_words = [
-            w
-            for w in words
-            if len(w) >= 2 and w not in NOISE_STOPWORDS and not w.isdigit()
-        ]
+        filtered_words = [w for w in words if len(w) >= 2 and w not in NOISE_STOPWORDS and not w.isdigit()]
 
         if filtered_words:
             if len(filtered_words) > 1:

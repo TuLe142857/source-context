@@ -20,21 +20,13 @@ from .adapter import (
 def _get_plain_typescript_extensions() -> list[str]:
     """Return TypeScript extensions that do not contain JSX."""
 
-    return [
-        extension
-        for extension in SOURCE_LANGUAGE_EXTENSIONS[SourceLanguage.TYPESCRIPT]
-        if extension != ".tsx"
-    ]
+    return [extension for extension in SOURCE_LANGUAGE_EXTENSIONS[SourceLanguage.TYPESCRIPT] if extension != ".tsx"]
 
 
 def _get_tsx_extensions() -> list[str]:
     """Return extensions requiring the TSX grammar."""
 
-    return [
-        extension
-        for extension in SOURCE_LANGUAGE_EXTENSIONS[SourceLanguage.TYPESCRIPT]
-        if extension == ".tsx"
-    ]
+    return [extension for extension in SOURCE_LANGUAGE_EXTENSIONS[SourceLanguage.TYPESCRIPT] if extension == ".tsx"]
 
 
 @lru_cache

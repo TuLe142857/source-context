@@ -43,12 +43,8 @@ VariableLikeCapture = Literal[
 VARIABLE_LIKE_CAPTURES = get_args(VariableLikeCapture)
 
 
-type DefinitionCapture = (
-    TypeDefinitionCapture | FunctionLikeCapture | VariableLikeCapture
-)
-DEFINITION_CAPTURES = (
-    TYPE_DEFINITION_CAPTURES + FUNCTION_LIKE_CAPTURES + VARIABLE_LIKE_CAPTURES
-)
+type DefinitionCapture = TypeDefinitionCapture | FunctionLikeCapture | VariableLikeCapture
+DEFINITION_CAPTURES = TYPE_DEFINITION_CAPTURES + FUNCTION_LIKE_CAPTURES + VARIABLE_LIKE_CAPTURES
 
 # ========================================
 #       Reference
@@ -91,14 +87,7 @@ type MetaCaptureType = Literal[
 META_CAPTURES = get_args(MetaCaptureType.__value__)
 
 
-type CaptureType = (
-    ContainerCapture
-    | DefinitionCapture
-    | ReferenceCapture
-    | DependencyCapture
-    | MetaCaptureType
-    | str
-)
+type CaptureType = ContainerCapture | DefinitionCapture | ReferenceCapture | DependencyCapture | MetaCaptureType | str
 
 
 def is_definition_capture(capture_name: CaptureType) -> bool:

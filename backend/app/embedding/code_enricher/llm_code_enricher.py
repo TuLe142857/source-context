@@ -72,9 +72,7 @@ STRICT REQUIREMENTS:
         self.max_tokens = max_tokens
         self.temperature = temperature
         self.redis: Redis | None = (
-            Redis.from_url(redis_cache_url, decode_responses=True)
-            if redis_cache_url is not None
-            else None
+            Redis.from_url(redis_cache_url, decode_responses=True) if redis_cache_url is not None else None
         )
 
     def enrich_node(
@@ -143,9 +141,7 @@ STRICT REQUIREMENTS:
             try:
                 self.redis.set(cache_key, summary, ex=self.CACHE_TTL)
             except RedisError:
-                logger.warning(
-                    "Redis cache write failed for %s", cache_key, exc_info=True
-                )
+                logger.warning("Redis cache write failed for %s", cache_key, exc_info=True)
         return summary
 
     def build_cache_key(self, user_prompt: str) -> str:
@@ -157,9 +153,7 @@ STRICT REQUIREMENTS:
         Returns:
             str: Cache key, changed by any change of model or prompt.
         """
-        digest = hashlib.sha256(
-            f"{self.SYSTEM_PROMPT}\0{user_prompt}".encode()
-        ).hexdigest()
+        digest = hashlib.sha256(f"{self.SYSTEM_PROMPT}\0{user_prompt}".encode()).hexdigest()
         return f"llm_summary:{self.client.model}:{digest}"
 
     def generate_summary(self, target_node: UASTNode, user_prompt: str) -> str:

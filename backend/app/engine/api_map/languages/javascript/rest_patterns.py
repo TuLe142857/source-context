@@ -10,9 +10,7 @@ tried first.
 import re
 from typing import Any
 
-_STRING = (
-    r"""(?P<prefix>)(?P<quote>"|'|`)(?P<body>(?:\\.|(?!(?P=quote)).)*)(?P=quote)"""
-)
+_STRING = r"""(?P<prefix>)(?P<quote>"|'|`)(?P<body>(?:\\.|(?!(?P=quote)).)*)(?P=quote)"""
 _VERBS = "get|post|put|patch|delete|head|options"
 
 JAVASCRIPT_REST_PATTERNS: dict[str, Any] = {
@@ -72,9 +70,7 @@ JAVASCRIPT_REST_PATTERNS: dict[str, Any] = {
             "relative_path": True,
             "join_segments": True,
             "class_prefix": re.compile(r"^@Controller\s*\("),
-            "match": re.compile(
-                r"^@(?P<verb>Get|Post|Put|Patch|Delete|Head|Options|All)\s*\("
-            ),
+            "match": re.compile(r"^@(?P<verb>Get|Post|Put|Patch|Delete|Head|Options|All)\s*\("),
         },
     ],
     "endpoint_calls": [
@@ -85,9 +81,7 @@ JAVASCRIPT_REST_PATTERNS: dict[str, Any] = {
             "handler_arg": (-1, ""),
             "method_from_name": True,
             "requires_handler_arg": True,
-            "receiver": re.compile(
-                r"(?i)(?:^|[._])(?:app|server|api|\w*router|routes?)$"
-            ),
+            "receiver": re.compile(r"(?i)(?:^|[._])(?:app|server|api|\w*router|routes?)$"),
             "name": re.compile(rf"{_VERBS}|all"),
         },
     ],

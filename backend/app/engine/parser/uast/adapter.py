@@ -27,9 +27,7 @@ class LanguageAdapter:
     query: Query
     node_factory: UASTNodeFactory = field(default_factory=UASTNodeFactory)
     handlers: list[CaptureHandler]
-    capture_priorities: dict[CaptureType, int] = field(
-        default_factory=get_default_capture_priorities
-    )
+    capture_priorities: dict[CaptureType, int] = field(default_factory=get_default_capture_priorities)
 
     def get_capture_priorities(self, capture: CaptureType) -> int:
         return self.capture_priorities.get(capture, 100)

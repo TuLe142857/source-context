@@ -49,13 +49,9 @@ class TokenStore:
             ttl_seconds (int): Seconds until the token expires.
         """
         if ttl_seconds > 0:
-            await self.redis.set(
-                f"{self.ACCESS_BLACKLIST_KEY_PREFIX}{jti}", "1", ex=ttl_seconds
-            )
+            await self.redis.set(f"{self.ACCESS_BLACKLIST_KEY_PREFIX}{jti}", "1", ex=ttl_seconds)
 
-    async def allow_refresh_token(
-        self, jti: str, user_id: int, ttl_seconds: int
-    ) -> None:
+    async def allow_refresh_token(self, jti: str, user_id: int, ttl_seconds: int) -> None:
         """Adds a newly issued refresh token to the allowlist.
 
         Args:

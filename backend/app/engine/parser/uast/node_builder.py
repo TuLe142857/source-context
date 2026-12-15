@@ -26,9 +26,7 @@ class UASTNodeFactory:
     Map from capture name to node type
     """
 
-    type FactoryConfig = dict[
-        CaptureType, type[UASTNode] | tuple[type[UASTNode], dict[str, Any]]
-    ]
+    type FactoryConfig = dict[CaptureType, type[UASTNode] | tuple[type[UASTNode], dict[str, Any]]]
 
     def __init__(self, registry: FactoryConfig | None = None):
         """
@@ -95,11 +93,7 @@ class UASTNodeFactory:
         default_kwargs: dict[str, Any]
 
         if isinstance(config, tuple):
-            if not (
-                len(config) == 2
-                and isinstance(config[0], type)
-                and isinstance(config[1], dict)
-            ):
+            if not (len(config) == 2 and isinstance(config[0], type) and isinstance(config[1], dict)):
                 raise ValueError("Invalid UASTNode config")
             node_class = config[0]
             default_kwargs = config[1]
@@ -115,9 +109,7 @@ class UASTNodeFactory:
         merged_kwargs: dict[str, Any] = default_kwargs | kwargs
         if dataclasses.is_dataclass(node_class):
             valid_fields = {f.name for f in dataclasses.fields(node_class)}
-            merged_kwargs = {
-                k: v for k, v in merged_kwargs.items() if k in valid_fields
-            }
+            merged_kwargs = {k: v for k, v in merged_kwargs.items() if k in valid_fields}
         return node_class(**merged_kwargs)
 
 
@@ -153,9 +145,7 @@ class UASTNodeBuilder:
         self.attributes_map: dict[str, Any] = dict()
 
     @staticmethod
-    def from_ts_node(
-        ts_node: Node, capture_name: str, node_id: str | None = None
-    ) -> UASTNodeBuilder:
+    def from_ts_node(ts_node: Node, capture_name: str, node_id: str | None = None) -> UASTNodeBuilder:
         """
 
         Args:

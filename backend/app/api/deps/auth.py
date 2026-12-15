@@ -29,9 +29,7 @@ from app.services.token_store import TokenStore
 
 security_bearer = HTTPBearer(auto_error=False)
 
-AuthCredentials = Annotated[
-    HTTPAuthorizationCredentials | None, Depends(security_bearer)
-]
+AuthCredentials = Annotated[HTTPAuthorizationCredentials | None, Depends(security_bearer)]
 """Bearer token from the ``Authorization`` header, if any."""
 
 AccessTokenCookie = Annotated[
@@ -89,9 +87,7 @@ class CurrentUserProvider:
         self.auth_methods = auth_methods
         self.required_not_none = required_not_none
 
-    async def get_current_user_by_pat(
-        self, db: AsyncSession, token: str
-    ) -> User | None:
+    async def get_current_user_by_pat(self, db: AsyncSession, token: str) -> User | None:
         if not token.startswith(PAT_PREFIX):
             return None
 
@@ -152,9 +148,7 @@ class CurrentUserProvider:
         try:
             user_id = payload.user_id
         except ValueError as exc:
-            raise AppException(
-                ErrorCode.INVALID_JWT_TOKEN, "Invalid JWT token."
-            ) from exc
+            raise AppException(ErrorCode.INVALID_JWT_TOKEN, "Invalid JWT token.") from exc
 
         if await TokenStore(redis).is_access_token_blacklisted(payload.jti):
             raise AppException(
@@ -193,9 +187,7 @@ class CurrentUserProvider:
             token = header_token or access_cookie
             if token:
                 try:
-                    user_obj = await self.get_current_user_by_jwt(
-                        db, redis, jwt_service, token
-                    )
+                    user_obj = await self.get_current_user_by_jwt(db, redis, jwt_service, token)
                 except AppException:
                     if self.required_not_none:
                         raise
@@ -209,15 +201,11 @@ class CurrentUserProvider:
 CurrentAgent = Annotated[User, Depends(CurrentUserProvider(auth_methods=["pat"]))]
 """Auth with PAT For MCP"""
 
-CurrentAgentOrNone = Annotated[
-    User, Depends(CurrentUserProvider(auth_methods=["pat"], required_not_none=False))
-]
+CurrentAgentOrNone = Annotated[User, Depends(CurrentUserProvider(auth_methods=["pat"], required_not_none=False))]
 """Auth(Optional) with PAT for MCP"""
 
 CurrentUser = Annotated[User, Depends(CurrentUserProvider(auth_methods=["jwt"]))]
 """Auth with JWT for normal user"""
 
-CurrentUserOrNone = Annotated[
-    User, Depends(CurrentUserProvider(auth_methods=["jwt"], required_not_none=False))
-]
+CurrentUserOrNone = Annotated[User, Depends(CurrentUserProvider(auth_methods=["jwt"], required_not_none=False))]
 """Auth(Optional) with JWT for normal user"""

@@ -45,9 +45,7 @@ class IndexingJob(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    repo_id: Mapped[int] = mapped_column(
-        ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False
-    )
+    repo_id: Mapped[int] = mapped_column(ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False)
     commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
     status: Mapped[IndexingJobStatus] = mapped_column(
         SQLEnum(
@@ -60,9 +58,7 @@ class IndexingJob(Base):
         index=True,
     )
     progress_pct: Mapped[int] = mapped_column(default=0, nullable=False)
-    error_message: Mapped[str | None] = mapped_column(
-        String(2048), nullable=True, default=None
-    )
+    error_message: Mapped[str | None] = mapped_column(String(2048), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -78,6 +74,4 @@ class IndexingJob(Base):
     )
 
     # Relationships
-    repository: Mapped["Repository"] = relationship(
-        "Repository", back_populates="indexing_jobs"
-    )
+    repository: Mapped["Repository"] = relationship("Repository", back_populates="indexing_jobs")

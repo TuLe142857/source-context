@@ -27,9 +27,7 @@ class VoyageEmbedder(BaseEmbedder):
         )
         super().__init__(dimensions, model, batch_size=batch_size)
 
-    def _embed(
-        self, texts: list[str], input_type: Literal["query", "document"]
-    ) -> Sequence[Sequence[float]]:
+    def _embed(self, texts: list[str], input_type: Literal["query", "document"]) -> Sequence[Sequence[float]]:
         res = self._client.embed(
             texts=texts,
             model=self.model,

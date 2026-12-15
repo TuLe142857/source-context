@@ -80,9 +80,7 @@ class PythonMetadataCaptureHandler(
 
         if not isinstance(pending_decorators, list):
             pending_decorators = []
-            context.current_scope.pending_metadata[_PENDING_DECORATORS_KEY] = (
-                pending_decorators
-            )
+            context.current_scope.pending_metadata[_PENDING_DECORATORS_KEY] = pending_decorators
 
         pending_decorators.append(
             decorator_text.strip(),
@@ -408,9 +406,7 @@ class PythonImportCaptureHandler(
             module_node = ts_child.child_by_field_name(
                 "module_name",
             )
-            module_path = (
-                context.get_text(module_node) if module_node is not None else None
-            )
+            module_path = context.get_text(module_node) if module_node is not None else None
             builder.set("module_path", module_path).set_name(module_path)
 
             for name_node in ts_child.children_by_field_name("name"):

@@ -93,9 +93,7 @@ def apply_decorators(
     still converted to ``CallNode`` (call graph references are unchanged).
     """
 
-    decorator_nodes: list[Node] = [
-        child for child in ts_child.children if child.type == "decorator"
-    ]
+    decorator_nodes: list[Node] = [child for child in ts_child.children if child.type == "decorator"]
 
     if ts_child.type in _CLASS_MEMBER_TYPES:
         preceding: list[Node] = []
@@ -108,9 +106,7 @@ def apply_decorators(
 
     parent = ts_child.parent
     if parent is not None and parent.type == "export_statement":
-        decorator_nodes = [
-            child for child in parent.children if child.type == "decorator"
-        ] + decorator_nodes
+        decorator_nodes = [child for child in parent.children if child.type == "decorator"] + decorator_nodes
 
     for decorator in decorator_nodes:
         text = context.get_text(decorator)
@@ -581,11 +577,7 @@ class JavaScriptDependencyCaptureHandler(
 
             if arguments_node is not None:
                 source_node = next(
-                    (
-                        child
-                        for child in arguments_node.named_children
-                        if child.type == "string"
-                    ),
+                    (child for child in arguments_node.named_children if child.type == "string"),
                     None,
                 )
 
@@ -644,9 +636,7 @@ class JavaScriptDependencyCaptureHandler(
                 builder.append("imported_names", "default")
                 alias_map["default"] = context.get_text(child)
             elif child.type == "namespace_import":
-                local = next(
-                    (c for c in child.named_children if c.type == "identifier"), None
-                )
+                local = next((c for c in child.named_children if c.type == "identifier"), None)
                 if local is not None:
                     alias_map[module_path] = context.get_text(local)
             elif child.type == "named_imports":
@@ -796,9 +786,7 @@ class JavaScriptCallCaptureHandler(
             if index_node is not None:
                 index_text = context.get_text(index_node)
                 if index_text is not None:
-                    builder.set_name(
-                        index_text[:256] if len(index_text) > 256 else index_text
-                    )
+                    builder.set_name(index_text[:256] if len(index_text) > 256 else index_text)
 
             return
 

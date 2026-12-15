@@ -123,8 +123,7 @@ async def parse_tree_sitter_ast_stage(
         for f in project_root.rglob("*")
         if f.is_file()
         and not any(
-            part.startswith(".")
-            or part in ("node_modules", "__pycache__", "venv", ".venv")
+            part.startswith(".") or part in ("node_modules", "__pycache__", "venv", ".venv")
             for part in f.relative_to(project_root).parts
         )
     ]
@@ -136,9 +135,7 @@ async def parse_tree_sitter_ast_stage(
     )
 
     # create ProjectNode in neo4j
-    project_node_model: ProjectNodeModel | None = ProjectNodeModel.nodes.get_or_none(
-        uid=project_id
-    )
+    project_node_model: ProjectNodeModel | None = ProjectNodeModel.nodes.get_or_none(uid=project_id)
 
     if project_node_model is None:
         new_project_node_model = ProjectNodeModel(uid=project_id)
@@ -159,9 +156,7 @@ async def parse_tree_sitter_ast_stage(
                 str(file.relative_to(project_root)),
             )
             ts_tree = parser.parse(file_content_bytes)
-            uast_root_node = converter.convert(
-                ts_tree, file_content_bytes, str(file.relative_to(project_root))
-            )
+            uast_root_node = converter.convert(ts_tree, file_content_bytes, str(file.relative_to(project_root)))
             results.append(uast_root_node)
 
             logger.info("Parsing file %s completed", file.name)
@@ -220,16 +215,12 @@ async def run_scip_and_build_graph_stage(
             language,
         )
     else:
-        project_root_relative = project_root.relative_to(
-            settings.git.repository_workspace_root
-        )
+        project_root_relative = project_root.relative_to(settings.git.repository_workspace_root)
         logger.info("Start indexing scip")
         index_bytes = sandbox.index(str(project_root_relative))
         index = scip_pb2.Index()
         index.ParseFromString(index_bytes)
-        logger.info(
-            f"SCIP indexing successful, total documents = {len(index.documents)}"
-        )
+        logger.info(f"SCIP indexing successful, total documents = {len(index.documents)}")
 
         logger.info("Start building call graph")
         build_call_graph_for_project(project_id, index, project_root)
@@ -238,9 +229,7 @@ async def run_scip_and_build_graph_stage(
     api_map: dict[str, int] = {}
     try:
         logger.info("Start building API map")
-        api_map = build_api_map_for_project(
-            project_id, project_root, index=index, file_roots=file_roots
-        )
+        api_map = build_api_map_for_project(project_id, project_root, index=index, file_roots=file_roots)
     except Exception:
         # The API map is derived data: a failure must not fail the indexing job.
         logger.exception("API map failed for project_id=%d", project_id)
@@ -325,12 +314,7 @@ async def build_vector_embeddings_stage(
         vector_cache=get_vector_cache(embedder),
     )
 
-    flattened_items = [
-        item
-        for batch in embedded_batches
-        for item in batch
-        if getattr(item, "summary", None)
-    ]
+    flattened_items = [item for batch in embedded_batches for item in batch if getattr(item, "summary", None)]
     if flattened_items:
         logger.info(
             "Updating %d node summaries in Neo4j for project_id=%d",
@@ -358,9 +342,7 @@ def _update_neo4j_node_summaries(items: list[Any], batch_size: int = 1000) -> No
     from neomodel import db
 
     batch_payload = [
-        {"node_id": item.node_id, "summary": item.summary}
-        for item in items
-        if getattr(item, "summary", None)
+        {"node_id": item.node_id, "summary": item.summary} for item in items if getattr(item, "summary", None)
     ]
     if not batch_payload:
         return
@@ -427,13 +409,9 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
 
         await asyncio.to_thread(ensure_neo4j_schema)
 
-        destination, commit_sha = await download_repository_source_stage(
-            repo=repo, commit_sha=job.commit_sha, db=db
-        )
+        destination, commit_sha = await download_repository_source_stage(repo=repo, commit_sha=job.commit_sha, db=db)
 
-        projects = list(
-            await db.scalars(select(Project).where(Project.repo_id == repo.id))
-        )
+        projects = list(await db.scalars(select(Project).where(Project.repo_id == repo.id)))
 
         if projects:
             # Step 2: Tree-sitter AST Parsing
@@ -483,9 +461,7 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
             for p in projects:
                 p.indexed_commit_sha = job.commit_sha
         else:
-            logger.info(
-                "IndexingJob %d: repository %d has no project.", job_id, repo.id
-            )
+            logger.info("IndexingJob %d: repository %d has no project.", job_id, repo.id)
 
         job.status = IndexingJobStatus.SUCCESS
         job.progress_pct = 100
@@ -511,9 +487,7 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
     await _index_new_head_if_needed(repo_id, job_commit_sha, db)
 
 
-async def _index_new_head_if_needed(
-    repo_id: int, indexed_commit_sha: str, db: AsyncSession
-) -> None:
+async def _index_new_head_if_needed(repo_id: int, indexed_commit_sha: str, db: AsyncSession) -> None:
     """Start a job for the repository head if it moved while the last job ran.
 
     Only for repositories with ``auto_index``: GitHub push events that arrive
@@ -531,11 +505,7 @@ async def _index_new_head_if_needed(
     )
 
     repo = await db.get(Repository, repo_id, populate_existing=True)
-    if (
-        repo is None
-        or not repo.auto_index
-        or repo.head_commit_sha == indexed_commit_sha
-    ):
+    if repo is None or not repo.auto_index or repo.head_commit_sha == indexed_commit_sha:
         return
     try:
         job = await enqueue_repository_index(db, repo)

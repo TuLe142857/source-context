@@ -18,16 +18,10 @@ class Project(Base):
     """A project root directory and its language inside a repository branch."""
 
     __tablename__ = "projects"
-    __table_args__ = (
-        UniqueConstraint(
-            "repo_id", "path", "language", name="uq_projects_repo_path_language"
-        ),
-    )
+    __table_args__ = (UniqueConstraint("repo_id", "path", "language", name="uq_projects_repo_path_language"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    repo_id: Mapped[int] = mapped_column(
-        ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False
-    )
+    repo_id: Mapped[int] = mapped_column(ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False)
     language: Mapped[SourceLanguage] = mapped_column(
         SQLEnum(SourceLanguage, name="language_enum", native_enum=False),
         nullable=False,
@@ -35,12 +29,8 @@ class Project(Base):
     path: Mapped[str] = mapped_column(String(1024), nullable=False)
     """Project root, relative to the repository root."""
 
-    indexed_commit_sha: Mapped[str | None] = mapped_column(
-        String(40), nullable=True, default=None
-    )
+    indexed_commit_sha: Mapped[str | None] = mapped_column(String(40), nullable=True, default=None)
     """Commit the project's graph and vectors currently reflect; ``None`` if never indexed."""
 
     # Relationships
-    repository: Mapped["Repository"] = relationship(
-        "Repository", back_populates="projects"
-    )
+    repository: Mapped["Repository"] = relationship("Repository", back_populates="projects")

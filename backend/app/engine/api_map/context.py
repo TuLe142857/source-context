@@ -122,9 +122,7 @@ class ApiMapContext:
 
         if path not in self._uast:
             converter = get_language_registry().get_converter_for_file(path)
-            self._uast[path] = converter.convert(
-                self.tree(path), self.source(path), path
-            )
+            self._uast[path] = converter.convert(self.tree(path), self.source(path), path)
         return self._uast[path]
 
     # ------------------------------------------------------------------ SCIP
@@ -158,9 +156,7 @@ class ApiMapContext:
         if not sites or sites[0].document_path not in self.file_uids:
             return None
         try:
-            start, end = self._line_index(sites[0].document_path).range_to_bytes(
-                sites[0].scip_range
-            )
+            start, end = self._line_index(sites[0].document_path).range_to_bytes(sites[0].scip_range)
         except (ValueError, OSError):
             return None
         return sites[0].document_path, start, end
@@ -182,9 +178,7 @@ class ApiMapContext:
             return None
         owner = parsed.descriptors[:-1]
         qualname = ".".join(descriptor.name for descriptor in owner)
-        return (
-            f"{qualname}()" if owner[-1].suffix == DescriptorSuffix.TYPE else qualname
-        )
+        return f"{qualname}()" if owner[-1].suffix == DescriptorSuffix.TYPE else qualname
 
     # ------------------------------------------------------------------ imports
 
@@ -205,26 +199,18 @@ class ApiMapContext:
                 if not isinstance(node, ImportNode) or not node.module_path:
                     continue
                 module = node.module_path
-                if (
-                    not node.imported_names
-                ):  # module form: `import a.b [as c]`, `import * as c`
+                if not node.imported_names:  # module form: `import a.b [as c]`, `import * as c`
                     alias = node.alias.get(module)
                     if alias is not None:
                         table[alias] = module
                     elif python:  # `import a.b` binds `a`
                         top = module.split(".")[0]
                         table[top] = top
-                for (
-                    name
-                ) in node.imported_names:  # `from a import b [as c]`, `import { b }`
+                for name in node.imported_names:  # `from a import b [as c]`, `import { b }`
                     if name == "*":
                         continue
                     local = node.alias.get(name, name)
-                    table[local] = (
-                        module
-                        if name == "default" and not python
-                        else f"{module}.{name}"
-                    )
+                    table[local] = module if name == "default" and not python else f"{module}.{name}"
             self._imports[path] = table
         return self._imports[path]
 

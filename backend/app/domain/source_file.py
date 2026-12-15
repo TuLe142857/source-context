@@ -38,9 +38,7 @@ SOURCE_LANGUAGE_EXTENSIONS: Final[Mapping[SourceLanguage, tuple[str, ...]]] = {
 
 
 SOURCE_LANGUAGE_BY_EXTENSION: Final[Mapping[str, SourceLanguage]] = {
-    extension: language
-    for language, extensions in SOURCE_LANGUAGE_EXTENSIONS.items()
-    for extension in extensions
+    extension: language for language, extensions in SOURCE_LANGUAGE_EXTENSIONS.items() for extension in extensions
 }
 """Reverse lookup from normalized extension to source language."""
 

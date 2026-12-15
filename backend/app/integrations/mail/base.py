@@ -33,9 +33,7 @@ class BaseMailClient(ABC):
         except MailError:
             raise
         except Exception as exc:
-            raise MailError(
-                f"Send mail to {to} failed: {exc.__class__.__name__}: {exc}"
-            ) from exc
+            raise MailError(f"Send mail to {to} failed: {exc.__class__.__name__}: {exc}") from exc
 
     @abstractmethod
     def _send(

@@ -21,24 +21,14 @@ class JavascriptRestApiHandler(RestApiHandler):
         super().__init__(kind="rest", language="javascript", languages=JS_LANGUAGES)
 
     def detect_api(self, ctx: ApiMapContext) -> list[Detection]:
-        paths = sorted(
-            {path for language in self.languages for path in ctx.paths(language)}
-        )
+        paths = sorted({path for language in self.languages for path in ctx.paths(language)})
         detections = self._detect_frameworks(ctx, paths)  # Hướng 2
-        detections += text_pattern.detect(
-            self, ctx, paths, JAVASCRIPT_REST_PATTERNS
-        )  # Hướng 1
+        detections += text_pattern.detect(self, ctx, paths, JAVASCRIPT_REST_PATTERNS)  # Hướng 1
         return detections
 
-    def _detect_frameworks(
-        self, ctx: ApiMapContext, paths: list[str]
-    ) -> list[Detection]:
-        states: dict[str, dict[str, Any]] = {
-            name: {} for name in JAVASCRIPT_REST_FRAMEWORKS
-        }
-        method_names = frozenset().union(
-            *(names for names, _, _ in JAVASCRIPT_REST_FRAMEWORKS.values())
-        )
+    def _detect_frameworks(self, ctx: ApiMapContext, paths: list[str]) -> list[Detection]:
+        states: dict[str, dict[str, Any]] = {name: {} for name in JAVASCRIPT_REST_FRAMEWORKS}
+        method_names = frozenset().union(*(names for names, _, _ in JAVASCRIPT_REST_FRAMEWORKS.values()))
         for path in paths:
             try:
                 sites = list(iter_sites(ctx, path, method_names))

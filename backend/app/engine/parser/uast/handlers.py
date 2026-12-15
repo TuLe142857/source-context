@@ -52,9 +52,7 @@ class CaptureHandler(Protocol):
 
 
 class BaseNodeCaptureHandler(CaptureHandler):
-    def __init__(
-        self, capture_patterns: str | CaptureType | list[str | CaptureType]
-    ) -> None:
+    def __init__(self, capture_patterns: str | CaptureType | list[str | CaptureType]) -> None:
         """
 
         Args:
@@ -83,9 +81,7 @@ class BaseNodeCaptureHandler(CaptureHandler):
         Returns:
 
         """
-        result = any(
-            [fnmatch(capture_name, pattern) for pattern in self._capture_patterns]
-        )
+        result = any([fnmatch(capture_name, pattern) for pattern in self._capture_patterns])
         return result
 
     def create_builder(
@@ -129,9 +125,7 @@ class BaseNodeCaptureHandler(CaptureHandler):
 
         """
         if builder.capture_name == "reference.type":
-            BaseMetadataCaptureHandler.set_type_attribute(
-                parent_builder, context.get_text(ts_node)
-            )
+            BaseMetadataCaptureHandler.set_type_attribute(parent_builder, context.get_text(ts_node))
 
     def handle(
         self,
@@ -162,9 +156,7 @@ class BaseMetadataCaptureHandler(CaptureHandler):
     """Modifier tokens shared across languages that map to a boolean flag on a
     function-like definition. Override per-adapter for language-specific tokens."""
 
-    _VISIBILITY_MODIFIERS: frozenset[str] = frozenset(
-        {"public", "private", "protected"}
-    )
+    _VISIBILITY_MODIFIERS: frozenset[str] = frozenset({"public", "private", "protected"})
     """Modifier tokens that double as visibility (e.g. Java's public/private/protected)."""
 
     def handle(
@@ -256,14 +248,8 @@ class BaseMetadataCaptureHandler(CaptureHandler):
             flag_name = self._MODIFIER_FLAG_MAP[text]
             # is_abstract exists on both FunctionNode and TypeDefinitionNode
             # (e.g. "abstract class"); the other flags are function-only.
-            applies_to_type_definition = (
-                flag_name == "is_abstract"
-                and is_type_def_capture(parent_builder.capture_name)
-            )
-            if (
-                is_function_like_capture(parent_builder.capture_name)
-                or applies_to_type_definition
-            ):
+            applies_to_type_definition = flag_name == "is_abstract" and is_type_def_capture(parent_builder.capture_name)
+            if is_function_like_capture(parent_builder.capture_name) or applies_to_type_definition:
                 parent_builder.set(flag_name, True)
         return True
 
@@ -307,9 +293,7 @@ class BaseMetadataCaptureHandler(CaptureHandler):
         Handle ``@meta.type``: ``return_type`` for a function-like parent, or
         ``data_type`` for a variable-like parent.
         """
-        return BaseMetadataCaptureHandler.set_type_attribute(
-            parent_builder, context.get_text(ts_child)
-        )
+        return BaseMetadataCaptureHandler.set_type_attribute(parent_builder, context.get_text(ts_child))
 
     def handle_value(
         self,

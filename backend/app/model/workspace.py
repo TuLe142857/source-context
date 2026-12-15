@@ -22,9 +22,7 @@ class Workspace(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     workspace_name: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
-    owner_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -42,9 +40,7 @@ class Workspace(Base):
 
     # Relationships
     owner: Mapped["User"] = relationship("User", back_populates="owned_workspaces")
-    members: Mapped[list["Member"]] = relationship(
-        "Member", back_populates="workspace", cascade="all, delete-orphan"
-    )
+    members: Mapped[list["Member"]] = relationship("Member", back_populates="workspace", cascade="all, delete-orphan")
     repositories: Mapped[list["Repository"]] = relationship(
         "Repository", back_populates="workspace", cascade="all, delete-orphan"
     )

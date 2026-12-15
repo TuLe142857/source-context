@@ -27,9 +27,7 @@ from .worker import celery_worker  # noqa: F401
 logger = logging.getLogger(__name__)
 
 
-async def start_up(
-    name: str, func: Callable[..., Awaitable[Any] | Any], *args: Any
-) -> None:
+async def start_up(name: str, func: Callable[..., Awaitable[Any] | Any], *args: Any) -> None:
     logger.info("Starting up %s...", name)
     start = time.perf_counter()
     if inspect.iscoroutinefunction(func):
@@ -38,9 +36,7 @@ async def start_up(
         result = await run_in_threadpool(func, *args)
     if inspect.isawaitable(result):
         await result
-    logger.info(
-        "Starting up %s: OK (%.1f ms)", name, (time.perf_counter() - start) * 1000
-    )
+    logger.info("Starting up %s: OK (%.1f ms)", name, (time.perf_counter() - start) * 1000)
 
 
 @asynccontextmanager

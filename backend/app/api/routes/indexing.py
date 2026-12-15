@@ -46,9 +46,7 @@ async def trigger_repository_indexing(
     indexing_service: IndexingServiceDep,
     payload: Annotated[TriggerIndexingRequest | None, Body()] = None,
 ) -> APIResponse:
-    data = await indexing_service.trigger_repository_indexing(
-        repository_id, force=payload.force if payload else False
-    )
+    data = await indexing_service.trigger_repository_indexing(repository_id, force=payload.force if payload else False)
     return APIResponse.ok(data=data, status_code=202)
 
 
@@ -73,9 +71,7 @@ async def list_repository_indexing_jobs(
     jobs, total = await indexing_service.list_repository_jobs(
         repository_id, page=page, per_page=per_page, status=status
     )
-    return APIResponse.paginate(
-        current_page=page, per_page=per_page, total_items=total, data=jobs
-    )
+    return APIResponse.paginate(current_page=page, per_page=per_page, total_items=total, data=jobs)
 
 
 @router.post(
@@ -119,12 +115,8 @@ async def list_workspace_indexing_jobs(
     per_page: PerPage = 20,
     status: IndexingJobStatus | None = None,
 ) -> APIResponse:
-    jobs, total = await indexing_service.list_workspace_jobs(
-        workspace_id, page=page, per_page=per_page, status=status
-    )
-    return APIResponse.paginate(
-        current_page=page, per_page=per_page, total_items=total, data=jobs
-    )
+    jobs, total = await indexing_service.list_workspace_jobs(workspace_id, page=page, per_page=per_page, status=status)
+    return APIResponse.paginate(current_page=page, per_page=per_page, total_items=total, data=jobs)
 
 
 @router.get(

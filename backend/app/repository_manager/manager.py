@@ -99,9 +99,7 @@ class RepositoryManager:
         try:
             return jwt.encode(payload, private_key, algorithm="RS256")
         except jwt.PyJWTError as exc:
-            raise GitHubAppAuthenticationError(
-                f"Failed to sign JWT with GitHub App private key: {exc}"
-            ) from exc
+            raise GitHubAppAuthenticationError(f"Failed to sign JWT with GitHub App private key: {exc}") from exc
 
     def get_installation_token(self, installation_id: int) -> str:
         """Generate or retrieve a cached Installation Access Token for the given installation.
@@ -127,9 +125,7 @@ class RepositoryManager:
                     return token
 
         jwt_token = self.create_app_jwt()
-        url = (
-            f"https://api.github.com/app/installations/{installation_id}/access_tokens"
-        )
+        url = f"https://api.github.com/app/installations/{installation_id}/access_tokens"
         headers = {
             "Authorization": f"Bearer {jwt_token}",
             "Accept": "application/vnd.github+json",
@@ -146,9 +142,7 @@ class RepositoryManager:
             expires_at_str = data.get("expires_at")
             if expires_at_str:
                 try:
-                    exp_dt = datetime.fromisoformat(
-                        expires_at_str.replace("Z", "+00:00")
-                    )
+                    exp_dt = datetime.fromisoformat(expires_at_str.replace("Z", "+00:00"))
                     expires_at_ts = exp_dt.timestamp()
                 except ValueError:
                     expires_at_ts = now + 3500
@@ -165,13 +159,9 @@ class RepositoryManager:
                 installation_id,
                 exc,
             )
-            raise GitHubAppAuthenticationError(
-                f"Failed to acquire installation token from GitHub: {exc}"
-            ) from exc
+            raise GitHubAppAuthenticationError(f"Failed to acquire installation token from GitHub: {exc}") from exc
 
-    def list_authorized_repos(
-        self, token_or_installation_id: str | int
-    ) -> list[dict[str, Any]]:
+    def list_authorized_repos(self, token_or_installation_id: str | int) -> list[dict[str, Any]]:
         """List all repositories authorized for the installation.
 
         Args:
@@ -518,9 +508,7 @@ class RepositoryManager:
             check=False,
         )
 
-        commit_sha = self._run_git(
-            ["-C", str(dest_path), "rev-parse", "HEAD"]
-        ).stdout.strip()
+        commit_sha = self._run_git(["-C", str(dest_path), "rev-parse", "HEAD"]).stdout.strip()
         return GitRepositoryMetadata(
             repository_root=dest_path,
             branch=branch,
@@ -611,9 +599,7 @@ class RepositoryManager:
             token = self.get_installation_token(installation_id)
 
         target_clone_url = (
-            self.build_authenticated_clone_url(repository_url, token)
-            if token is not None
-            else repository_url
+            self.build_authenticated_clone_url(repository_url, token) if token is not None else repository_url
         )
 
         clean_remote_url = repository_url.strip()
@@ -674,13 +660,9 @@ class RepositoryManager:
                     check=False,
                 )
             except Exception as exc:
-                logger.warning(
-                    "Error during git fetch/reset for %s: %s", destination, exc
-                )
+                logger.warning("Error during git fetch/reset for %s: %s", destination, exc)
 
-        head_sha = self._run_git(
-            ["-C", str(destination), "rev-parse", "HEAD"]
-        ).stdout.strip()
+        head_sha = self._run_git(["-C", str(destination), "rev-parse", "HEAD"]).stdout.strip()
 
         if commit_sha and head_sha != commit_sha:
             # GitHub serves any reachable commit by SHA, so a shallow fetch is enough.
@@ -697,9 +679,7 @@ class RepositoryManager:
                 ]
             )
             self._run_git(["-C", str(destination), "reset", "--hard", "FETCH_HEAD"])
-            head_sha = self._run_git(
-                ["-C", str(destination), "rev-parse", "HEAD"]
-            ).stdout.strip()
+            head_sha = self._run_git(["-C", str(destination), "rev-parse", "HEAD"]).stdout.strip()
 
         return GitRepositoryMetadata(
             repository_root=destination,
@@ -746,13 +726,8 @@ class RepositoryManager:
 
         if check and result.returncode != 0:
             # Mask potential tokens in error output for safety
-            sanitized_err = re.sub(
-                r"x-access-token:[^@]+@", "x-access-token:***@", result.stderr
-            )
-            sanitized_cmd = [
-                re.sub(r"x-access-token:[^@]+@", "x-access-token:***@", arg)
-                for arg in command
-            ]
+            sanitized_err = re.sub(r"x-access-token:[^@]+@", "x-access-token:***@", result.stderr)
+            sanitized_cmd = [re.sub(r"x-access-token:[^@]+@", "x-access-token:***@", arg) for arg in command]
             raise GitCommandError(sanitized_cmd, result.returncode, sanitized_err)
 
         return result
@@ -836,9 +811,7 @@ def clone_private_repo(
     )
 
 
-def download_repo_tarball(
-    owner: str, repo: str, branch: str, token: str, output_path: str
-) -> Path:
+def download_repo_tarball(owner: str, repo: str, branch: str, token: str, output_path: str) -> Path:
     """Tải trực tiếp source code dạng nén (.tar.gz) về máy chủ không cần cài git.
 
     Args:

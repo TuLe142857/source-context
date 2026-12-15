@@ -20,11 +20,7 @@ async def touch_workspace(session: AsyncSession, workspace_id: int) -> None:
         session (AsyncSession): Async database session.
         workspace_id (int): Workspace that changed.
     """
-    await session.execute(
-        update(Workspace)
-        .where(Workspace.id == workspace_id)
-        .values(updated_at=datetime.now(UTC))
-    )
+    await session.execute(update(Workspace).where(Workspace.id == workspace_id).values(updated_at=datetime.now(UTC)))
 
 
 def _workspace_with_counts() -> Select[tuple[Workspace, int, int]]:
@@ -52,9 +48,7 @@ def _workspace_with_counts() -> Select[tuple[Workspace, int, int]]:
     return select(Workspace, repo_count, member_count)
 
 
-def _to_response(
-    workspace: Workspace, repo_count: int, member_count: int
-) -> WorkspaceResponse:
+def _to_response(workspace: Workspace, repo_count: int, member_count: int) -> WorkspaceResponse:
     """Builds the API response of a workspace.
 
     Args:
@@ -150,11 +144,7 @@ class WorkspaceService:
         Returns:
             WorkspaceResponse: Workspace with its counts.
         """
-        row = (
-            await self.session.execute(
-                _workspace_with_counts().where(Workspace.id == workspace_id)
-            )
-        ).one()
+        row = (await self.session.execute(_workspace_with_counts().where(Workspace.id == workspace_id))).one()
         return _to_response(*row)
 
     async def get_accessible_workspace(self) -> list[WorkspaceResponse]:
@@ -165,15 +155,12 @@ class WorkspaceService:
         """
         stmt = _workspace_with_counts().join(
             Member,
-            (Member.workspace_id == Workspace.id)
-            & (Member.user_id == self.current_user.id),
+            (Member.workspace_id == Workspace.id) & (Member.user_id == self.current_user.id),
         )
         rows = await self.session.execute(stmt)
         return [_to_response(*row) for row in rows]
 
-    async def create_workspace(
-        self, workspace_name: str, description: str | None = None
-    ) -> WorkspaceResponse:
+    async def create_workspace(self, workspace_name: str, description: str | None = None) -> WorkspaceResponse:
         """Creates a new workspace and adds current user as a member.
 
         Args:
@@ -323,11 +310,7 @@ class WorkspaceService:
         """
         await self._check_workspace_access(workspace_id)
 
-        stmt = (
-            select(Member)
-            .options(selectinload(Member.user))
-            .where(Member.workspace_id == workspace_id)
-        )
+        stmt = select(Member).options(selectinload(Member.user)).where(Member.workspace_id == workspace_id)
         result = await self.session.scalars(stmt)
         members = list(result.all())
 
@@ -361,10 +344,7 @@ class WorkspaceService:
                 message="Cannot remove workspace owner",
             )
 
-        if (
-            self.current_user.id != workspace.owner_id
-            and self.current_user.id != target_user_id
-        ):
+        if self.current_user.id != workspace.owner_id and self.current_user.id != target_user_id:
             raise AppException(
                 error_code=ErrorCode.FORBIDDEN,
                 message="Only workspace owner or the user themselves can remove a member",

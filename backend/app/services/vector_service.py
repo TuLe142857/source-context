@@ -40,9 +40,7 @@ def _spans_overlap(meta_a: dict[str, Any], meta_b: dict[str, Any]) -> bool:
         or not isinstance(b_end, int)
     ):
         return False
-    return (a_start <= b_start and b_end <= a_end) or (
-        b_start <= a_start and a_end <= b_end
-    )
+    return (a_start <= b_start and b_end <= a_end) or (b_start <= a_start and a_end <= b_end)
 
 
 class VectorService:
@@ -103,9 +101,7 @@ class VectorService:
             resolved_path = str(meta.get("file_path") or hit.file_path or "")
             if not include_tests and _is_test_result(resolved_path, hit.name):
                 continue
-            if any(
-                _spans_overlap(meta, existing_meta) for _, existing_meta in selected
-            ):
+            if any(_spans_overlap(meta, existing_meta) for _, existing_meta in selected):
                 continue
             seen_ids.add(hit.node_id)
             selected.append((hit, meta))
@@ -115,9 +111,7 @@ class VectorService:
         if not selected:
             return []
 
-        raw_code_by_id = self.graph_service.read_nodes_raw_code(
-            [meta for _, meta in selected]
-        )
+        raw_code_by_id = self.graph_service.read_nodes_raw_code([meta for _, meta in selected])
 
         results: list[VectorSearchResult] = []
         for hit, meta in selected:
@@ -188,9 +182,7 @@ class VectorService:
         Returns:
             list[VectorSearchResult]: Ranked, deduplicated search hits with raw source code.
         """
-        await assert_repository_access(
-            self.db_session, self.current_agent, repository_id
-        )
+        await assert_repository_access(self.db_session, self.current_agent, repository_id)
         candidate_k = min(max(top_k * 4, 20), 60)
         candidates = self.retriever.retrieve(
             query=query,

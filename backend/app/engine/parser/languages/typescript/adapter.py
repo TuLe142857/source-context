@@ -236,11 +236,7 @@ def _apply_symbol_modifiers(
             )
 
         visibility = next(
-            (
-                candidate
-                for candidate in candidates
-                if candidate in _VISIBILITY_MODIFIERS
-            ),
+            (candidate for candidate in candidates if candidate in _VISIBILITY_MODIFIERS),
             None,
         )
 
@@ -770,11 +766,7 @@ class TypeScriptParameterCaptureHandler(
 
         if pattern_node is None:
             pattern_node = next(
-                (
-                    child
-                    for child in ts_child.named_children
-                    if child.type != "type_annotation"
-                ),
+                (child for child in ts_child.named_children if child.type != "type_annotation"),
                 None,
             )
 

@@ -15,9 +15,7 @@ class PatService:
         self.session = session
         self.current_user = current_user
 
-    async def create_token(
-        self, name: str, expires_in_days: int | None = 365
-    ) -> PATCreateResponse:
+    async def create_token(self, name: str, expires_in_days: int | None = 365) -> PATCreateResponse:
         raw_token, token_prefix, hashed_token = generate_raw_pat_token()
 
         expired_at = None
@@ -51,11 +49,7 @@ class PatService:
         Returns:
             list[PATResponse]: The user's tokens; ``is_revoked`` tells which still work.
         """
-        stmt = (
-            select(PAT)
-            .where(PAT.user_id == self.current_user.id)
-            .order_by(PAT.created_at.desc(), PAT.id.desc())
-        )
+        stmt = select(PAT).where(PAT.user_id == self.current_user.id).order_by(PAT.created_at.desc(), PAT.id.desc())
         results = await self.session.scalars(stmt)
         pats = list(results.all())
         return [PATResponse.model_validate(p) for p in pats]

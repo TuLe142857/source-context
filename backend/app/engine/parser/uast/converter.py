@@ -20,9 +20,7 @@ class UASTConverter(Protocol):
     Use to convert tree-sitter tree to UAST tree.
     """
 
-    def convert(
-        self, tree: Tree, source_bytes: bytes, file_path: str | None = None
-    ) -> UASTNode:
+    def convert(self, tree: Tree, source_bytes: bytes, file_path: str | None = None) -> UASTNode:
         """
         Convert tree-sitter tree to UAST(Unified Abstract Syntax) tree.
 
@@ -46,13 +44,9 @@ class BaseUASTConverter(UASTConverter):
     def __init__(self, adapter: LanguageAdapter):
         self.adapter = adapter
 
-    def convert(
-        self, tree: Tree, source_bytes: bytes, file_path: str | None = None
-    ) -> UASTNode:
+    def convert(self, tree: Tree, source_bytes: bytes, file_path: str | None = None) -> UASTNode:
         ts_root = tree.root_node
-        query_result: dict[str, list[Node]] = QueryCursor(self.adapter.query).captures(
-            ts_root
-        )
+        query_result: dict[str, list[Node]] = QueryCursor(self.adapter.query).captures(ts_root)
 
         captures_map: dict[int, list[str]] = dict()
         for capture_name, nodes in query_result.items():

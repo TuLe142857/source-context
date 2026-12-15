@@ -104,9 +104,7 @@ class GraphService:
             AppException:
                 ErrorCode.RESOURCE_NOT_FOUND
         """
-        project_node: ProjectNodeModel | None = ProjectNodeModel.nodes.get_or_none(
-            uid=project_id
-        )
+        project_node: ProjectNodeModel | None = ProjectNodeModel.nodes.get_or_none(uid=project_id)
         if project_node is None:
             raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
         return project_node
@@ -177,9 +175,7 @@ class GraphService:
         """
         project_node = self.get_project_node(project_id)
         file_nodes: list[FileNodeModel] = project_node.files.all()
-        return [
-            (f.relative_path, f.uid) for f in file_nodes if f.relative_path is not None
-        ]
+        return [(f.relative_path, f.uid) for f in file_nodes if f.relative_path is not None]
 
     def find_files_by_path(
         self,
@@ -229,9 +225,7 @@ class GraphService:
         LIMIT $limit
         """
         rows, _ = db.cypher_query(cypher, params, resolve_objects=True)
-        file_nodes: list[FileNodeModel] = [
-            row[0] for row in rows if isinstance(row[0], FileNodeModel)
-        ]
+        file_nodes: list[FileNodeModel] = [row[0] for row in rows if isinstance(row[0], FileNodeModel)]
 
         # Step 2: Fallback substring match if no exact/suffix match found
         if not file_nodes:
@@ -246,9 +240,7 @@ class GraphService:
             LIMIT $limit
             """
             fb_rows, _ = db.cypher_query(fallback_cypher, params, resolve_objects=True)
-            file_nodes = [
-                row[0] for row in fb_rows if isinstance(row[0], FileNodeModel)
-            ]
+            file_nodes = [row[0] for row in fb_rows if isinstance(row[0], FileNodeModel)]
 
         return file_nodes
 
@@ -312,9 +304,7 @@ class GraphService:
             return None
 
         s3_client = get_s3_client()
-        response = s3_client.get_object(
-            Bucket=settings.s3.bucket, Key=file_node.source_code_key
-        )
+        response = s3_client.get_object(Bucket=settings.s3.bucket, Key=file_node.source_code_key)
         return response["Body"].read()
 
     def get_node_content(self, node_uid: str) -> str | None:
@@ -331,9 +321,7 @@ class GraphService:
             return None
         return source_bytes[node.start_byte : node.end_byte].decode("utf-8")
 
-    def get_nodes_source_metadata(
-        self, node_ids: list[str]
-    ) -> dict[str, dict[str, Any]]:
+    def get_nodes_source_metadata(self, node_ids: list[str]) -> dict[str, dict[str, Any]]:
         """Batch-fetch file location, byte spans, and S3 keys for candidate node UIDs.
 
         Args:
@@ -380,9 +368,7 @@ class GraphService:
             dict[str, str]: Mapping from node UID to decoded raw source code.
         """
         s3_keys: set[str] = {
-            key
-            for meta in nodes_meta
-            if isinstance((key := meta.get("source_code_key")), str) and key
+            key for meta in nodes_meta if isinstance((key := meta.get("source_code_key")), str) and key
         }
         file_blobs = self._read_s3_files(s3_keys)
         result: dict[str, str] = {}
@@ -391,9 +377,7 @@ class GraphService:
             if not nid:
                 continue
             source_key = meta.get("source_code_key")
-            source_bytes = (
-                file_blobs.get(source_key) if isinstance(source_key, str) else None
-            )
+            source_bytes = file_blobs.get(source_key) if isinstance(source_key, str) else None
             result[str(nid)] = self._slice_source_code(
                 source_bytes,
                 meta.get("start_byte"),
@@ -509,11 +493,7 @@ class GraphService:
         rows, _ = db.cypher_query(cypher, params, resolve_objects=True)
         results: list[tuple[UASTNodeModel, FileNodeModel]] = []
         for row in rows:
-            if (
-                len(row) >= 2
-                and isinstance(row[0], UASTNodeModel)
-                and isinstance(row[1], FileNodeModel)
-            ):
+            if len(row) >= 2 and isinstance(row[0], UASTNodeModel) and isinstance(row[1], FileNodeModel):
                 results.append((row[0], row[1]))
 
         return results
@@ -540,9 +520,7 @@ class GraphService:
                 response = s3_client.get_object(Bucket=bucket, Key=key)
                 return key, response["Body"].read()
             except (ClientError, BotoCoreError, OSError) as exc:
-                logger.warning(
-                    "Failed to fetch source code key '%s' from S3: %s", key, exc
-                )
+                logger.warning("Failed to fetch source code key '%s' from S3: %s", key, exc)
                 return key, None
 
         if len(valid_keys) == 1:
@@ -632,20 +610,12 @@ class GraphService:
         if project_ids is not None and len(project_ids) == 0:
             if not include_target_code:
                 return "", []
-            target_keys = (
-                {target_file.source_code_key}
-                if target_file and target_file.source_code_key
-                else set()
-            )
+            target_keys = {target_file.source_code_key} if target_file and target_file.source_code_key else set()
             file_blobs = self._read_s3_files(target_keys)
             target_bytes = (
-                file_blobs.get(target_file.source_code_key)
-                if target_file and target_file.source_code_key
-                else None
+                file_blobs.get(target_file.source_code_key) if target_file and target_file.source_code_key else None
             )
-            target_code = self._slice_source_code(
-                target_bytes, target_node.start_byte, target_node.end_byte
-            )
+            target_code = self._slice_source_code(target_bytes, target_node.start_byte, target_node.end_byte)
             return target_code, []
 
         has_project_filter = project_ids is not None
@@ -761,16 +731,10 @@ class GraphService:
             if not include_tests and self._is_test_path(record.get("file_path")):
                 continue
             caller_count = int(record.get("caller_count") or 0)
-            api_endpoints = sorted(
-                str(ep) for ep in (record.get("api_endpoints") or []) if ep
-            )
+            api_endpoints = sorted(str(ep) for ep in (record.get("api_endpoints") or []) if ep)
             record["_api_endpoints"] = api_endpoints
             source_key = record.get("source_code_key")
-            if (
-                (caller_count > 0 or bool(api_endpoints))
-                and isinstance(source_key, str)
-                and source_key
-            ):
+            if (caller_count > 0 or bool(api_endpoints)) and isinstance(source_key, str) and source_key:
                 s3_keys.add(source_key)
             raw_records.append(record)
 
@@ -779,29 +743,21 @@ class GraphService:
         target_code = ""
         if include_target_code:
             target_bytes = (
-                file_blobs.get(target_file.source_code_key)
-                if target_file and target_file.source_code_key
-                else None
+                file_blobs.get(target_file.source_code_key) if target_file and target_file.source_code_key else None
             )
-            target_code = self._slice_source_code(
-                target_bytes, target_node.start_byte, target_node.end_byte
-            )
+            target_code = self._slice_source_code(target_bytes, target_node.start_byte, target_node.end_byte)
 
         callers: list[dict[str, Any]] = []
         for record in raw_records:
             caller_count = int(record.get("caller_count") or 0)
             api_endpoints = record.get("_api_endpoints") or []
             call_lines_raw = record.get("call_lines") or []
-            call_lines = sorted(
-                int(line) for line in call_lines_raw if line is not None
-            )
+            call_lines = sorted(int(line) for line in call_lines_raw if line is not None)
             raw_code: str | None = None
             summary: str | None = None
             if caller_count > 0 or api_endpoints:
                 source_key = record.get("source_code_key")
-                caller_bytes = (
-                    file_blobs.get(source_key) if isinstance(source_key, str) else None
-                )
+                caller_bytes = file_blobs.get(source_key) if isinstance(source_key, str) else None
                 raw_code = self._slice_source_code(
                     caller_bytes,
                     record.get("start_byte"),
@@ -932,20 +888,12 @@ class GraphService:
         if project_ids is not None and len(project_ids) == 0:
             if not include_target_code:
                 return "", []
-            target_keys = (
-                {target_file.source_code_key}
-                if target_file and target_file.source_code_key
-                else set()
-            )
+            target_keys = {target_file.source_code_key} if target_file and target_file.source_code_key else set()
             file_blobs = self._read_s3_files(target_keys)
             target_bytes = (
-                file_blobs.get(target_file.source_code_key)
-                if target_file and target_file.source_code_key
-                else None
+                file_blobs.get(target_file.source_code_key) if target_file and target_file.source_code_key else None
             )
-            target_code = self._slice_source_code(
-                target_bytes, target_node.start_byte, target_node.end_byte
-            )
+            target_code = self._slice_source_code(target_bytes, target_node.start_byte, target_node.end_byte)
             return target_code, []
 
         has_project_filter = project_ids is not None
@@ -1035,27 +983,17 @@ class GraphService:
         target_code = ""
         if include_target_code:
             target_bytes = (
-                file_blobs.get(target_file.source_code_key)
-                if target_file and target_file.source_code_key
-                else None
+                file_blobs.get(target_file.source_code_key) if target_file and target_file.source_code_key else None
             )
-            target_code = self._slice_source_code(
-                target_bytes, target_node.start_byte, target_node.end_byte
-            )
+            target_code = self._slice_source_code(target_bytes, target_node.start_byte, target_node.end_byte)
 
         callees: list[dict[str, Any]] = []
         for record in raw_records:
             source_key = record.get("source_code_key")
-            callee_bytes = (
-                file_blobs.get(source_key) if isinstance(source_key, str) else None
-            )
+            callee_bytes = file_blobs.get(source_key) if isinstance(source_key, str) else None
             call_lines_raw = record.get("call_lines") or []
-            call_lines = sorted(
-                int(line) for line in call_lines_raw if line is not None
-            )
-            api_endpoints = sorted(
-                str(ep) for ep in (record.get("api_endpoints") or []) if ep
-            )
+            call_lines = sorted(int(line) for line in call_lines_raw if line is not None)
+            api_endpoints = sorted(str(ep) for ep in (record.get("api_endpoints") or []) if ep)
             callees.append(
                 {
                     "node_id": str(record["callee_id"]),
@@ -1210,13 +1148,9 @@ class GraphService:
             if pair in seen_pairs:
                 continue
             seen_pairs.add(pair)
-            api_endpoints = sorted(
-                str(ep) for ep in (record.get("api_endpoints") or []) if ep
-            )
+            api_endpoints = sorted(str(ep) for ep in (record.get("api_endpoints") or []) if ep)
             call_lines_raw = record.get("call_lines") or []
-            call_lines = sorted(
-                int(line) for line in call_lines_raw if line is not None
-            )
+            call_lines = sorted(int(line) for line in call_lines_raw if line is not None)
             grouped.setdefault(str(src_uid), []).append(
                 {
                     "node_id": str(neighbor_id),
@@ -1320,18 +1254,12 @@ class GraphService:
                 project_ids=project_ids,
                 include_tests=include_tests,
             )
-            if any(
-                n["node_id"] not in visited
-                for neighbors in more.values()
-                for n in neighbors
-            ):
+            if any(n["node_id"] not in visited for neighbors in more.values() for n in neighbors):
                 truncated = True
 
         expanded: set[str] = set()
 
-        def _assemble(
-            uid: str, remaining_depth: int, parent_uid: str
-        ) -> dict[str, Any]:
+        def _assemble(uid: str, remaining_depth: int, parent_uid: str) -> dict[str, Any]:
             meta = node_meta[uid]
             call_lines = edge_call_lines.get((parent_uid, uid), [])
             if uid in expanded:
@@ -1352,9 +1280,7 @@ class GraphService:
             if remaining_depth > 0:
                 for child_uid in children_map.get(uid, []):
                     if child_uid in node_meta:
-                        child_nodes.append(
-                            _assemble(child_uid, remaining_depth - 1, uid)
-                        )
+                        child_nodes.append(_assemble(child_uid, remaining_depth - 1, uid))
             return {
                 "node_id": uid,
                 "name": meta.get("name"),
@@ -1456,9 +1382,7 @@ class GraphService:
                 ErrorCode.RESOURCE_NOT_FOUND
         """
         self.get_project_node(project_id)
-        return self._find_unused_nodes(
-            _UNUSED_NODES_IN_PROJECT_QUERY, {"project_id": project_id}
-        )
+        return self._find_unused_nodes(_UNUSED_NODES_IN_PROJECT_QUERY, {"project_id": project_id})
 
     def get_unused_nodes_in_file(self, file_id: str) -> list[dict]:
         """
@@ -1476,9 +1400,7 @@ class GraphService:
                 ErrorCode.RESOURCE_NOT_FOUND
         """
         self.get_file_node(file_id)
-        return self._find_unused_nodes(
-            _UNUSED_NODES_IN_FILE_QUERY, {"file_id": file_id}
-        )
+        return self._find_unused_nodes(_UNUSED_NODES_IN_FILE_QUERY, {"file_id": file_id})
 
     def _find_unused_nodes(self, query: str, params: dict) -> list[dict]:
         rows, _ = db.cypher_query(query, params, resolve_objects=True)
@@ -1577,9 +1499,7 @@ class GraphService:
                     "metadata": metadata,
                 }
             )
-        return sorted(
-            result, key=lambda c: (c["file_path"] or "", c["start_line"] or 0, c["id"])
-        )
+        return sorted(result, key=lambda c: (c["file_path"] or "", c["start_line"] or 0, c["id"]))
 
 
 def _api_details(node: ApiNodeModel, role: type[ApiNodeModel]) -> dict[str, Any]:
@@ -1588,11 +1508,7 @@ def _api_details(node: ApiNodeModel, role: type[ApiNodeModel]) -> dict[str, Any]
     protocol model shows up here without touching the API."""
 
     common = role.defined_properties(rels=False)
-    return {
-        name: getattr(node, name)
-        for name in type(node).defined_properties(rels=False)
-        if name not in common
-    }
+    return {name: getattr(node, name) for name in type(node).defined_properties(rels=False) if name not in common}
 
 
 def _line(row: int | None) -> int | None:

@@ -54,9 +54,7 @@ class VectorCache:
         raw_values = self.store.get_many([self.build_key(text) for text in texts])
         return [self._unpack(raw) for raw in raw_values]
 
-    def set_many(
-        self, texts: Sequence[str], vectors: Sequence[Sequence[float]]
-    ) -> None:
+    def set_many(self, texts: Sequence[str], vectors: Sequence[Sequence[float]]) -> None:
         """Caches the vector of each text.
 
         Raises:
@@ -66,15 +64,11 @@ class VectorCache:
         items: dict[str, bytes] = {}
         for text, vector in zip(texts, vectors, strict=True):
             if len(vector) != self.dimensions:
-                raise ValueError(
-                    f"expected a {self.dimensions}-dimensional vector, got {len(vector)}"
-                )
+                raise ValueError(f"expected a {self.dimensions}-dimensional vector, got {len(vector)}")
             items[self.build_key(text)] = struct.pack(self._format, *vector)
         self.store.set_many(items)
 
-    def embed_documents(
-        self, embedder: BaseEmbedder, texts: Sequence[str]
-    ) -> list[list[float]]:
+    def embed_documents(self, embedder: BaseEmbedder, texts: Sequence[str]) -> list[list[float]]:
         """Embeds documents, sending only the texts missing from the cache.
 
         Each distinct missing text is embedded once, then cached.
@@ -113,9 +107,7 @@ class VectorCache:
 
         if missing:
             missing_texts = list(missing)
-            new_vectors = [
-                list(vector) for vector in embedder.embed_documents(missing_texts)
-            ]
+            new_vectors = [list(vector) for vector in embedder.embed_documents(missing_texts)]
             self.set_many(missing_texts, new_vectors)
             for text, vector in zip(missing_texts, new_vectors, strict=True):
                 for index in missing[text]:
