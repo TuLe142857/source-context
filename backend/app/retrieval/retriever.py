@@ -1,7 +1,7 @@
 """CodeRetriever service class for top-k natural language semantic code search."""
 
-from dataclasses import dataclass
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from qdrant_client import QdrantClient

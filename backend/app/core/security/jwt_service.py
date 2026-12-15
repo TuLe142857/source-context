@@ -6,9 +6,9 @@ This module only signs and checks tokens. Whether a token was revoked
 """
 
 import dataclasses
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Literal
-import uuid
 
 import jwt
 

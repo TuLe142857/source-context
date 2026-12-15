@@ -1,7 +1,8 @@
+import re
 from abc import ABC, abstractmethod
 from pathlib import Path
-import re
 
+from app.embedding.utils import EnrichedNodeData
 from app.engine.parser.uast import (
     ContainerNode,
     FunctionNode,
@@ -9,7 +10,6 @@ from app.engine.parser.uast import (
     UASTNode,
     VariableNode,
 )
-from app.embedding.utils import EnrichedNodeData
 
 # Common non-semantic code stopwords to filter out from identifiers
 NOISE_STOPWORDS = frozenset(

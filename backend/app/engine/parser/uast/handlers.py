@@ -7,11 +7,11 @@ from .build_context import BuildContext
 from .node_builder import UASTNodeBuilder
 from .types import (
     CaptureType,
-    is_type_def_capture,
-    is_function_like_capture,
-    is_variable_like_capture,
     is_definition_capture,
     is_dependency_capture,
+    is_function_like_capture,
+    is_type_def_capture,
+    is_variable_like_capture,
 )
 
 

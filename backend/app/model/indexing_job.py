@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     DateTime,
-    Enum as SQLEnum,
     ForeignKey,
     Index,
     String,
@@ -13,10 +12,14 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy import (
+    Enum as SQLEnum,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .base import Base
 from app.enums import IndexingJobStatus
+
+from .base import Base
 
 if TYPE_CHECKING:
     from app.model.repository import Repository

@@ -5,10 +5,11 @@ from pathlib import Path
 
 from redis import Redis, RedisError
 
-from .base import CodeEnricher
-from app.engine.parser.uast import UASTNode
 from app.embedding.utils import EnrichedNodeData
+from app.engine.parser.uast import UASTNode
 from app.integrations.llm import BaseLLMClient
+
+from .base import CodeEnricher
 
 logger = logging.getLogger(__name__)
 

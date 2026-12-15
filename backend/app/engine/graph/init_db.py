@@ -1,6 +1,7 @@
 """Neo4j database initialization and schema constraint management."""
 
 import logging
+
 from neomodel import db
 
 logger = logging.getLogger(__name__)

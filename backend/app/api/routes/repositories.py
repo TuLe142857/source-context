@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.deps import RepositoryServiceDep
-from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
 from app.core import ErrorCode
 from app.enums import RepositoryIndexStatus
 from app.schemas.repository import (

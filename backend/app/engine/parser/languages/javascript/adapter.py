@@ -14,7 +14,6 @@ from app.engine.parser.uast import (
     UASTNodeBuilder,
 )
 
-
 _PENDING_DOC_KEY = "javascript.pending_doc"
 
 _FUNCTION_VALUE_NODE_TYPES = {

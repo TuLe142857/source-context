@@ -4,9 +4,7 @@ from functools import lru_cache
 
 from app.engine.parser.language_registry import LanguageRegistry
 
-from . import javascript
-from . import python
-from . import typescript
+from . import javascript, python, typescript
 
 
 @lru_cache

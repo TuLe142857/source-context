@@ -5,6 +5,7 @@ without exposing credentials across users or workspace members.
 """
 
 import logging
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 

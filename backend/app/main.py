@@ -1,31 +1,28 @@
 """FastAPI application entry point."""
 
+import inspect
+import logging
+import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-import logging
+from typing import Any, Awaitable, Callable
 
 from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.router import api_router, mcp_router, health_router
 from app.api.exception_handlers import register_exception_handlers
+from app.api.router import api_router, health_router, mcp_router
+from app.core.config import settings
 from app.core.logging import configure_logging
+from app.engine.graph.init_db import ensure_neo4j_schema
 from app.infra.postgres import database
 from app.infra.qdrant import get_qdrant_client
 from app.infra.redis import get_redis_async_client
-from app.infra.s3 import get_s3_client, ensure_bucket
+from app.infra.s3 import ensure_bucket, get_s3_client
 from app.model.base import init_db
 
-
-import inspect
-from typing import Callable, Awaitable, Any
-import time
-from app.core.config import settings
-from app.engine.graph.init_db import ensure_neo4j_schema
-
 from .worker import celery_worker  # noqa: F401
-
 
 logger = logging.getLogger(__name__)
 

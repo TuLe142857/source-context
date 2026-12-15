@@ -3,8 +3,9 @@ import logging
 import struct
 from typing import Sequence, cast
 
-from .store import CacheStore
 from app.integrations.embedding import BaseEmbedder
+
+from .store import CacheStore
 
 logger = logging.getLogger(__name__)
 

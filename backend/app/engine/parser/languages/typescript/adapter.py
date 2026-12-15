@@ -1,19 +1,19 @@
 """Tree-sitter adapters and semantic handlers for TypeScript and TSX."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
-import re
 
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Query
 
 from app.engine.parser.languages.javascript.adapter import (
-    apply_decorators,
     JavaScriptAttributeCaptureHandler,
     JavaScriptCallCaptureHandler,
     JavaScriptDefinitionCaptureHandler,
     JavaScriptDependencyCaptureHandler,
     JavaScriptMetadataCaptureHandler,
+    apply_decorators,
 )
 from app.engine.parser.uast import (
     BaseNodeCaptureHandler,
@@ -21,7 +21,6 @@ from app.engine.parser.uast import (
     LanguageAdapter,
     UASTNodeBuilder,
 )
-
 
 _FUNCTION_VALUE_NODE_TYPES = {
     "arrow_function",

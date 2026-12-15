@@ -2,11 +2,13 @@
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Enum as SQLEnum, ForeignKey, String, UniqueConstraint
+from sqlalchemy import Enum as SQLEnum
+from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .base import Base
 from app.domain.source_file import SourceLanguage
+
+from .base import Base
 
 if TYPE_CHECKING:
     from app.model.repository import Repository

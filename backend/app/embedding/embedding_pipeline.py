@@ -1,13 +1,12 @@
 import logging
 from pathlib import Path
 
-from app.infra.qdrant import QdrantVectorStore
-from app.embedding.utils import EnrichedNodeData, chunk_list
-
-from app.engine.parser.uast import UASTNode
-from app.integrations.embedding import BaseEmbedder
-from app.embedding.code_enricher import CodeEnricher
 from app.embedding.cache import VectorCache
+from app.embedding.code_enricher import CodeEnricher
+from app.embedding.utils import EnrichedNodeData, chunk_list
+from app.engine.parser.uast import UASTNode
+from app.infra.qdrant import QdrantVectorStore
+from app.integrations.embedding import BaseEmbedder
 
 # Setup logger for pipeline execution
 logger = logging.getLogger(__name__)

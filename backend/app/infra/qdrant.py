@@ -1,8 +1,8 @@
 """Qdrant client singleton factory and vector store management module."""
 
-from functools import lru_cache
 import logging
 import uuid
+from functools import lru_cache
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams

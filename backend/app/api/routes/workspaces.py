@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
-from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.api.deps import WorkspaceServiceDep
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
 from app.core import ErrorCode
 from app.schemas.workspace import (
     AddMemberRequest,
@@ -8,7 +9,6 @@ from app.schemas.workspace import (
     MemberResponse,
     WorkspaceResponse,
 )
-from app.api.deps import WorkspaceServiceDep
 
 router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
 

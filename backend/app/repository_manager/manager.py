@@ -5,15 +5,15 @@ inspect authorized repositories, fetch branch metadata, clone or download privat
 and download sources.
 """
 
-from collections.abc import Sequence
-from datetime import datetime
 import logging
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Sequence
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 

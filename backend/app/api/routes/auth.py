@@ -14,7 +14,7 @@ from app.api.deps import (
     CurrentUser,
     RefreshTokenCookie,
 )
-from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
 from app.core import AppException, ErrorCode
 from app.core.config import settings
 from app.schemas.auth import (

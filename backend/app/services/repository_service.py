@@ -35,11 +35,11 @@ from app.services.index_status import (
     get_project_index_status,
     get_repository_index_states,
 )
-from app.services.workspace_service import touch_workspace
 from app.services.indexing_service import (
     IndexingRejectedError,
     enqueue_repository_index,
 )
+from app.services.workspace_service import touch_workspace
 from app.util.git_util import fetch_remote_branches_via_git, get_latest_commit_hash
 
 logger = logging.getLogger(__name__)

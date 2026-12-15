@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, GitHubAppServiceDep
-from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
 from app.core import AppException, ErrorCode
 from app.core.config import settings
 from app.schemas.webhook import (

@@ -1,34 +1,35 @@
 import asyncio
 import logging
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any
-from celery import shared_task  # type: ignore[import-untyped]
 
+from celery import shared_task  # type: ignore[import-untyped]
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
 from app.embedding.cache import get_vector_cache
 from app.embedding.code_enricher import get_code_enricher
-from app.integrations.embedding import get_embeder
-from app.infra.qdrant import QdrantVectorStore
-from app.core.config import settings
-from app.infra.postgres import database
 from app.embedding.embedding_pipeline import embedding_uast_batch
-from app.embedding.utils import extract_summarizable_nodes, EnrichedNodeData
-from app.enums import IndexingJobStatus
+from app.embedding.utils import EnrichedNodeData, extract_summarizable_nodes
 from app.engine.api_map import build_api_map_for_project, link_api_map
 from app.engine.graph import build_call_graph_for_project, save_file_node
 from app.engine.graph.model import ProjectNodeModel
-from app.model.indexing_job import IndexingJob
-from app.model.project import Project
-from app.model.repository import Repository
-from app.util.repository_path import repository_source_path
 from app.engine.parser import UnsupportedLanguageError
 from app.engine.parser.languages import get_language_registry
 from app.engine.parser.uast import UASTNode
-from app.repository_manager import RepositoryManager
-from app.engine.scip.proto import scip_pb2
 from app.engine.scip.indexer.sandbox import get_scip_sandbox_registry
+from app.engine.scip.proto import scip_pb2
+from app.enums import IndexingJobStatus
+from app.infra.postgres import database
+from app.infra.qdrant import QdrantVectorStore
+from app.integrations.embedding import get_embeder
+from app.model.indexing_job import IndexingJob
+from app.model.project import Project
+from app.model.repository import Repository
+from app.repository_manager import RepositoryManager
+from app.util.repository_path import repository_source_path
 
 logger = logging.getLogger(__name__)
 

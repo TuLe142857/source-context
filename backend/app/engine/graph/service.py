@@ -1,5 +1,5 @@
-from concurrent.futures import ThreadPoolExecutor
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, cast
 
 from botocore.exceptions import BotoCoreError, ClientError

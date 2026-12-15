@@ -1,9 +1,9 @@
 from fastapi import APIRouter
 
-from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.api.deps import PatServiceDep
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
 from app.core import ErrorCode
 from app.schemas.pat import PATCreateRequest, PATCreateResponse, PATResponse
-from app.api.deps import PatServiceDep
 
 router = APIRouter(prefix="/user/tokens", tags=["Personal Access Tokens (API Keys)"])
 

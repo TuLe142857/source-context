@@ -15,7 +15,6 @@ from app.engine.parser.uast import (
     UASTNodeBuilder,
 )
 
-
 _PENDING_DECORATORS_KEY = "python.pending_decorators"
 
 
