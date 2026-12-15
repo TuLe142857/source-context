@@ -100,7 +100,7 @@ class VectorCache:
 
         # Indexes of each distinct text missing from the cache, in first-seen order
         missing: dict[str, list[int]] = {}
-        for index, (text, vector) in enumerate(zip(texts, vectors)):
+        for index, (text, vector) in enumerate(zip(texts, vectors, strict=True)):
             if vector is None:
                 missing.setdefault(text, []).append(index)
 

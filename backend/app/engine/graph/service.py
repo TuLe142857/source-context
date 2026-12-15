@@ -363,7 +363,7 @@ class GraphService:
         rows, cols = db.cypher_query(cypher, {"node_ids": node_ids})
         meta_by_id: dict[str, dict[str, Any]] = {}
         for row in rows:
-            record = dict(zip(cols, row))
+            record = dict(zip(cols, row, strict=True))
             nid = record.get("node_id")
             if nid:
                 meta_by_id[str(nid)] = record
@@ -753,7 +753,7 @@ class GraphService:
 
         seen_ids: set[str] = set()
         for row in rows:
-            record = dict(zip(cols, row))
+            record = dict(zip(cols, row, strict=True))
             caller_id = record.get("caller_id")
             if not caller_id or caller_id == target_node.uid or caller_id in seen_ids:
                 continue
@@ -1020,7 +1020,7 @@ class GraphService:
 
         seen_ids: set[str] = set()
         for row in rows:
-            record = dict(zip(cols, row))
+            record = dict(zip(cols, row, strict=True))
             callee_id = record.get("callee_id")
             if not callee_id or callee_id == target_node.uid or callee_id in seen_ids:
                 continue
@@ -1199,7 +1199,7 @@ class GraphService:
         grouped: dict[str, list[dict[str, Any]]] = {}
         seen_pairs: set[tuple[str, str]] = set()
         for row in rows:
-            record = dict(zip(cols, row))
+            record = dict(zip(cols, row, strict=True))
             src_uid = record.get("src_uid")
             neighbor_id = record.get("neighbor_id")
             if not src_uid or not neighbor_id or neighbor_id == src_uid:

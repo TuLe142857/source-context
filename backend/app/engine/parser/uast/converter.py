@@ -61,7 +61,7 @@ class BaseUASTConverter(UASTConverter):
                     captures_map[node.id] = list()
                 captures_map[node.id].append(capture_name)
         # sort by priority
-        for node_id, captures_name in captures_map.items():
+        for captures_name in captures_map.values():
             captures_name.sort(key=self.adapter.get_capture_priorities)
 
         root_builder = UASTNodeBuilder.from_ts_node(ts_root, "container.file")
