@@ -113,11 +113,11 @@ class SCIPSandbox:
                 )
             ]
 
+            command = self.command_builder(f"/sandbox/projects/{project_path}", "/sandbox/output/index.scip")
+
             container = docker_client.containers.run(
                 image=image_tag,
-                command=self.command_builder(
-                    f"/sandbox/projects/{project_path}", "/sandbox/output/index.scip"
-                ),
+                command=command,
                 mounts=mounts,
                 detach=True,
                 working_dir=f"/sandbox/projects/{project_path}",
@@ -126,9 +126,7 @@ class SCIPSandbox:
             result = container.wait()
             status_code = result.get("StatusCode", -1)
             if status_code != 0:
-                raise RuntimeError(
-                    f"Container run failed. Command={self.command_builder(f'/sandbox/projects/{project_path}', '/sandbox/output/index.scip')} Logs={container.logs()}"
-                )
+                raise RuntimeError(f"Container run failed. Command={command} Logs={container.logs()}")
 
             index_bytes = self.read_file_in_container(
                 container, "/sandbox/output/index.scip"

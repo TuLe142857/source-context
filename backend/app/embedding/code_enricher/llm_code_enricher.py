@@ -23,9 +23,11 @@ class LLMCodeEnricher(CodeEnricher):
     # Same text as the old pipeline, including the missing space after "bullet points."
     SYSTEM_PROMPT = (
         "You are a code intelligence expert. "
-        "Analyze the provided code construct and produce a concise, specific 2-3 sentence summary of its exact behavior and operations. "
+        "Analyze the provided code construct and produce a concise, specific 2-3 sentence "
+        "summary of its exact behavior and operations. "
         "Do NOT use generic filler words, template headings, meta-labels, or bullet points."
-        "Clearly describe the purpose and functionality of each function. Avoid generic summaries such as 'Implement {function_name}' under all circumstances."
+        "Clearly describe the purpose and functionality of each function. Avoid generic "
+        "summaries such as 'Implement {function_name}' under all circumstances."
     )
 
     USER_PROMPT_TEMPLATE = """Summarize the following code construct in 2-3 direct sentences:
@@ -40,8 +42,10 @@ Source Code:
 ```
 
 STRICT REQUIREMENTS:
-1. Explain what this construct specifically does, its key inputs/outputs, and core operations (e.g. database query, authorization check, data transformation).
-2. DO NOT use generic phrases like 'implements business logic', 'processes input parameters', 'executes operations', or 'manages response data'.
+1. Explain what this construct specifically does, its key inputs/outputs, and core operations \
+(e.g. database query, authorization check, data transformation).
+2. DO NOT use generic phrases like 'implements business logic', 'processes input parameters', \
+'executes operations', or 'manages response data'.
 3. DO NOT include section titles or labels (e.g., 'Core Purpose:', 'Workflow:', '1.', '2.').
 4. Output ONLY the plain summary text.
 """

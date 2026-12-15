@@ -1,4 +1,4 @@
-"""Utility functions for UAST node source extraction, signature extraction, identifier parsing, and structured embedding formatting."""
+"""Extract UAST source, signatures, and identifiers, and format structured embeddings."""
 
 import re
 from collections.abc import Iterator
