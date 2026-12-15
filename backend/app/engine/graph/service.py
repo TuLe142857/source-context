@@ -331,6 +331,76 @@ class GraphService:
             return None
         return source_bytes[node.start_byte : node.end_byte].decode("utf-8")
 
+    def get_nodes_source_metadata(
+        self, node_ids: list[str]
+    ) -> dict[str, dict[str, Any]]:
+        """Batch-fetch file location, byte spans, and S3 keys for candidate node UIDs.
+
+        Args:
+            node_ids (list[str]): Candidate UAST node UIDs.
+
+        Returns:
+            dict[str, dict[str, Any]]: Mapping from node UID to metadata dictionary
+                containing ``node_id``, ``file_id``, ``start_byte``, ``end_byte``,
+                ``start_row``, ``end_row``, ``file_path``, and ``source_code_key``.
+        """
+        if not node_ids:
+            return {}
+        cypher = """
+        UNWIND $node_ids AS uid
+        MATCH (n:Node {uid: uid})
+        OPTIONAL MATCH (f:File {uid: n.file_node_uid})
+        RETURN
+            n.uid AS node_id,
+            n.file_node_uid AS file_id,
+            n.start_byte AS start_byte,
+            n.end_byte AS end_byte,
+            n.start_row AS start_row,
+            n.end_row AS end_row,
+            f.relative_path AS file_path,
+            f.source_code_key AS source_code_key
+        """
+        rows, cols = db.cypher_query(cypher, {"node_ids": node_ids})
+        meta_by_id: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            record = dict(zip(cols, row))
+            nid = record.get("node_id")
+            if nid:
+                meta_by_id[str(nid)] = record
+        return meta_by_id
+
+    def read_nodes_raw_code(self, nodes_meta: list[dict[str, Any]]) -> dict[str, str]:
+        """Batch-fetch and slice raw source code from S3 for selected node metadata records.
+
+        Args:
+            nodes_meta (list[dict[str, Any]]): Metadata dicts returned by
+                ``get_nodes_source_metadata``.
+
+        Returns:
+            dict[str, str]: Mapping from node UID to decoded raw source code.
+        """
+        s3_keys: set[str] = {
+            key
+            for meta in nodes_meta
+            if isinstance((key := meta.get("source_code_key")), str) and key
+        }
+        file_blobs = self._read_s3_files(s3_keys)
+        result: dict[str, str] = {}
+        for meta in nodes_meta:
+            nid = meta.get("node_id")
+            if not nid:
+                continue
+            source_key = meta.get("source_code_key")
+            source_bytes = (
+                file_blobs.get(source_key) if isinstance(source_key, str) else None
+            )
+            result[str(nid)] = self._slice_source_code(
+                source_bytes,
+                meta.get("start_byte"),
+                meta.get("end_byte"),
+            )
+        return result
+
     def find_usage(self, node_id: str) -> list[dict] | None:
         """
         Find nodes that reference to this node

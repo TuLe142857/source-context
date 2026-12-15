@@ -8,3 +8,17 @@ class VectorSearchRequest(BaseModel):
         default=False,
         description="Whether to include test files and test functions in search results.",
     )
+
+
+class VectorSearchResult(BaseModel):
+    """Compact semantic code search result with raw source code."""
+
+    node_id: str
+    name: str
+    kind: str
+    file_path: str
+    start_row: int | None = None
+    end_row: int | None = None
+    repository_id: int | None = None
+    score: float
+    raw_code: str = ""

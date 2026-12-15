@@ -19,7 +19,7 @@ conditions:
     use_mcp: true
     system_hint: >-
       Use source-context MCP tools directly and minimize redundant calls:
-      1. Concept/behavior discovery: start with `search_code_snippets`.
+      1. Concept/behavior discovery: start with `search_in_repository` (or `search_in_workspace`).
       2. Direct callers/callees: use `get_callers` / `get_callees` (pass `include_target_code=False` if target code is already known).
       3. Multi-level call chains: use `get_call_hierarchy` (already excludes tests and includes `call=[...]` lines and `api=...` routes); trust its tree without re-calling `get_callers` on every hop.
       4. Use `get_file_content` with `line_start`/`line_end` only for missing module-level definitions.

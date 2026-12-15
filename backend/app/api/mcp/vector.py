@@ -1,17 +1,16 @@
 from fastapi import APIRouter
 
 from app.api.deps import VectorServiceDep
-from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
 from app.core import ErrorCode
-from app.retrieval.retriever import QueryResult
-from app.schemas.vector import VectorSearchRequest
+from app.schemas.vector import VectorSearchRequest, VectorSearchResult
 
 router = APIRouter(prefix="/vector", tags=["Vector"])
 
 
 @router.post(
     "/search/repositories/{repository_id}",
-    response_model=ResponseSuccessSchema[list[QueryResult]],
+    response_model=ResponseSuccessSchema[list[VectorSearchResult]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
         ErrorCode.FORBIDDEN,
@@ -31,12 +30,12 @@ async def search_repository(
         top_k=request.top_k,
         include_tests=request.include_tests,
     )
-    return APIResponse.ok(data=results)
+    return APIResponse.ok(data=[item.model_dump(exclude_none=True) for item in results])
 
 
 @router.post(
     "/search/workspaces/{workspace_id}",
-    response_model=ResponseSuccessSchema[list[QueryResult]],
+    response_model=ResponseSuccessSchema[list[VectorSearchResult]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
         ErrorCode.FORBIDDEN,
@@ -56,4 +55,4 @@ async def search_workspace(
         top_k=request.top_k,
         include_tests=request.include_tests,
     )
-    return APIResponse.ok(data=results)
+    return APIResponse.ok(data=[item.model_dump(exclude_none=True) for item in results])

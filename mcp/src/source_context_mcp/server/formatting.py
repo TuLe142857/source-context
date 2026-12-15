@@ -319,10 +319,10 @@ def format_call_hierarchy_response(data: Any) -> str:
 
 
 def format_code_search_results(results: Any) -> str:
-    """Format semantic code search results with snippets into compact Markdown.
+    """Format semantic code search results with raw source code into compact Markdown.
 
     Args:
-        results (Any): List of result dicts containing ``code_snippet`` and symbol metadata.
+        results (Any): List of result dicts containing ``raw_code`` and symbol metadata.
 
     Returns:
         str: Compact Markdown output, or minified JSON fallback if unexpected shape.
@@ -339,17 +339,20 @@ def format_code_search_results(results: Any) -> str:
             continue
         name = item.get("name") or "<anonymous>"
         kind = item.get("kind")
-        file_path = item.get("file_path")
-        loc_bits = [bit for bit in (kind, file_path) if bit]
+        loc = _format_loc(item.get("file_path"), item.get("start_row"), item.get("end_row"))
+        loc_bits = [bit for bit in (kind, loc) if bit]
         loc_part = f" ({', '.join(str(b) for b in loc_bits)})" if loc_bits else ""
         meta: list[str] = []
+        if item.get("repository_id") is not None:
+            meta.append(f"repo={item['repository_id']}")
         if item.get("score") is not None:
             meta.append(f"score={item['score']}")
         if item.get("node_id"):
             meta.append(f"node_id={item['node_id']}")
         meta_part = f" [{', '.join(meta)}]" if meta else ""
         lines.append(f"{idx}. {name}{loc_part}{meta_part}")
-        _append_code_block(lines, str(item.get("code_snippet") or ""))
+        code = str(item.get("raw_code") or item.get("code_snippet") or "")
+        _append_code_block(lines, code)
 
     return "\n".join(lines)
 

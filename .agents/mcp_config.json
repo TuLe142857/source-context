@@ -51,17 +51,11 @@
                 "list_resources": {
                     "eager": false
                 },
-                "search_code_snippets": {
+                "search_in_repository": {
                     "eager": true
                 },
-                "search_in_repository": {
-                    "eager": false
-                },
                 "search_in_workspace": {
-                    "eager": false
-                },
-                "search_symbols_metadata": {
-                    "eager": false
+                    "eager": true
                 }
             }
         }
