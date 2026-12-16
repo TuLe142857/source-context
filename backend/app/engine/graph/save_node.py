@@ -1,6 +1,11 @@
-import hashlib
+"""Persist one complete file and its ordered hierarchy in one graph transaction."""
+
 import io
+from collections import defaultdict
+from collections.abc import Iterator
+from itertools import batched
 from pathlib import Path
+from typing import Any
 
 from neomodel import db
 
@@ -11,19 +16,14 @@ from app.engine.parser.uast import (
 )
 from app.infra.s3 import get_s3_client
 
+from .files import build_source_code_key
 from .model import (
     FileNodeModel,
     ProjectNodeModel,
-    UASTNodeModel,
     get_model_cls_for_uast_node,
 )
 
 SOURCE_CODE_CONTENT_TYPE = "text/plain; charset=utf-8"
-
-
-def _build_source_code_key(source_bytes: bytes) -> str:
-    """Return the S3 key ``source_code_file/sha256/<hex>`` of the source bytes."""
-    return f"source_code_file/sha256/{hashlib.sha256(source_bytes).hexdigest()}"
 
 
 def save_file_node(
@@ -53,7 +53,7 @@ def save_file_node(
         raise ValueError(f"build_graph_for_file expects a container node with kind='file', got kind={uast_root.kind!r}")
 
     if (source_bytes is not None) and (len(source_bytes) > 0):
-        source_code_key = _build_source_code_key(source_bytes)
+        source_code_key = build_source_code_key(source_bytes)
 
         source_byte_io = io.BytesIO(source_bytes)
         s3_client = get_s3_client()
@@ -76,32 +76,56 @@ def save_file_node(
             source_code_key=source_code_key,
         ).save()
         project_node.files.connect(file_node)
-        for child in uast_root.children:
-            child_node = _build_node_tree(child, file_node.uid)
-            file_node.children.connect(child_node)
+        for batch in batched(enumerate(iter_nodes(uast_root)), 500):
+            _save_batch(file_node.uid, batch)
 
     return file_node
 
 
-def _build_node_tree(node: UASTNode, file_node_uid: str) -> UASTNodeModel:
-    """Recursively convert and save `node` and all of its descendants.
+def iter_nodes(root: UASTNode) -> Iterator[tuple[UASTNode, str]]:
+    """Yield declarations in preorder with their file or parent node UID."""
+    for child in root.children:
+        yield child, root.id
+        yield from iter_nodes(child)
 
-    Args:
-        node: The UAST node to convert.
 
-    Returns:
-        The persisted model for `node`, already connected via `CHILDREN` to the
-        (already persisted) models of its children.
-    """
-    model_cls = get_model_cls_for_uast_node(node)
-    node_model: UASTNodeModel = model_cls.from_uast(node)
-    node_model.file_node_uid = file_node_uid
-    if node_model.name is not None and len(node_model.name) > 500:
-        node_model.name = node_model.name[:500]
-    node_model.save()
+def _write(query: str, rows: list[dict[str, Any]]) -> None:
+    result, _ = db.cypher_query(query, {"rows": rows})
+    if result != [[len(rows)]]:
+        raise RuntimeError(f"Expected {len(rows)} graph writes, got {result}")
 
-    for child in node.children:
-        child_model = _build_node_tree(child, file_node_uid)
-        node_model.children.connect(child_model)
 
-    return node_model
+def _save_batch(file_uid: str, batch: tuple[tuple[int, tuple[UASTNode, str]], ...]) -> None:
+    """Create typed nodes before linking children to parents in this or an earlier batch."""
+    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    declarations: list[dict[str, Any]] = []
+    children: list[dict[str, Any]] = []
+    for ordinal, (node, parent) in batch:
+        model = get_model_cls_for_uast_node(node)
+        properties = model.extract_kwargs(node)
+        properties["file_node_uid"] = file_uid
+        labels = ":".join(model.inherited_labels())
+        groups[labels].append(model.deflate(properties, skip_empty=True))
+        edges = declarations if parent == file_uid else children
+        edges.append({"parent": parent, "child": node.id, "ordinal": ordinal})
+
+    for labels, rows in groups.items():
+        _write(f"UNWIND $rows AS row CREATE (n:{labels}) SET n = row RETURN count(n)", rows)
+    if declarations:
+        _write(
+            """
+            UNWIND $rows AS row
+            MATCH (f:File {uid: row.parent}), (child:Node {uid: row.child})
+            CREATE (f)-[:DECLARE {ordinal: row.ordinal}]->(child) RETURN count(child)
+        """,
+            declarations,
+        )
+    if children:
+        _write(
+            """
+            UNWIND $rows AS row
+            MATCH (parent:Node {uid: row.parent}), (child:Node {uid: row.child})
+            CREATE (parent)-[:PARENT_OF {ordinal: row.ordinal}]->(child) RETURN count(child)
+        """,
+            children,
+        )

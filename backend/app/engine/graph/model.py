@@ -17,7 +17,6 @@ from neomodel import (
 )
 
 import app.infra.neo4j  # noqa: F401  (connects neomodel to the shared driver)
-from app.embedding.utils import extract_node_signature
 from app.engine.parser.uast import (
     AttributeAccessNode,
     CallNode,
@@ -30,6 +29,7 @@ from app.engine.parser.uast import (
     UASTNode,
     VariableNode,
 )
+from app.engine.parser.uast.signature import extract_node_signature
 
 
 class ProjectNodeModel(StructuredNode):

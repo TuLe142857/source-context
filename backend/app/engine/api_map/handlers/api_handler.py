@@ -10,7 +10,10 @@ from typing import TYPE_CHECKING, Any, Literal
 from app.engine.graph.model import ApiCallNodeModel, ApiEndpointNodeModel, ApiNodeModel
 
 if TYPE_CHECKING:
+    from tree_sitter import Tree
+
     from app.engine.api_map.context import ApiMapContext
+    from app.engine.parser.uast import UASTNode
 
 API_KIND = Literal["rest", "sse", "websocket", "grpc", "graphql"]
 
@@ -63,6 +66,10 @@ class ApiHandler(ABC):
     """Interface for detecting APIs and matching calls within a protocol."""
 
     kind: API_KIND
+
+    @abstractmethod
+    def collect_syntax(self, tree: Tree, root: UASTNode, path: str) -> None:
+        """Attach optional detector facts while parsing a single file."""
 
     @abstractmethod
     def detect_api(self, ctx: ApiMapContext, paths: list[str]) -> list[Detection]:

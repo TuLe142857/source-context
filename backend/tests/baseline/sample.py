@@ -50,9 +50,15 @@ export function View() {
 }
 
 
-def checkout(root: Path, changed: bool, scale: int = 1) -> str:
+def checkout(root: Path, changed: bool, scale: int = 1, padding: int = 0) -> str:
     """Commit a reproducible revision using only local files."""
     files = FILES.copy()
+    if padding:
+        if scale <= 1 or not 0 <= padding <= 900_000:
+            raise ValueError("Use padding up to 900000 bytes with a scaled clean fixture")
+        for name in files:
+            if name.endswith((".py", ".js", ".ts", ".tsx")):
+                files[name] += ("#" if name.endswith(".py") else "//") + "a" * padding + "\n"
     if changed:
         files["server/main.py"] = files["server/main.py"].replace("from routes", "from handlers")
         files["server/handlers.py"] = files.pop("server/routes.py").split('@router.get("/old")')[0]

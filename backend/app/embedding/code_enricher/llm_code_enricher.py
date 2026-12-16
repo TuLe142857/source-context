@@ -1,12 +1,12 @@
+"""LLM-backed summaries for stored code definitions."""
+
 import hashlib
 import logging
 from datetime import timedelta
-from pathlib import Path
 
 from redis import Redis, RedisError
 
 from app.embedding.utils import EnrichedNodeData
-from app.engine.parser.uast import UASTNode
 from app.integrations.llm import BaseLLMClient
 
 from .base import CodeEnricher
@@ -75,48 +75,20 @@ STRICT REQUIREMENTS:
             Redis.from_url(redis_cache_url, decode_responses=True) if redis_cache_url is not None else None
         )
 
-    def enrich_node(
-        self,
-        source_node: UASTNode,
-        target_node: UASTNode,
-        file_path: Path | str,
-        workspace_id: int,
-        repo_id: int,
-    ) -> EnrichedNodeData:
-        """Builds the enriched data of a node. See CodeEnricher.enrich_node.
+    def enrich_node(self, item: EnrichedNodeData) -> None:
+        """Generate a summary and append it to the stored signature."""
+        prompt = self.build_user_prompt(item)
+        item.summary = self.get_summary(item, prompt)
+        item.formatted_embed_text = self.build_embed_text(item.signature, item.summary)
 
-        Raises:
-            LLMError: The LLM provider call failed.
-        """
-        signature = self.extract_node_signature(target_node)
-        source_code = self.extract_source_code(source_node, target_node, file_path)
-        user_prompt = self.build_user_prompt(target_node, signature, source_code)
-        summary = self.get_summary(target_node, user_prompt)
-
-        return EnrichedNodeData(
-            workspace_id=workspace_id,
-            repo_id=repo_id,
-            node_id=target_node.id,
-            node_type=target_node.node_type,
-            kind=getattr(target_node, "kind", target_node.node_type),
-            name=target_node.name or "unnamed",
-            file_path=str(file_path),
-            signature=signature,
-            source_code=source_code,
-            docstring=target_node.docstring,
-            summary=summary,
-            identifiers=self.extract_node_identifier(target_node),
-            formatted_embed_text=self.build_embed_text(signature, summary),
-        )
-
-    def get_summary(self, target_node: UASTNode, user_prompt: str) -> str:
+    def get_summary(self, target_node: EnrichedNodeData, user_prompt: str) -> str:
         """Returns the summary of a node, from the Redis cache when possible.
 
         The cache is best-effort: a Redis error is logged and the LLM is called
         instead. Empty summaries are not cached.
 
         Args:
-            target_node (UASTNode): Node to summarize.
+            target_node (EnrichedNodeData): Node to summarize.
             user_prompt (str): User prompt built by build_user_prompt.
 
         Returns:
@@ -131,7 +103,7 @@ STRICT REQUIREMENTS:
         cache_key = self.build_cache_key(user_prompt)
         try:
             cached = self.redis.getex(cache_key, ex=self.CACHE_TTL)
-            if cached is not None:
+            if isinstance(cached, str):
                 return cached
         except RedisError:
             logger.warning("Redis cache read failed for %s", cache_key, exc_info=True)
@@ -156,11 +128,11 @@ STRICT REQUIREMENTS:
         digest = hashlib.sha256(f"{self.SYSTEM_PROMPT}\0{user_prompt}".encode()).hexdigest()
         return f"llm_summary:{self.client.model}:{digest}"
 
-    def generate_summary(self, target_node: UASTNode, user_prompt: str) -> str:
+    def generate_summary(self, target_node: EnrichedNodeData, user_prompt: str) -> str:
         """Asks the LLM to summarize a node.
 
         Args:
-            target_node (UASTNode): Node to summarize, used for logging.
+            target_node (EnrichedNodeData): Node to summarize, used for logging.
             user_prompt (str): User prompt built by build_user_prompt.
 
         Returns:
@@ -181,23 +153,19 @@ STRICT REQUIREMENTS:
                 "%s returned an empty summary for node %s (%s)",
                 self.client.model,
                 target_node.name or "unnamed",
-                target_node.id,
+                target_node.node_id,
             )
         return summary
 
     @classmethod
     def build_user_prompt(
         cls,
-        target_node: UASTNode,
-        signature: str,
-        source_code: str,
+        target_node: EnrichedNodeData,
     ) -> str:
         """Builds the user prompt that asks for the summary of a node.
 
         Args:
-            target_node (UASTNode): Node to summarize.
-            signature (str): Signature of the node.
-            source_code (str): Source code of the node.
+            target_node (EnrichedNodeData): Node to summarize.
 
         Returns:
             str: User prompt, identical to the one of the old pipeline.
@@ -205,10 +173,10 @@ STRICT REQUIREMENTS:
         docstring = target_node.docstring
         return cls.USER_PROMPT_TEMPLATE.format(
             node_name=target_node.name or "Unnamed",
-            node_kind=getattr(target_node, "kind", target_node.node_type),
-            signature=signature,
+            node_kind=target_node.kind,
+            signature=target_node.signature,
             doc_info=f"\n- Docstring: {docstring}" if docstring else "",
-            source_code=source_code,
+            source_code=target_node.source_code,
         )
 
     @staticmethod

@@ -1,121 +1,100 @@
-import logging
-from pathlib import Path
+"""Enrich, embed and persist bounded batches of code definitions."""
+
+from collections.abc import Iterable
+
+from neomodel import db
 
 from app.embedding.cache import VectorCache
 from app.embedding.code_enricher import CodeEnricher
-from app.embedding.utils import EnrichedNodeData, chunk_list
-from app.engine.parser.uast import UASTNode
+from app.embedding.utils import EnrichedNodeData
 from app.infra.qdrant import QdrantVectorStore
 from app.integrations.embedding import BaseEmbedder
 
-# Setup logger for pipeline execution
-logger = logging.getLogger(__name__)
+
+def _store_batch(
+    batch: list[EnrichedNodeData],
+    embedder: BaseEmbedder,
+    vector_store: QdrantVectorStore,
+    vector_cache: VectorCache | None,
+) -> None:
+    texts = [item.formatted_embed_text or item.summary or item.signature for item in batch]
+    vectors = (
+        vector_cache.embed_documents(embedder, texts) if vector_cache is not None else embedder.embed_documents(texts)
+    )
+    try:
+        for item, vector in zip(batch, vectors, strict=True):
+            item.embedding = list(vector)
+        stored = vector_store.upsert_batch(batch, vector_size=embedder.dimensions)
+    finally:
+        for item in batch:
+            item.embedding = None
+    if stored != len(batch):
+        raise RuntimeError(f"Qdrant stored {stored}/{len(batch)} nodes of batch")
+
+    summaries = [{"uid": item.node_id, "summary": item.summary} for item in batch if item.summary]
+    if summaries:
+        rows, _ = db.cypher_query(
+            """
+            UNWIND $batch AS item
+            MATCH (n:Node {uid: item.uid})
+            SET n.summary = item.summary
+            RETURN count(n)
+        """,
+            {"batch": summaries},
+        )
+        if rows != [[len(summaries)]]:
+            raise RuntimeError("Missing nodes while storing embedding summaries")
 
 
-def embedding_uast_batch(
-    workspace_id: int,
-    repo_id: int,
-    candidate_tuples: list[tuple[UASTNode, UASTNode, Path]],
+def embed_candidates(
+    candidates: Iterable[EnrichedNodeData],
     embedder: BaseEmbedder,
     enricher: CodeEnricher,
     vector_store: QdrantVectorStore,
+    vector_cache: VectorCache | None,
     batch_size: int = 50,
-    max_nodes: int | None = None,
-    vector_cache: VectorCache | None = None,
-) -> list[list[EnrichedNodeData]]:
-    """Enriches UAST nodes, embeds them and upserts the vectors to Qdrant in batches.
+    max_bytes: int = 2 * 1024 * 1024,
+) -> int:
+    """Store one batch at a time, counting UTF-8 bytes before embedding.
 
-    Args:
-        workspace_id (int): Target workspace ID.
-        repo_id (int): Target repository ID.
-        candidate_tuples (list[tuple[UASTNode, UASTNode, Path]]): Tuples of (root_node, target_node, file_path).
-        embedder (BaseEmbedder): Client used to embed the text of each node.
-        enricher (CodeEnricher): Builds the enriched data of each node, including its summary and embedding text.
-        vector_store (QdrantVectorStore): Store the embedded nodes are upserted to.
-        batch_size (int, optional): Number of nodes embedded and upserted together. Defaults to 50.
-        max_nodes (int | None, optional): Only process the first max_nodes nodes. No limit if None or not positive.
-        vector_cache (VectorCache | None, optional): Cache of the document vectors, matching the embedder.
-            Only texts missing from it are sent to the embedder. Defaults to None, which disables the cache.
-
-    Returns:
-        list[list[EnrichedNodeData]]: Embedded node batches, all stored in Qdrant.
-
-    Raises:
-        LLMError: The enricher calls an LLM and the provider call failed.
-        EmbeddingError: The embedding provider call failed.
-        RuntimeError: Qdrant did not store every node of a batch.
-            Whatever the error, batches upserted before it are kept in Qdrant.
+    A single oversized definition is sent alone to preserve its full text.
     """
-    if not candidate_tuples:
-        return []
-
-    if max_nodes is not None and max_nodes > 0:
-        candidate_tuples = candidate_tuples[:max_nodes]
-        logger.info("Limited execution to first %d nodes.", len(candidate_tuples))
-
-    total_nodes = len(candidate_tuples)
-    total_batches = (total_nodes + batch_size - 1) // batch_size
-
-    logger.info(
-        "Starting Embedding | Embedder: %s/%s (%d dimensions) | Enricher: %s | Total Nodes: %d | Batch Size: %d",
-        embedder.provider,
-        embedder.model,
-        embedder.dimensions,
-        enricher.__class__.__name__,
-        total_nodes,
-        batch_size,
-    )
-
-    all_embedded_batches: list[list[EnrichedNodeData]] = []
-
-    for batch_idx, chunk in enumerate(chunk_list(candidate_tuples, batch_size), start=1):
-        logger.info(
-            "--- Batch %d/%d: Enriching & Embedding %d nodes ---",
-            batch_idx,
-            total_batches,
-            len(chunk),
+    if batch_size <= 0 or max_bytes <= 0:
+        raise ValueError("Batch limits must be positive")
+    batch: list[EnrichedNodeData] = []
+    total = 0
+    size = 0
+    for item in candidates:
+        enricher.enrich_node(item)
+        item.name = item.name or "unnamed"
+        item.source_code = ""  # Consumed by the enricher, absent from the Qdrant payload.
+        item_size = sum(
+            len(text.encode())
+            for text in (
+                item.node_id,
+                item.node_type,
+                item.kind,
+                item.name,
+                item.file_path,
+                item.signature,
+                item.docstring,
+                item.summary,
+                item.formatted_embed_text,
+                *item.identifiers,
+            )
+            if text
         )
-
-        # 1. Enrich: build the summary and embedding text of each node
-        enriched_batch: list[EnrichedNodeData] = []
-        for node_idx, (root_node, target_node, file_path) in enumerate(chunk, start=1):
-            logger.info(
-                "Enriching node [%d/%d] in batch %d: %s (%s)",
-                node_idx,
-                len(chunk),
-                batch_idx,
-                target_node.name or "unnamed",
-                getattr(target_node, "kind", target_node.node_type),
-            )
-            enriched_batch.append(
-                enricher.enrich_node(
-                    source_node=root_node,
-                    target_node=target_node,
-                    file_path=file_path,
-                    workspace_id=workspace_id,
-                    repo_id=repo_id,
-                )
-            )
-
-        # 2. Embed, reusing cached vectors when possible
-        embed_texts = [item.formatted_embed_text or item.summary or item.signature for item in enriched_batch]
-        vectors = (
-            vector_cache.embed_documents(embedder, embed_texts)
-            if vector_cache is not None
-            else embedder.embed_documents(embed_texts)
-        )
-        for item, vector in zip(enriched_batch, vectors, strict=True):
-            item.embedding = list(vector)
-
-        # 3. Upsert to Qdrant
-        # upsert_batch logs Qdrant errors and returns 0 instead of raising
-        upserted_count = vector_store.upsert_batch(enriched_batch, vector_size=embedder.dimensions)
-        if upserted_count != len(enriched_batch):
-            raise RuntimeError(
-                f"Qdrant stored {upserted_count}/{len(enriched_batch)} nodes of batch {batch_idx}/{total_batches}"
-            )
-
-        all_embedded_batches.append(enriched_batch)
-        logger.info("Batch %d/%d embedded and uploaded to Qdrant.", batch_idx, total_batches)
-
-    return all_embedded_batches
+        if batch and size + item_size > max_bytes:
+            _store_batch(batch, embedder, vector_store, vector_cache)
+            batch = []
+            size = 0
+        batch.append(item)
+        size += item_size
+        total += 1
+        if len(batch) >= batch_size or size >= max_bytes:
+            _store_batch(batch, embedder, vector_store, vector_cache)
+            batch = []
+            size = 0
+    if batch:
+        _store_batch(batch, embedder, vector_store, vector_cache)
+    return total

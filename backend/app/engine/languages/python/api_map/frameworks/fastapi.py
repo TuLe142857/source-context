@@ -11,14 +11,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from tree_sitter import Node
-
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.api_handler import Detection
 from app.engine.api_map.handlers.rest_api_handler import (
     RestApiHandler,
     compose_route_paths,
 )
+from app.engine.api_map.syntax import Expression
 
 from ..cst import (
     ObjectInfo,
@@ -28,7 +27,6 @@ from ..cst import (
     constructor_arg,
     evaluate,
     resolve_object,
-    scope_name,
     text,
 )
 
@@ -65,30 +63,28 @@ def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj:
     method, args = text(site["method"]), site["args"]
     routes: list[dict[str, Any]] = state.setdefault("routes", [])
 
-    if "handler" in site:  # @router.get("/x") / @router.api_route("/x", methods=[...])
-        methods = _methods(ctx, path, method, args)
-        if methods:
-            routes.append(
-                {
-                    "router": router,
-                    "methods": methods,
-                    "file": path,
-                    "rule": f"fastapi.{method}",
-                    "path": arg(args, 0, "path"),
-                    "handler": (path, site["handler"]),
-                }
-            )
-    elif method == "add_api_route":  # router.add_api_route("/x", endpoint, methods=[...])
-        endpoint = arg(args, 1, "endpoint")
-        bound = binding(ctx, path, endpoint) if endpoint is not None and endpoint.type == "identifier" else None
+    if "handler" in site or method == "add_api_route":
+        handler_path, function = path, site.get("handler")
+        if function is None:
+            endpoint = arg(args, 1, "endpoint")
+            bound = binding(ctx, path, endpoint) if endpoint is not None and endpoint.type == "identifier" else None
+            if bound is not None and bound[0] == "definition":
+                _, handler_path, function = bound
+        methods = _methods(ctx, path, "api_route" if method == "add_api_route" else method, args)
+        if not methods:
+            return
+        path_node = arg(args, 0, "path")
+        value = evaluate(ctx, path, path_node) if path_node is not None else ""
         routes.append(
             {
                 "router": router,
-                "methods": _methods(ctx, path, "api_route", args),
+                "methods": methods,
                 "file": path,
-                "rule": "fastapi.add_api_route",
-                "path": arg(args, 0, "path"),
-                "handler": (bound[1], bound[2]) if bound is not None and bound[0] == "definition" else None,
+                "rule": f"fastapi.{method}",
+                "path": value if value is not None else "{}",
+                "raw": text(path_node) if path_node is not None else None,
+                "handler": function.scope if function is not None else None,
+                "anchor": (handler_path, function.start_byte, function.end_byte) if function is not None else None,
             }
         )
     elif method in (
@@ -111,14 +107,7 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
     mounts = state.get("mounts", [])
     detections: list[Detection] = []
     for route in state.get("routes", []):
-        path_node: Node | None = route["path"]
-        value = evaluate(ctx, route["file"], path_node) if path_node is not None else ""
-        local = value if value is not None else "{}"  # "" is a valid route path: `@router.post("")`
-        handler_name, anchor = None, None
-        if route["handler"] is not None:
-            handler_path, function = route["handler"]
-            handler_name = scope_name(function)
-            anchor = (handler_path, function.start_byte, function.end_byte)
+        local = route["path"]
         for prefix, mounted in compose_route_paths(route["router"], prefixes, mounts):
             mounted = mounted or routers[route["router"]]["kind"] in APP_KINDS
             for method in route["methods"]:
@@ -127,9 +116,9 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
                     method=method,
                     path=prefix + local,
                     framework="fastapi",
-                    raw=text(path_node) if path_node is not None else None,
+                    raw=route["raw"],
                     file=route["file"],
-                    handler_name=handler_name,
+                    handler_name=route["handler"],
                     detector="framework",
                     rule=route["rule"],
                     confidence=CONFIDENCE if mounted else UNMOUNTED_CONFIDENCE,
@@ -138,11 +127,11 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
                     prefix=prefix,
                     mounted=mounted,
                 )
-                detections.append((node, anchor))
+                detections.append((node, route["anchor"]))
     return detections
 
 
-def _router(state: dict[str, Any], ctx: ApiMapContext, path: str, node: Node, obj: ObjectInfo) -> str:
+def _router(state: dict[str, Any], ctx: ApiMapContext, path: str, node: Expression, obj: ObjectInfo) -> str:
     """Register a router once, keyed by its SCIP symbol (``file:offset`` without one)."""
 
     kind, constructor, key = obj
@@ -156,7 +145,7 @@ def _router(state: dict[str, Any], ctx: ApiMapContext, path: str, node: Node, ob
     return key
 
 
-def _methods(ctx: ApiMapContext, path: str, method: str, args: Node) -> list[str]:
+def _methods(ctx: ApiMapContext, path: str, method: str, args: Expression) -> list[str]:
     if method in VERB_DECORATORS:
         return [VERB_DECORATORS[method]]
     if method != "api_route":

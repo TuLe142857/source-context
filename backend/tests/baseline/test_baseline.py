@@ -21,6 +21,7 @@ def _run(tmp_path: Path, port: int = 0) -> None:
     }
     env.update(
         ENVIRONMENT="fixture",
+        BASELINE_PADDING=os.environ.get("BASELINE_PADDING", "0"),
         SOURCE_CONTEXT_GITHUB_APP_ID="1",
         SOURCE_CONTEXT_GITHUB_APP_NAME="fixture",
         SOURCE_CONTEXT_NEO4J_HOST="127.0.0.1",
@@ -89,3 +90,20 @@ def test_utf16_call_span() -> None:
     source = FILES["web/view.tsx"].encode()
     start = source.index(b"load();")
     assert LineIndex(source).range_to_bytes(occurrence.range) == (start, start + 4)
+
+
+def test_index_file_selection() -> None:
+    """Filter ignored documents after path normalization and keep local symbols apart."""
+    from app.engine.scip.proto import scip_pb2 as scip
+    from app.engine.scip.reader.index_reader import read_index
+
+    index = scip.Index()
+    for path in ("./a.py", "lib\\b.py", "ignored.py"):
+        document = index.documents.add(relative_path=path)
+        document.occurrences.add(symbol="local 0", symbol_roles=scip.Definition, range=[0, 0, 1])
+        document.occurrences.add(symbol="local 0", range=[1, 0, 1])
+    table = read_index(index, paths={"a.py", "lib/b.py"})
+    assert set(table.definitions) == {"local 0@a.py", "local 0@lib/b.py"}
+    assert table.document_paths() == {"a.py", "lib/b.py"}
+    for path, occurrences in table.occurrences_by_document.items():
+        assert [occurrence.symbol for occurrence in occurrences] == [f"local 0@{path}"] * 2

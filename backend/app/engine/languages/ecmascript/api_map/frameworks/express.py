@@ -10,14 +10,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from tree_sitter import Node
-
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.api_handler import Anchor, Detection
 from app.engine.api_map.handlers.rest_api_handler import (
     RestApiHandler,
     compose_route_paths,
 )
+from app.engine.api_map.syntax import Expression
 
 from ..cst import (
     FUNCTION_VALUES,
@@ -28,7 +27,6 @@ from ..cst import (
     binding,
     evaluate,
     resolve_object,
-    scope_name,
     text,
     unwrap,
 )
@@ -113,8 +111,8 @@ def _add_route(
     path: str,
     router: str,
     method: str,
-    path_node: Node,
-    args: Node,
+    path_node: Expression,
+    args: Expression,
     site: Site,
 ) -> None:
     local = evaluate(ctx, path, path_node)
@@ -134,7 +132,7 @@ def _add_route(
     )
 
 
-def _handler(ctx: ApiMapContext, path: str, node: Node | None, site: Site) -> tuple[str | None, Anchor]:
+def _handler(ctx: ApiMapContext, path: str, node: Expression | None, site: Site) -> tuple[str | None, Anchor]:
     """The last handler: a named function anchors on its definition, an inline one on the call."""
 
     node = unwrap(node)
@@ -142,7 +140,7 @@ def _handler(ctx: ApiMapContext, path: str, node: Node | None, site: Site) -> tu
         bound = binding(ctx, path, node)
         if bound is not None and bound[0] == "definition":
             definition = bound[2]
-            return scope_name(definition), (
+            return definition.scope, (
                 bound[1],
                 definition.start_byte,
                 definition.end_byte,
@@ -155,7 +153,9 @@ def _handler(ctx: ApiMapContext, path: str, node: Node | None, site: Site) -> tu
     return name, (path, call.start_byte, call.end_byte)
 
 
-def _route_chain(ctx: ApiMapContext, path: str, receiver: Node) -> tuple[Node, ObjectInfo, Node] | None:
+def _route_chain(
+    ctx: ApiMapContext, path: str, receiver: Expression
+) -> tuple[Expression, ObjectInfo, Expression] | None:
     """``app.route("/x")`` behind ``.get(h).post(h)``: (router node, router object, path node)."""
 
     node = unwrap(receiver)
@@ -177,7 +177,7 @@ def _route_chain(ctx: ApiMapContext, path: str, receiver: Node) -> tuple[Node, O
     return None
 
 
-def _router(state: dict[str, Any], path: str, node: Node, obj: ObjectInfo) -> str:
+def _router(state: dict[str, Any], path: str, node: Expression, obj: ObjectInfo) -> str:
     kind, _, key = obj
     key = key or f"{path}:{node.start_byte}"
     state.setdefault("routers", {}).setdefault(key, {"kind": kind})

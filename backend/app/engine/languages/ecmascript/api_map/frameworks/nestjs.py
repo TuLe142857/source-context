@@ -10,11 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from tree_sitter import Node
-
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.api_handler import Detection
 from app.engine.api_map.handlers.rest_api_handler import RestApiHandler
+from app.engine.api_map.syntax import Expression
 
 from ..cst import (
     ObjectInfo,
@@ -23,7 +22,6 @@ from ..cst import (
     evaluate,
     object_property,
     resolve_object,
-    scope_name,
     text,
 )
 
@@ -54,8 +52,8 @@ def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj:
         return
     if "handler" not in site or obj[0] != f"{COMMON}.{method}":
         return
-    member: Node = site["handler"]
-    controller = _controller_prefix(ctx, path, member)
+    member: Expression = site["handler"]
+    controller = _controller_prefix(ctx, path, site)
     if controller is None:
         return  # a decorated method outside a controller
     route = arg(site["args"], 0)
@@ -68,7 +66,8 @@ def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj:
             "path": local if local is not None else "{}",
             "raw": text(route) if route is not None else None,
             "file": path,
-            "member": member,
+            "anchor": (path, member.start_byte, member.end_byte),
+            "handler": member.scope,
             "decorator": method,
         }
     )
@@ -79,7 +78,6 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
     detections: list[Detection] = []
     for route in state.get("routes", []):
         parts = [p.strip("/") for p in (global_prefix, route["controller"], route["path"]) if p.strip("/")]
-        member: Node = route["member"]
         node = handler.endpoint_node(
             ctx,
             method=route["method"],
@@ -87,7 +85,7 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
             framework="nestjs",
             raw=route["raw"],
             file=route["file"],
-            handler_name=scope_name(member),
+            handler_name=route["handler"],
             detector="framework",
             rule=f"nestjs.{route['decorator']}",
             confidence=CONFIDENCE,
@@ -95,28 +93,15 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
             global_prefix=global_prefix,
             local_path=route["path"],
         )
-        detections.append((node, (route["file"], member.start_byte, member.end_byte)))
+        detections.append((node, route["anchor"]))
     return detections
 
 
-def _controller_prefix(ctx: ApiMapContext, path: str, member: Node) -> str | None:
+def _controller_prefix(ctx: ApiMapContext, path: str, site: Site) -> str | None:
     """Path of the ``@Controller`` decorating the class of ``member``; ``None`` without one."""
 
-    cls: Node | None = member.parent
-    while cls is not None and cls.type not in (
-        "class_declaration",
-        "abstract_class_declaration",
-        "class",
-    ):
-        cls = cls.parent
-    if cls is None:
-        return None
-    decorators = [c for c in cls.children if c.type == "decorator"]
-    if cls.parent is not None and cls.parent.type == "export_statement":
-        decorators += [c for c in cls.parent.children if c.type == "decorator"]
-    for decorator in decorators:
-        call = decorator.named_children[0] if decorator.named_children else None
-        if call is None or call.type != "call_expression":
+    for key, call in site.items():
+        if not key.startswith("controller"):
             continue
         function = call.child_by_field_name("function")
         kind, _, _ = resolve_object(ctx, path, function)

@@ -6,25 +6,27 @@ import os
 import resource
 import sys
 import time
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
-from unittest.mock import AsyncMock, Mock
+from typing import Any, BinaryIO
+from unittest.mock import AsyncMock, Mock, patch
 
 from neomodel import db
 from qdrant_client import QdrantClient
 
 from app.embedding.code_enricher import StaticCodeEnricher
-from app.embedding.utils import extract_summarizable_nodes
+from app.embedding.graph_nodes import graph_candidates
 from app.engine.api_map import ApiMapContext, detect_apis
-from app.engine.api_map.context import walk
 from app.engine.graph import build, save_node
-from app.engine.graph.model import ApiEndpointNodeModel, UASTNodeModel, get_model_cls_for_uast_node
+from app.engine.graph import files as graph_files
+from app.engine.graph.files import FileNodes, StoredFile
+from app.engine.graph.model import ApiEndpointNodeModel, FileNodeModel, UASTNodeModel, get_model_cls_for_uast_node
 from app.engine.parser.uast import ContainerNode, UASTNode
+from app.engine.registry import ParserSpec
 from app.engine.scip.indexer.sandbox import SCIPSandbox
 from app.engine.scip.proto import scip_pb2 as scip
 from app.engine.scip.reader.index_reader import read_index
-from app.engine.scip.reader.position import LineIndex
 from app.indexing import pipeline, stages
 from app.infra.qdrant import QdrantVectorStore
 
@@ -59,37 +61,30 @@ def _key(path: str, node: Any) -> str:
     return f"{path}:{node.start_byte}-{node.end_byte}:{node.node_type}:{node.name}"
 
 
-def _snapshot(project: Path, roots: list[UASTNode], index: scip.Index) -> dict[str, Any]:
-    by_path: dict[str, UASTNode] = {str(root.path): root for root in roots if isinstance(root, ContainerNode)}
+def _snapshot(files: dict[str, StoredFile], index: scip.Index) -> dict[str, Any]:
     table = read_index(index)
-    ctx = ApiMapContext(1, project, {path: root.id for path, root in by_path.items()}, table, by_path)
-    definitions: dict[str, UASTNodeModel] = {}
-    references: list[tuple[UASTNodeModel, str]] = []
+    ctx = ApiMapContext(1, files, table)
+    definitions: dict[str, str] = {}
+    references: list[tuple[str, str]] = []
     symbols: dict[str, str] = {}
     nodes = []
     candidates = []
     enricher = StaticCodeEnricher()
-    for path, root in by_path.items():
-        models = []
-        for parent in walk(root):
-            for child in parent.children:
-                model = get_model_cls_for_uast_node(child).from_uast(child)
-                models.append(model)
-                symbols[child.id] = _key(path, child)
-                nodes.append([symbols[child.id], _key(path, parent), model.signature])
-        grouped = build._group_nodes_by_name(models)
-        occurrences = build._group_occurrences_by_name(
-            table.occurrences_by_document[path], LineIndex((project / path).read_bytes()), path
-        )
-        build._collect_definitions(grouped, occurrences, definitions)
-        build._collect_references(grouped, occurrences, references)
-        for node in extract_summarizable_nodes(root):
-            item = enricher.enrich_node(root, node, path, 1, 1)
-            candidates.append([symbols[node.id], item.signature, item.summary, item.formatted_embed_text])
+    for path, file in files.items():
+        graph = file.read_nodes()
+        for model in graph.nodes:
+            symbols[model.uid] = _key(path, model)
+            parent = graph.parents.get(model.uid)
+            parent_key = _key(path, parent) if parent else f"{path}:0-{len(file.source())}:container:{path}"
+            nodes.append([symbols[model.uid], parent_key, model.signature])
+        references.extend(build.file_references(file, table.occurrences_by_document[path], definitions))
+    for item in graph_candidates(files.values(), 1, 1):
+        enricher.enrich_node(item)
+        candidates.append([symbols[item.node_id], item.signature, item.summary, item.formatted_embed_text])
     edges = [
-        [symbols[node.uid], symbols[definitions[symbol].uid]]
-        for node, symbol in references
-        if symbol in definitions and node.uid != definitions[symbol].uid
+        [symbols[uid], symbols[definitions[symbol]]]
+        for uid, symbol in references
+        if symbol in definitions and uid != definitions[symbol]
     ]
     apis = [
         [
@@ -101,7 +96,7 @@ def _snapshot(project: Path, roots: list[UASTNode], index: scip.Index) -> dict[s
         for api, anchor in detect_apis(ctx)
     ]
     return dict(
-        files=sorted(by_path),
+        files=sorted(files),
         nodes=sorted(nodes),
         edges=sorted(edges),
         apis=sorted(apis, key=str),
@@ -110,18 +105,53 @@ def _snapshot(project: Path, roots: list[UASTNode], index: scip.Index) -> dict[s
 
 
 async def _offline(root: Path) -> None:
-    stages.ProjectNodeModel = Mock()  # type: ignore[misc]
-    stages.save_file_node = Mock()
-    for changed in (False, True):
-        checkout(root, changed)
-        for project in PROJECTS:
-            if changed and project.path == "web":
-                continue
-            roots = await stages.parse_tree_sitter_ast_stage(project.id, project.path, root)
-            snapshot = _snapshot(root / project.path, roots, _index(project.path, changed, 1))
-            name = "changed" if changed else project.path
-            expected = FIXTURES / f"{name}.json"
-            assert snapshot == json.loads(expected.read_text()), snapshot
+    from .streaming import check_capture, check_embedding, check_storage
+
+    check_storage()
+    check_embedding()
+    live: weakref.WeakValueDictionary[str, UASTNode] = weakref.WeakValueDictionary()
+    graphs: dict[str, FileNodes] = {}
+    sources: dict[str, bytes] = {}
+
+    def save(tree: UASTNode, project_id: int, source: bytes) -> FileNodeModel:
+        assert not live, "UAST retained across files"
+        assert isinstance(tree, ContainerNode)
+        live[tree.id] = tree
+        models: dict[str, UASTNodeModel] = {}
+        parents: dict[str, UASTNodeModel] = {}
+        for node, parent in save_node.iter_nodes(tree):
+            live[node.id] = node
+            model = get_model_cls_for_uast_node(node).from_uast(node)
+            model.file_node_uid = tree.id
+            model.metadata = json.loads(json.dumps(model.metadata))
+            models[node.id] = model
+            if parent != tree.id:
+                parents[node.id] = models[parent]
+        graphs[tree.id] = FileNodes(list(models.values()), parents)
+        sources[tree.id] = source
+        return FileNodeModel(uid=tree.id, relative_path=tree.path)
+
+    with (
+        patch.object(stages, "ProjectNodeModel"),
+        patch.object(stages, "save_file_node", save),
+        patch.object(StoredFile, "read_nodes", lambda file: graphs[file.uid]),
+        patch.object(StoredFile, "source", lambda file: sources[file.uid]),
+    ):
+        for changed in (False, True):
+            checkout(root, changed)
+            for project in PROJECTS:
+                if changed and project.path == "web":
+                    continue
+                files = await stages.parse_tree_sitter_ast_stage(project.id, project.path, root)
+                assert not live
+                with patch.object(ParserSpec, "parser", side_effect=AssertionError("Reparse after file save")):
+                    snapshot = _snapshot(files, _index(project.path, changed, 1))
+                name = "changed" if changed else project.path
+                expected = FIXTURES / f"{name}.json"
+                assert snapshot == json.loads(expected.read_text()), snapshot
+
+        await check_capture(root)
+        assert not live
 
 
 def _timed(stage: Any) -> Any:
@@ -189,7 +219,7 @@ def _verify_clean(store: QdrantVectorStore) -> None:
 async def _pipeline(root: Path, scale: int) -> None:
     from app.services import indexing_service
 
-    sha = checkout(root, False, scale)
+    sha = checkout(root, False, scale, padding=int(os.environ.get("BASELINE_PADDING", "0")))
     repo = SimpleNamespace(id=1, workspace_id=1)
     job = SimpleNamespace(id=101, repo_id=1, commit_sha=sha)
     session = AsyncMock()
@@ -198,7 +228,7 @@ async def _pipeline(root: Path, scale: int) -> None:
     session.get.side_effect = lambda model, uid, **kwargs: job if model is pipeline.IndexingJob else repo
     enqueue = AsyncMock(return_value=SimpleNamespace(id=103, commit_sha="next"))
     indexing_service.enqueue_repository_index = enqueue
-    counters = {"queries": 0, "uploads": 0, "batches": 0}
+    counters = {"reads": 0, "queries": 0, "uploads": 0, "downloads": 0, "batches": 0}
 
     def counted(name: str, function: Any) -> Any:
         def call(*args: Any, **kwargs: Any) -> Any:
@@ -208,7 +238,16 @@ async def _pipeline(root: Path, scale: int) -> None:
         return call
 
     db.cypher_query = counted("queries", db.cypher_query)  # type: ignore[method-assign]
-    s3 = SimpleNamespace(upload_fileobj=counted("uploads", lambda **kwargs: None))
+    objects = root / ".fixture-s3"
+    objects.mkdir()
+
+    def upload(Fileobj: BinaryIO, Key: str, **kwargs: Any) -> None:
+        (objects / Path(Key).name).write_bytes(Fileobj.read())
+
+    def download(Key: str, **kwargs: Any) -> dict[str, BinaryIO]:
+        return {"Body": (objects / Path(Key).name).open("rb")}
+
+    s3 = SimpleNamespace(upload_fileobj=counted("uploads", upload), get_object=counted("downloads", download))
     link = stages.link_workspace_api_map_stage
 
     def timed_link(project_ids: list[int]) -> int:
@@ -218,7 +257,7 @@ async def _pipeline(root: Path, scale: int) -> None:
         return result
 
     stages.link_workspace_api_map_stage = timed_link
-    save_node.get_s3_client = Mock(return_value=s3)
+    save_node.get_s3_client = graph_files.get_s3_client = Mock(return_value=s3)
     store = QdrantVectorStore(client=QdrantClient(":memory:"), collection_name="fixture")
     store.upsert_batch = counted("batches", store.upsert_batch)  # type: ignore[method-assign]
     stages.QdrantVectorStore = Mock(return_value=store)  # type: ignore[misc]
@@ -229,6 +268,7 @@ async def _pipeline(root: Path, scale: int) -> None:
             provider="fixture", model="fixed", dimensions=2, embed_documents=lambda texts: [[1.0, 0.0] for _ in texts]
         )
     )
+    stages.read_index = counted("reads", stages.read_index)
     index = Mock()
     SCIPSandbox.index = index  # type: ignore[method-assign]
     for name in ("parse_tree_sitter_ast_stage", "run_scip_and_build_graph_stage", "build_vector_embeddings_stage"):
@@ -268,6 +308,7 @@ async def _pipeline(root: Path, scale: int) -> None:
             assert progress == [20, 40, 70, 90, 100]
             session.rollback.assert_not_awaited()
             assert all(project.indexed_commit_sha == job.commit_sha for project in PROJECTS)
+        assert counters["reads"] == (0 if case == "partial" else len(PROJECTS))
         print(case, counters)
         counts = _counts(store)
         print(case, counts)
@@ -283,6 +324,12 @@ async def _pipeline(root: Path, scale: int) -> None:
                 """)
                 assert rows == [["routes.py", "greeting", 159, "greeting", 53]], rows
         if scale == 1:
+            # Only the caller and definition in the very same routes.py (or handlers.py) may link.
+            assert counts[2] == {"clean": 1, "force": 2, "partial": 2, "changed": 3}[case]
+            assert db.cypher_query("""
+                MATCH (a:Node)-[:REFERENCE_TO]->(b:Node)
+                WHERE a.file_node_uid <> b.file_node_uid RETURN count(a)
+            """)[0] == [[0]]
             assert counts[0] == {"clean": 5, "force": 10, "partial": 15, "changed": 20}[case]
             assert counts[-1] == {"clean": 5, "force": 10, "partial": 10, "changed": 14}[case]
             assert counts[3:5] == ([5, 5] if changed else [6, 6])
@@ -295,6 +342,21 @@ async def _pipeline(root: Path, scale: int) -> None:
                 assert rows == [["handlers.py", 1], ["routes.py", 3]]
                 assert db.cypher_query("MATCH (a:Api {signature:'GET /api/old'}) RETURN count(a)")[0] == [[0]]
     store.client.close()
+    if scale == 1:
+        await _verify_large_file(root)
+
+
+async def _verify_large_file(root: Path) -> None:
+    """Cross a write batch boundary inside one function and verify declaration order."""
+    directory = root / "large"
+    directory.mkdir()
+    content = "def run():\n" + "".join(f"    value{i} = {i}\n" for i in range(515))
+    (directory / "large.py").write_text(content)
+    files = await stages.parse_tree_sitter_ast_stage(3, "large", root)
+    graph = files["large.py"].read_nodes()
+    assert [node.name for node in graph.nodes] == ["run", *(f"value{i}" for i in range(515))]
+    assert len(graph.parents) == 515
+    assert all(parent.uid == graph.nodes[0].uid for parent in graph.parents.values())
 
 
 if __name__ == "__main__":

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import io
 import tarfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
+from tempfile import TemporaryFile
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -38,19 +38,20 @@ class SCIPSandbox:
     @staticmethod
     def read_file_in_container(container: Container, file_path: str) -> bytes | None:
         """Read a generated index from a container archive."""
-        raw_tar, stats = container.get_archive(file_path)
-        file_stream = io.BytesIO()
-        for chunk in raw_tar:
-            file_stream.write(chunk)
-
-        file_stream.seek(0)
-        with tarfile.open(fileobj=file_stream) as tar:
-            member = tar.getmembers()[0]
-            extracted_file = tar.extractfile(member)
-            if extracted_file is None:
-                return None
-            raw_bytes = extracted_file.read()
-            return raw_bytes
+        chunks, _ = container.get_archive(file_path)
+        with TemporaryFile() as archive:
+            for chunk in chunks:
+                archive.write(chunk)
+            archive.seek(0)
+            with tarfile.open(fileobj=archive) as tar:
+                member = tar.next()
+                if member is None:
+                    return None
+                stream = tar.extractfile(member)
+                if stream is None:
+                    return None
+                with stream:
+                    return stream.read()
 
     def index(self, project_path: str, image_tag: str | None = None) -> bytes:
         """

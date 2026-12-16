@@ -9,11 +9,10 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from tree_sitter import Node
-
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.api_handler import Detection
 from app.engine.api_map.handlers.rest_api_handler import RestApiHandler, join_url
+from app.engine.api_map.syntax import Expression
 
 from ..cst import (
     ObjectInfo,
@@ -23,7 +22,6 @@ from ..cst import (
     constructor_property,
     evaluate,
     object_property,
-    scope_name,
     text,
 )
 
@@ -49,7 +47,7 @@ def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj:
         return
     kind, constructor, _ = obj
     method, args = text(site["method"]), site["args"]
-    found: tuple[str, str | None, Node | None, str | None] | None = None  # (library, method, url, base)
+    found: tuple[str, str | None, Expression | None, str | None] | None = None  # (library, method, url, base)
 
     if "receiver" not in site:
         if method == "fetch" and (kind in ("node-fetch", "cross-fetch") or _global(ctx, path, site["method"])):
@@ -92,7 +90,8 @@ def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj:
             "library": library,
             "method": http_method,
             "file": path,
-            "site": site["site"],
+            "scope": site["site"].scope,
+            "anchor": (path, site["site"].start_byte, site["site"].end_byte),
             "url": join_url(base, evaluate(ctx, path, url_node)),
             "raw": text(url_node) if url_node is not None else None,
         }
@@ -103,7 +102,7 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
     ordinals: Counter[tuple[str, str, str | None, str | None]] = Counter()
     detections: list[Detection] = []
     for call in state.get("calls", []):
-        scope = scope_name(call["site"])
+        scope = call["scope"]
         identity = (call["file"], scope, call["method"], call["raw"])
         ordinals[identity] += 1
         url = call["url"]
@@ -124,7 +123,7 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
             rule=f"{call['library']}.call",
             confidence=confidence,
         )
-        detections.append((node, (call["file"], call["site"].start_byte, call["site"].end_byte)))
+        detections.append((node, call["anchor"]))
     return detections
 
 
@@ -146,8 +145,8 @@ def _client(ctx: ApiMapContext, kind: str | None, constructor: Any) -> tuple[str
 
 
 def _config_call(
-    ctx: ApiMapContext, path: str, args: Node, library: str, base: str | None
-) -> tuple[str, str | None, Node | None, str | None]:
+    ctx: ApiMapContext, path: str, args: Expression, library: str, base: str | None
+) -> tuple[str, str | None, Expression | None, str | None]:
     """``axios({ method, url })`` / ``axios(url, { method })``; axios defaults to GET."""
 
     first = arg(args, 0)
@@ -161,12 +160,12 @@ def _config_call(
     return library, _option_method(ctx, path, arg(args, 1)) or "GET", first, base
 
 
-def _option_method(ctx: ApiMapContext, path: str, options: Node | None) -> str | None:
+def _option_method(ctx: ApiMapContext, path: str, options: Expression | None) -> str | None:
     value = evaluate(ctx, path, object_property(options, "method"))
     return value.upper() if value and "{" not in value else None
 
 
-def _global(ctx: ApiMapContext, path: str, name: Node) -> bool:
+def _global(ctx: ApiMapContext, path: str, name: Expression) -> bool:
     """``fetch`` is the global one unless the project binds that name itself."""
 
     return binding(ctx, path, name) is None

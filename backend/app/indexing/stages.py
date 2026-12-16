@@ -2,23 +2,27 @@
 
 import asyncio
 import logging
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from tree_sitter import QueryError
 
 from app.core.config import settings
 from app.embedding.cache import get_vector_cache
 from app.embedding.code_enricher import get_code_enricher
-from app.embedding.embedding_pipeline import embedding_uast_batch
-from app.embedding.utils import EnrichedNodeData, extract_summarizable_nodes
+from app.embedding.embedding_pipeline import embed_candidates
+from app.embedding.graph_nodes import graph_candidates
 from app.engine.api_map import build_api_map_for_project, link_api_map
 from app.engine.graph import build_call_graph_for_project, save_file_node
+from app.engine.graph.files import StoredFile
 from app.engine.graph.model import ProjectNodeModel
 from app.engine.languages import get_language_registry
 from app.engine.parser import UnsupportedLanguageError
-from app.engine.parser.uast import UASTNode
+from app.engine.registry import LanguageRegistry
 from app.engine.scip.proto import scip_pb2
+from app.engine.scip.reader.index_reader import read_index
 from app.infra.qdrant import QdrantVectorStore
 from app.integrations.embedding import get_embeder
 from app.model.repository import Repository
@@ -81,92 +85,72 @@ async def download_repository_source_stage(
     return destination, metadata.commit_sha
 
 
+def _parse_file(
+    registry: LanguageRegistry,
+    project_id: int,
+    file: Path,
+    path: str,
+) -> StoredFile | None:
+    """Keep the source, parser and both trees local to a single file."""
+    try:
+        spec, variant = registry.resolve_file(file.name)
+    except UnsupportedLanguageError:
+        return None
+
+    limit = settings.git.scanner_max_file_size_bytes
+    with file.open("rb") as stream:
+        source = stream.read(limit + 1)
+    if len(source) > limit:
+        logger.warning("Skipping %s larger than %d bytes", path, limit)
+        return None
+
+    tree = variant.parser().parse(source)
+    if tree.root_node.has_error:
+        logger.warning("Syntax errors in %s, indexing recovered nodes", path)
+    root = variant.converter().convert(tree, source, path)
+    for detector in spec.detectors:
+        try:
+            detector.factory().collect_syntax(tree, root, path)
+        except QueryError:
+            # Framework queries are optional. Keep the graph and text patterns usable.
+            logger.exception("Could not collect %s syntax for %s", detector.key, path)
+    return StoredFile.from_model(save_file_node(root, project_id, source))
+
+
 async def parse_tree_sitter_ast_stage(
     project_id: int,
     root_dir: str,
     local_path: Path,
-) -> list[UASTNode]:
-    """
-    Stage 2: Template handler for Tree-sitter AST parsing:
-        - Parser files to uast-nodes
-        - Saves to neo4j
-    Args:
-        project_id (int): Target project ID.
-        root_dir (str): Sub-directory root path inside branch.
-        local_path (Path): Path to branch source code directory.
+) -> dict[str, StoredFile]:
+    """Save supported files in traversal order, including empty source files."""
+    checkout = local_path.resolve()
+    project_root = (checkout / root_dir).resolve()
+    if not project_root.is_relative_to(checkout) or not project_root.is_dir():
+        raise ValueError(f"Invalid root path {project_root}")
 
-    Returns:
-        list[root_node], every root node is the root node of a files. root_node.path is relative from project.
+    if ProjectNodeModel.nodes.get_or_none(uid=project_id) is None:
+        ProjectNodeModel(uid=project_id).save()
 
-    """
-
-    project_root = local_path / root_dir
-
-    if not (project_root.exists()) or not (project_root.is_dir()):
-        raise ValueError(f"Invalid root path {str(project_root)}")
-
-    logger.info(
-        "Stage 2 (Template): Tree-sitter AST parsing for project_id=%d at %s. Source dir: %s",
-        project_id,
-        str(project_root),
-        local_path,
-    )
-
-    files = [
-        f
-        for f in project_root.rglob("*")
-        if f.is_file()
-        and not any(
-            part.startswith(".") or part in ("node_modules", "__pycache__", "venv", ".venv")
-            for part in f.relative_to(project_root).parts
+    files: dict[str, StoredFile] = {}
+    registry = get_language_registry()
+    for directory, dirs, names in project_root.walk():
+        dirs[:] = sorted(
+            name for name in dirs if not name.startswith(".") and name not in {"node_modules", "__pycache__", "venv"}
         )
-    ]
-    logger.info(
-        "Start parsing source code of project: project_id= %d, project_root: %s, total files = %d",
-        project_id,
-        str(project_root),
-        len(files),
-    )
+        for name in sorted(names):
+            file = directory / name
+            if name.startswith(".") or not file.is_file():
+                continue
+            if file.is_symlink() and not file.resolve().is_relative_to(checkout):
+                logger.warning("Skipping symlink outside checkout: %s", file)
+                continue
+            path = file.relative_to(project_root).as_posix()
+            stored = _parse_file(registry, project_id, file, path)
+            if stored is not None:
+                files[path] = stored
 
-    # create ProjectNode in neo4j
-    project_node_model: ProjectNodeModel | None = ProjectNodeModel.nodes.get_or_none(uid=project_id)
-
-    if project_node_model is None:
-        new_project_node_model = ProjectNodeModel(uid=project_id)
-        new_project_node_model.save()
-
-    results: list[UASTNode] = []
-    lang_registry = get_language_registry()
-    for file in files:
-        try:
-            _, variant = lang_registry.resolve_file(file.name)
-            parser = variant.parser()
-            converter = variant.converter()
-
-            file_content_bytes = file.read_bytes()
-
-            logger.info(
-                "Start parsing file. Filename= %s, path= %s",
-                file.name,
-                str(file.relative_to(project_root)),
-            )
-            ts_tree = parser.parse(file_content_bytes)
-            uast_root_node = converter.convert(ts_tree, file_content_bytes, str(file.relative_to(project_root)))
-            results.append(uast_root_node)
-
-            logger.info("Parsing file %s completed", file.name)
-
-            logger.info("Start saving nodes in file file %s to neo4j", file.name)
-            save_file_node(uast_root_node, project_id, file_content_bytes)
-            logger.info("Saving nodes in file %s to neo4j success", file.name)
-
-        except UnsupportedLanguageError:
-            logger.info(
-                "Ignore file %s, because can't find language config for this file",
-                file.name,
-            )
-
-    return results
+    logger.info("Parsed %d files for project %d", len(files), project_id)
+    return files
 
 
 async def run_scip_and_build_graph_stage(
@@ -174,56 +158,24 @@ async def run_scip_and_build_graph_stage(
     root_dir: str,
     language: str,
     local_path: Path,
-    file_roots: list[UASTNode] | None = None,
+    files: dict[str, StoredFile],
 ) -> dict[str, Any]:
-    """
-    Stage 3: Combined template handler for running SCIP indexer & building Code Graph DB (Neo4j).
-
-    - Index SCIP
-    - Build call graph
-    - Build API map (endpoints and calls); runs without SCIP too, with same-file resolution
-    Args:
-        project_id (int): Target project ID.
-        root_dir (str): Sub-directory root path inside branch.
-        language (str): Programming language target.
-        local_path (Path): Path to branch source code directory.
-        file_roots (list[UASTNode] | None): Stage-2 UAST roots of this run; the API map anchors
-            on them, so stale File nodes of earlier runs are never used.
-
-    Returns:
-        dict[str, Any]: SCIP indexing and Code Graph construction result placeholder.
-    """
-    project_root = local_path / root_dir
-
-    logger.info(
-        "Stage 3 (Combined): SCIP indexing and Code Graph DB construction for project_id=%d (%s) at %s",
-        project_id,
-        language,
-        project_root,
-    )
+    """Share a single SCIP symbol table between call graph and API detection."""
     sandbox = get_language_registry().get_sandbox(language)
-    index: scip_pb2.Index | None = None
+    symbols = None
     if sandbox is None:
-        logger.warning(
-            "No SCIP sandbox for language %s: call graph skipped, API map without SCIP",
-            language,
-        )
+        logger.warning("No SCIP sandbox for %s, running API map without SCIP", language)
     else:
-        project_root_relative = project_root.relative_to(settings.git.repository_workspace_root)
-        logger.info("Start indexing scip")
-        index_bytes = sandbox.index(str(project_root_relative))
-        index = scip_pb2.Index()
-        index.ParseFromString(index_bytes)
-        logger.info(f"SCIP indexing successful, total documents = {len(index.documents)}")
-
-        logger.info("Start building call graph")
-        build_call_graph_for_project(project_id, index, project_root)
-        logger.info("Build call graph successful")
+        relative = (local_path / root_dir).relative_to(settings.git.repository_workspace_root)
+        index = scip_pb2.Index.FromString(sandbox.index(str(relative)))
+        symbols = read_index(index, paths=files.keys())
+        del index
+        build_call_graph_for_project(project_id, symbols, files)
 
     api_map: dict[str, int] = {}
     try:
         logger.info("Start building API map")
-        api_map = build_api_map_for_project(project_id, project_root, index=index, file_roots=file_roots)
+        api_map = build_api_map_for_project(project_id, files, symbols)
     except Exception:
         # The API map is derived data: a failure must not fail the indexing job.
         logger.exception("API map failed for project_id=%d", project_id)
@@ -255,103 +207,28 @@ def link_workspace_api_map_stage(project_ids: list[int]) -> int:
 
 async def build_vector_embeddings_stage(
     project_id: int,
-    file_roots: list[UASTNode],
-    local_path: Path,
-    root_dir: str,
+    files: dict[str, StoredFile],
     repo_id: int,
     workspace_id: int,
 ) -> dict[str, Any]:
-    """Stage 4: Generates vector embeddings for UAST nodes and upserts to Qdrant Vector DB.
+    """Stream definitions into the vector store and write summaries per batch."""
 
-    Args:
-        project_id (int): Target project ID.
-        file_roots (list[UASTNode]): List of parsed root UAST nodes for each file in project.
-        local_path (Path): Path to branch source code directory.
-        root_dir (str): Sub-directory root path inside branch.
-        repo_id (int): Target repository ID.
-        workspace_id (int): Target workspace ID.
-
-    Returns:
-        dict[str, Any]: Embedding stage completion status and point count.
-    """
-    project_root = local_path / root_dir
-    logger.info(
-        "Stage 4: Building Vector DB Embeddings for project_id=%d (%d files) at %s",
-        project_id,
-        len(file_roots),
-        project_root,
-    )
-
-    candidate_tuples: list[tuple[UASTNode, UASTNode, Path]] = []
-    for root_node in file_roots:
-        file_path_str = getattr(root_node, "path", None) or root_node.name or ""
-        file_path = Path(file_path_str) if file_path_str else project_root
-
-        summarizable_nodes = extract_summarizable_nodes(root_node)
-        for target_node in summarizable_nodes:
-            candidate_tuples.append((root_node, target_node, file_path))
-
-    if not candidate_tuples:
-        logger.info("No summarizable nodes found for project_id=%d", project_id)
-        return {"status": "vector_embedded", "qdrant_points": 0}
-
-    embedder = get_embeder()
-    embedded_batches: list[list[EnrichedNodeData]] = await asyncio.to_thread(
-        embedding_uast_batch,
-        workspace_id=workspace_id,
-        repo_id=repo_id,
-        candidate_tuples=candidate_tuples,
-        embedder=embedder,
-        enricher=get_code_enricher(),
-        vector_store=QdrantVectorStore(),
-        batch_size=50,
-        vector_cache=get_vector_cache(embedder),
-    )
-
-    flattened_items = [item for batch in embedded_batches for item in batch if getattr(item, "summary", None)]
-    if flattened_items:
-        logger.info(
-            "Updating %d node summaries in Neo4j for project_id=%d",
-            len(flattened_items),
-            project_id,
+    def embed() -> int:
+        candidates = graph_candidates(files.values(), workspace_id, repo_id)
+        first = next(candidates, None)
+        if first is None:
+            return 0
+        inputs = chain((first,), candidates)
+        del first
+        embedder = get_embeder()
+        return embed_candidates(
+            inputs,
+            embedder=embedder,
+            enricher=get_code_enricher(),
+            vector_store=QdrantVectorStore(),
+            vector_cache=get_vector_cache(embedder),
         )
-        await asyncio.to_thread(_update_neo4j_node_summaries, flattened_items)
 
-    total_points = sum(len(b) for b in embedded_batches)
-    logger.info(
-        "Stage 4 complete: Embedded and upserted %d vector points to Qdrant for project_id=%d",
-        total_points,
-        project_id,
-    )
-    return {"status": "vector_embedded", "qdrant_points": total_points}
-
-
-def _update_neo4j_node_summaries(items: list[Any], batch_size: int = 1000) -> None:
-    """Updates the summary property of UAST nodes in Neo4j in batches.
-
-    Args:
-        items (list[Any]): List of EnrichedNodeData items with summaries.
-        batch_size (int, optional): Number of items per Cypher query. Defaults to 1000.
-    """
-    from neomodel import db
-
-    batch_payload = [
-        {"node_id": item.node_id, "summary": item.summary} for item in items if getattr(item, "summary", None)
-    ]
-    if not batch_payload:
-        return
-
-    query = """
-    UNWIND $batch AS item
-    MATCH (n:Node {uid: item.node_id})
-    SET n.summary = item.summary
-    """
-    total = len(batch_payload)
-    for i in range(0, total, batch_size):
-        chunk = batch_payload[i : i + batch_size]
-        db.cypher_query(query, {"batch": chunk})
-        logger.info(
-            "Updated %d/%d node summaries in Neo4j",
-            min(i + batch_size, total),
-            total,
-        )
+    total = await asyncio.to_thread(embed)
+    logger.info("Embedded %d points for project %d", total, project_id)
+    return {"status": "vector_embedded", "qdrant_points": total}

@@ -10,7 +10,7 @@ from neomodel import db
 
 from app.engine.graph.model import ApiEndpointNodeModel
 
-from .context import ApiMapContext, walk
+from .context import ApiMapContext
 from .handlers.api_handler import Detection
 
 logger = logging.getLogger(__name__)
@@ -35,7 +35,7 @@ MERGE (n)-[:%s]->(a)
 """
 
 _FILE_ANCHORS = """
-MATCH (:File {uid: $file_uid})-[:DECLARE]->()-[:PARENT_OF*0..]->(n:Node)
+MATCH (n:Node {file_node_uid: $file_uid})
 WHERE n:Function OR n:Call
 RETURN DISTINCT n.uid, n.start_byte, n.end_byte, n.node_type
 """
@@ -80,18 +80,10 @@ def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
 
 
 def _anchor_uids(ctx: ApiMapContext, detections: list[Detection]) -> dict[AnchorKey, str]:
-    """UAST uid of every anchor: from the stage-2 roots when the pipeline passed them (their ids
-    are the Neo4j uids), else from the graph, one query per anchored file."""
-
+    """Resolve anchor spans only in the files saved by this run."""
     paths = {anchor[0] for _, anchor in detections if anchor is not None}
     result: dict[AnchorKey, str] = {}
     for path in paths:
-        root = ctx.persisted_root(path)
-        if root is not None:
-            for node in walk(root):
-                if node.node_type in ("function", "call"):
-                    result.setdefault((path, node.start_byte, node.end_byte, node.node_type), node.id)
-            continue
         file_uid = ctx.file_uids.get(path)
         if file_uid is None:
             continue

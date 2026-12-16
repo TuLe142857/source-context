@@ -67,3 +67,42 @@ uv run mypy .
 uv run mypy --exclude '^backend/tests/baseline/' .
 uv run pytest
 ```
+
+## Mốc 3 · Đọc lại file đã lưu
+
+Chạy các lệnh đầu tài liệu cho 1×, 5×, 10× và đối chiếu sandbox. Lệnh dưới đây tạo checkout tạm gồm 100 file nguồn tổng cộng khoảng 50 MB. Mỗi file có thêm một dòng comment gồm dấu mở comment, 500.000 ký tự ASCII và xuống dòng. Các symbol và tọa độ cũ giữ nguyên.
+
+```sh
+BASELINE_DOCKER=1 BASELINE_SCALE=20 BASELINE_PADDING=500000 uv run pytest backend/tests -m integration -qs
+```
+
+### Đo lại trên cùng máy
+
+Mỗi ô có hai số lần lượt cho `b4df93e` và mốc 3. Mỗi cỡ chạy một lần trên bản sao riêng với process và Neo4j mới, một pipeline tuần tự, cấu hình Qdrant và cache như mốc 0. Ở mốc 2, để tạo ca cuối, thêm comment cuối mỗi file Python, JS, TS, TSX trong `FILES` của bản sao [sample.py](sample.py) rồi chạy với `BASELINE_SCALE=20`. S3 mốc 2 bỏ qua nội dung upload, mốc 3 lưu và đọc lại bằng khóa SHA-256 trong thư mục tạm trên đĩa.
+
+| Cỡ | File / node / point | Peak RSS (KiB) | Tổng (s) | Cypher | S3 ghi / đọc ở mốc 3 | Lô vector |
+|---|---|---:|---:|---:|---:|---:|
+| 1× | 5 / 40 / 5 | 235276 → 236152 | 4,030 → 4,505 | 135 → 94 | 5 / 12 | 2 |
+| 5× | 25 / 200 / 25 | 235260 → 235468 | 5,369 → 5,815 | 562 → 370 | 25 / 61 | 2 |
+| 10× | 50 / 400 / 50 | 236160 → 235824 | 8,218 → 7,419 | 1097 → 715 | 50 / 121 | 2 |
+| 20× có comment | 100 / 800 / 100 | 317288 → 242180 | 13,033 → 10,560 | 2167 → 1406 | 100 / 241 | 3 |
+
+| Cỡ | Parse + ghi (s) | SCIP + graph + API (s) | Link (s) | Embed (s) |
+|---|---:|---:|---:|---:|
+| 1× | 1,486 → 1,714 | 0,809 → 0,978 | 0,152 → 0,169 | 0,042 → 0,113 |
+| 5× | 2,667 → 2,658 | 1,020 → 1,229 | 0,068 → 0,077 | 0,079 → 0,228 |
+| 10× | 4,888 → 3,903 | 1,520 → 1,509 | 0,087 → 0,091 | 0,073 → 0,261 |
+| 20× có comment | 8,442 → 6,165 | 2,437 → 2,110 | 0,092 → 0,109 | 0,062 → 0,502 |
+
+RSS của ba cỡ nhỏ lệch dưới 1 MiB. Khi thêm comment, đỉnh giảm 75.108 KiB (23,7%). Chạy lại bằng lệnh 20× trên ngay trong worktree cho 238.280 KiB, 11,866 giây và cùng số lần đọc, ghi. Cả hai phiên bản ở cỡ 20× đều có 20 REF, 120 API, 120 neo và 0 liên kết do các route trùng khi nhân bản.
+
+Đây là ca tăng dung lượng source trong khi số symbol giữ nguyên. Độ trễ S3 thật, nhiều worker đồng thời, repo có nhiều symbol và chất lượng embedding thật vẫn chưa đo. SCIP vẫn cần protobuf và bảng symbol của một project trong lúc chuyển đổi. Số liệu RAM là đỉnh tích lũy của process replay, gồm cả Qdrant local.
+
+Sandbox chạy riêng ở 1×. Các document khớp cả ba protobuf. Python gốc, TypeScript và Python sau đổi tên lần lượt mất 2,104 / 0,928 / 1,722 giây. Mẫu RAM cao nhất tương ứng là 228597760 / 273039360 / 123564032 byte.
+
+### Đối chiếu hành vi
+
+- Các snapshot JSON gốc giữ nguyên. Mốc 3 đọc bảng SCIP một lần mỗi project. Ca sạch có 1 REF, 6 API, 6 neo và 2 liên kết. Sau force, lỗi giữa chừng và đổi tên, tổng REF là 2, 2, 3. Mỗi lượt thành công chỉ ghép caller và definition trong các UID file vừa ghi. Test kiểm tra cả UID hai đầu cạnh gọi nội bộ. File, node và point cũ vẫn tích lũy như mốc 0.
+- Test offline theo dõi UAST bằng weak reference, cấm gọi lại parser, di chuyển checkout trước khi dò API và tạo embedding. Các ca bổ sung kiểm tra NestJS, hai prefix FastAPI, giới hạn cache hai file, checksum, phân lô theo byte và số node, giải phóng vector, summary từng lô và lỗi ghi thiếu. Test Docker ghi thêm một file 516 node sau khi lấy số đo 1× để kiểm tra thứ tự và cha con qua ranh giới lô 500 node.
+- Bỏ qua file vượt `scanner_max_file_size_bytes` (mặc định 1.000.000 byte) và symlink ra ngoài checkout. File rỗng vẫn có node File. Khi Tree-sitter báo lỗi cú pháp, ghi cảnh báo và lưu phần parse được. Embedding dùng tối đa 50 mục và ngưỡng 2 MiB cho các trường văn bản UTF-8 mỗi lô. Một mục vượt ngưỡng được gửi riêng để giữ nguyên nội dung.
+- Ca UTF-16 sau emoji vẫn xfail. Chưa thay đổi bước ghép API, publish hoặc dọn dữ liệu cũ.

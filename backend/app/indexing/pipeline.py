@@ -7,7 +7,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.engine.parser.uast import UASTNode
+from app.engine.graph.files import StoredFile
 from app.enums import IndexingJobStatus
 from app.indexing import stages
 from app.model.indexing_job import IndexingJob
@@ -73,9 +73,9 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
             # Step 2: Tree-sitter AST Parsing
             job.progress_pct = 40
             await db.commit()
-            uast_parse_results: dict[int, list[UASTNode]] = {}
+            project_files: dict[int, dict[str, StoredFile]] = {}
             for p in projects:
-                uast_parse_results[p.id] = await stages.parse_tree_sitter_ast_stage(
+                project_files[p.id] = await stages.parse_tree_sitter_ast_stage(
                     project_id=p.id, root_dir=p.path, local_path=destination
                 )
 
@@ -88,7 +88,7 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
                     p.path,
                     str(p.language),
                     destination,
-                    uast_parse_results.get(p.id),
+                    project_files[p.id],
                 )
 
             # Step 3b: API links across every project of the workspace, other repositories included
@@ -107,9 +107,7 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
             for p in projects:
                 await stages.build_vector_embeddings_stage(
                     project_id=p.id,
-                    file_roots=uast_parse_results.get(p.id, []),
-                    local_path=destination,
-                    root_dir=p.path,
+                    files=project_files[p.id],
                     repo_id=repo.id,
                     workspace_id=repo.workspace_id,
                 )

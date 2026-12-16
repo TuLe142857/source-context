@@ -13,7 +13,7 @@ from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.api_handler import Detection
 from app.engine.api_map.handlers.rest_api_handler import RestApiHandler, join_url
 
-from ..cst import ObjectInfo, Site, arg, constructor_arg, evaluate, scope_name, text
+from ..cst import ObjectInfo, Site, arg, constructor_arg, evaluate, text
 
 HTTP_MODULES = {
     "requests": "requests",
@@ -75,7 +75,8 @@ def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj:
             "library": library,
             "method": http_method,
             "file": path,
-            "site": site["site"],
+            "scope": site["site"].scope,
+            "anchor": (path, site["site"].start_byte, site["site"].end_byte),
             "url": join_url(base, evaluate(ctx, path, url_node)),
             "raw": text(url_node) if url_node is not None else None,
             "base_url": base_text,
@@ -87,7 +88,7 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
     ordinals: Counter[tuple[str, str, str | None, str | None]] = Counter()
     detections: list[Detection] = []
     for call in state.get("calls", []):
-        scope = scope_name(call["site"])
+        scope = call["scope"]
         identity = (call["file"], scope, call["method"], call["raw"])
         ordinals[identity] += 1
         url = call["url"]
@@ -109,7 +110,7 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
             confidence=confidence,
             base_url=call["base_url"],
         )
-        detections.append((node, (call["file"], call["site"].start_byte, call["site"].end_byte)))
+        detections.append((node, call["anchor"]))
     return detections
 
 

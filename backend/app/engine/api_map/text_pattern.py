@@ -5,31 +5,28 @@ The engine knows no framework and no language. A language contributes a rule tab
 URL-like argument, a client-like receiver - hence the lower confidence. Framework detections
 override these on the same anchor (``build.merge_detections``).
 
-Only fields every language's UAST has are read: ``FunctionNode.decorators``, ``CallNode.name /
-subject`` and span, ``VariableNode.initial_value``, ``ImportNode.module_path``.
+Only fields every language's UAST has are read: ``FunctionNodeModel.decorators``, ``CallNodeModel.name /
+subject`` and span, ``VariableNodeModel.initial_value``, ``ImportNodeModel.module_path``.
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Callable
 from typing import Any
 
-from app.engine.parser.uast import (
-    CallNode,
-    FunctionNode,
-    ImportNode,
-    TypeDefinitionNode,
-    UASTNode,
-    VariableNode,
+from app.engine.graph.model import (
+    CallNodeModel,
+    FunctionNodeModel,
+    ImportNodeModel,
+    TypeDefinitionNodeModel,
+    UASTNodeModel,
+    VariableNodeModel,
 )
 
-from .context import ApiMapContext, walk
+from .context import ApiMapContext
 from .handlers.api_handler import Detection
 from .handlers.rest_api_handler import RestApiHandler
-
-logger = logging.getLogger(__name__)
 
 type Patterns = dict[str, Any]
 """A language's rule table, see ``languages/python/api_map/rest_patterns.py``."""
@@ -44,27 +41,22 @@ MAX_CALL_CONFIDENCE = 0.8
 """Pattern detections always stay below framework ones."""
 
 
-def detect(handler: RestApiHandler, ctx: ApiMapContext, paths: list[str], patterns: Patterns) -> list[Detection]:
-    """Endpoints and calls of ``paths`` found by the rules of ``patterns``."""
-
+def detect_file(handler: RestApiHandler, ctx: ApiMapContext, path: str, patterns: Patterns) -> list[Detection]:
+    """Apply the textual rules to one file's persisted nodes."""
     detections: list[Detection] = []
-    for path in paths:
-        try:
-            nodes = list(walk(ctx.uast(path)))
-        except OSError:
-            logger.warning("Cannot read %s, skipping", path)
-            continue
-        scope = _file_scope(nodes, patterns)
-        functions = {node.name: node for node in nodes if isinstance(node, FunctionNode) and node.name}
-        for node in nodes:
-            if isinstance(node, FunctionNode):
-                for decorator in node.decorators:
-                    detections += _decorator_endpoints(handler, ctx, path, node, decorator, scope, patterns)
-            elif isinstance(node, CallNode) and node.name:
-                # a call registering a route (`app.get("/x", handler)`) is not a request
-                detections += _call_endpoints(handler, ctx, path, node, scope, functions, patterns) or _calls(
-                    handler, ctx, path, node, scope, patterns
-                )
+    graph = ctx.nodes(path)
+    nodes = graph.nodes
+    scope = _file_scope(nodes, graph.parents, patterns)
+    functions = {node.name: node for node in nodes if isinstance(node, FunctionNodeModel) and node.name}
+    for node in nodes:
+        if isinstance(node, FunctionNodeModel):
+            for decorator in node.decorators:
+                detections += _decorator_endpoints(handler, ctx, path, node, decorator, scope, patterns)
+        elif isinstance(node, CallNodeModel) and node.name:
+            # a call registering a route (`app.get("/x", handler)`) is not a request
+            detections += _call_endpoints(handler, ctx, path, node, scope, functions, patterns) or _calls(
+                handler, ctx, path, node, scope, patterns
+            )
     return detections
 
 
@@ -226,11 +218,10 @@ def _string_list(text: str, patterns: Patterns) -> list[str]:
 # ---------------------------------------------------------------------- file scope
 
 
-def _file_scope(nodes: list[UASTNode], patterns: Patterns) -> Scope:
+def _file_scope(nodes: list[UASTNodeModel], parent: dict[str, UASTNodeModel], patterns: Patterns) -> Scope:
     """Constants, router prefixes and hints of one file."""
 
-    parent = {child.id: node for node in nodes for child in node.children}
-    modules = [node.module_path for node in nodes if isinstance(node, ImportNode) and node.module_path]
+    modules = [node.module_path for node in nodes if isinstance(node, ImportNodeModel) and node.module_path]
     # `fastapi.routing` -> fastapi; `@nestjs/common` and `node-fetch` stay whole
     imports = set(modules) | {module.lstrip(".").split(".")[0] for module in modules}
     scope: Scope = {
@@ -249,7 +240,10 @@ def _file_scope(nodes: list[UASTNode], patterns: Patterns) -> Scope:
     variables = [
         node
         for node in nodes
-        if isinstance(node, VariableNode) and node.kind in ("variable", "constant") and node.name and node.initial_value
+        if isinstance(node, VariableNodeModel)
+        and node.kind in ("variable", "constant")
+        and node.name
+        and node.initial_value
     ]
     for variable in variables:
         scope["inits"][(_enclosing_function(scope, variable), variable.name)] = (variable.initial_value or "").strip()
@@ -295,24 +289,24 @@ def _evaluate_value(value: str, lookup: Lookup, patterns: Patterns) -> str | Non
     return evaluate_text(value, lookup, patterns)
 
 
-def _enclosing_function(scope: Scope, node: UASTNode) -> str | None:
-    """Id of the nearest enclosing ``FunctionNode`` (ancestors only), ``None`` at module level."""
+def _enclosing_function(scope: Scope, node: UASTNodeModel) -> str | None:
+    """Id of the nearest enclosing ``FunctionNodeModel`` (ancestors only), ``None`` at module level."""
 
-    current = scope["parent"].get(node.id)
+    current = scope["parent"].get(node.uid)
     while current is not None:
-        if isinstance(current, FunctionNode):
-            return current.id
-        current = scope["parent"].get(current.id)
+        if isinstance(current, FunctionNodeModel):
+            return current.uid
+        current = scope["parent"].get(current.uid)
     return None
 
 
-def _lookup(scope: Scope, node: UASTNode) -> Lookup:
+def _lookup(scope: Scope, node: UASTNodeModel) -> Lookup:
     """Constants visible from ``node``: its enclosing function's first, then the module's."""
 
     return _scoped(scope, node, "constants")
 
 
-def _scoped(scope: Scope, node: UASTNode, table: str) -> Lookup:
+def _scoped(scope: Scope, node: UASTNodeModel, table: str) -> Lookup:
     function_id = _enclosing_function(scope, node)
     values: dict[tuple[str | None, str], str] = scope[table]
 
@@ -322,15 +316,15 @@ def _scoped(scope: Scope, node: UASTNode, table: str) -> Lookup:
     return lookup
 
 
-def _qualified_name(scope: Scope, node: UASTNode) -> str:
+def _qualified_name(scope: Scope, node: UASTNodeModel) -> str:
     """``UserClient.fetch`` for a node inside that method (the node itself included)."""
 
     names: list[str] = []
-    current: UASTNode | None = node
+    current: UASTNodeModel | None = node
     while current is not None:
-        if isinstance(current, FunctionNode | TypeDefinitionNode) and current.name:
+        if isinstance(current, FunctionNodeModel | TypeDefinitionNodeModel) and current.name:
             names.append(current.name)
-        current = scope["parent"].get(current.id)
+        current = scope["parent"].get(current.uid)
     return ".".join(reversed(names)) or "<module>"
 
 
@@ -367,11 +361,11 @@ def _join(prefix: str, local: str, rule: dict[str, Any]) -> str:
     return "/" + "/".join(parts)
 
 
-def _class_prefix(scope: Scope, function: FunctionNode, rule: dict[str, Any], patterns: Patterns) -> str | None:
+def _class_prefix(scope: Scope, function: FunctionNodeModel, rule: dict[str, Any], patterns: Patterns) -> str | None:
     """Prefix a decorator of the enclosing class gives (NestJS ``@Controller("users")``)."""
 
-    owner = scope["parent"].get(function.id)
-    if "class_prefix" not in rule or not isinstance(owner, TypeDefinitionNode):
+    owner = scope["parent"].get(function.uid)
+    if "class_prefix" not in rule or not isinstance(owner, TypeDefinitionNodeModel):
         return None
     for decorator in owner.decorators:
         if not rule["class_prefix"].match(decorator):
@@ -389,7 +383,7 @@ def _decorator_endpoints(
     handler: RestApiHandler,
     ctx: ApiMapContext,
     path: str,
-    function: FunctionNode,
+    function: FunctionNodeModel,
     decorator: str,
     scope: Scope,
     patterns: Patterns,
@@ -437,9 +431,9 @@ def _call_endpoints(
     handler: RestApiHandler,
     ctx: ApiMapContext,
     path: str,
-    node: CallNode,
+    node: CallNodeModel,
     scope: Scope,
-    functions: dict[str, FunctionNode],
+    functions: dict[str, FunctionNodeModel],
     patterns: Patterns,
 ) -> list[Detection]:
     for rule in patterns["endpoint_calls"]:
@@ -464,7 +458,7 @@ def _call_endpoints(
         handler_text = _argument(positional, keyword, rule, "handler")
         target = functions.get(handler_text.strip()) if handler_text else None
         full = _join(scope["prefixes"].get(node.subject or "", ""), local, rule)
-        # an inline handler has no FunctionNode: the route hangs on its registering call
+        # an inline handler has no FunctionNodeModel: the route hangs on its registering call
         anchor = (
             (path, target.start_byte, target.end_byte) if target is not None else (path, node.start_byte, node.end_byte)
         )
@@ -497,7 +491,7 @@ def _calls(
     handler: RestApiHandler,
     ctx: ApiMapContext,
     path: str,
-    node: CallNode,
+    node: CallNodeModel,
     scope: Scope,
     patterns: Patterns,
 ) -> list[Detection]:
@@ -533,7 +527,7 @@ def _calls(
 
 
 def _call_method(
-    node: CallNode,
+    node: CallNodeModel,
     positional: list[str],
     keyword: dict[str, str],
     rule: dict[str, Any],
@@ -556,7 +550,7 @@ def _call_method(
 def _call_confidence(
     ctx: ApiMapContext,
     path: str,
-    node: CallNode,
+    node: CallNodeModel,
     url: str,
     scope: Scope,
     rule: dict[str, Any],
@@ -586,7 +580,7 @@ def _call_confidence(
     return score
 
 
-def _non_http_receiver(scope: Scope, node: CallNode, patterns: Patterns) -> bool:
+def _non_http_receiver(scope: Scope, node: CallNodeModel, patterns: Patterns) -> bool:
     """``cache = {}`` / ``cache = new Map()`` then ``cache.get("/users/1")``: a container, not a client."""
 
     regex = patterns.get("non_http_receiver_init")
@@ -596,7 +590,7 @@ def _non_http_receiver(scope: Scope, node: CallNode, patterns: Patterns) -> bool
     return init is not None and regex.match(init) is not None
 
 
-def _scip_verdict(ctx: ApiMapContext, path: str, node: CallNode, patterns: Patterns) -> str | None:
+def _scip_verdict(ctx: ApiMapContext, path: str, node: CallNodeModel, patterns: Patterns) -> str | None:
     """``"http"`` / ``"other"`` when SCIP knows the callee's owner, ``None`` when it does not.
 
     The callee span is found on bytes: the first occurrence of ``name`` after the subject.
