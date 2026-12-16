@@ -46,7 +46,7 @@ type OccurrencesByName = dict[str, list[OccurrenceEntry]]
 
 
 def build_call_graph_for_project(
-    project_id: int,
+    root_uid: int,
     symbols: SymbolTable,
     files: dict[str, StoredFile],
 ) -> None:
@@ -71,15 +71,18 @@ def build_call_graph_for_project(
                 """
                 UNWIND $edges AS edge
                 MATCH (a:Node {uid: edge[0]}), (b:Node {uid: edge[1]})
+                MATCH (p:Project {uid: $root_uid, status: 'BUILDING'})-[:INCLUDES]->(:File {uid: a.file_node_uid})
+                MATCH (p)-[:INCLUDES]->(:File {uid: b.file_node_uid})
+                WHERE p.uid < 0
                 MERGE (a)-[:REFERENCE_TO]->(b)
                 RETURN count(a)
             """,
-                {"edges": list(batch)},
+                {"edges": list(batch), "root_uid": root_uid},
             )
             if rows != [[len(batch)]]:
-                raise RuntimeError(f"Incomplete reference batch for project {project_id}")
+                raise RuntimeError(f"Incomplete reference batch for root {root_uid}")
             connected += len(batch)
-    logger.info("Call graph for project %d: %d definitions, %d links", project_id, len(definitions), connected)
+    logger.info("Call graph for root %d: %d definitions, %d links", root_uid, len(definitions), connected)
 
 
 def file_references(

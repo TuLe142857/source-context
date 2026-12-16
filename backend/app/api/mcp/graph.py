@@ -270,11 +270,12 @@ async def _resolve_target_symbol(
     if defs:
         return defs[0][0], defs[0][1]
 
-    # 2. Fallback to vector search, filtered by workspace_id and verified against project_ids
+    # A point can already be positive while its graph is still being published.
     try:
         hits = code_retriever.retrieve(
             query=symbol,
             top_k=5,
+            project_ids=project_ids,
             workspace_id=workspace_id,
         )
     except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
@@ -286,7 +287,7 @@ async def _resolve_target_symbol(
         if not hit.node_id:
             continue
         hit_project_id = graph_service.get_node_project_id(hit.node_id)
-        if hit_project_id is None or hit_project_id not in allowed_set:
+        if hit_project_id != hit.project_id or hit_project_id not in allowed_set:
             continue
         try:
             target_node = graph_service.get_uast_node(hit.node_id)
@@ -409,7 +410,10 @@ async def resolve_file_structure(
     matched_results: list[FileStructureResult] = []
 
     # 2. Case 1 & Case 3: Try path/name/ID matching in Neo4j
-    file_nodes = graph_service.find_files_by_path(query=query, project_ids=project_ids, limit=3)
+    if file_id and not file:
+        file_nodes = [await assert_file_access(db, user, graph_service, file_id, project_ids)]
+    else:
+        file_nodes = graph_service.find_files_by_path(query=query, project_ids=project_ids, limit=3)
 
     if file_nodes:
         for f_node in file_nodes:
@@ -427,7 +431,9 @@ async def resolve_file_structure(
     try:
         hits = code_retriever.retrieve(
             query=query,
+            repo_id=repository_id,
             top_k=5,
+            project_ids=project_ids,
             workspace_id=workspace_id,
         )
     except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
@@ -445,10 +451,10 @@ async def resolve_file_structure(
             continue
 
         if uast_node.file_node_uid and uast_node.file_node_uid not in seen_file_ids:
-            seen_file_ids.add(uast_node.file_node_uid)
             f_project_id = graph_service.get_file_project_id(uast_node.file_node_uid)
-            if f_project_id is None or f_project_id not in allowed_set:
+            if f_project_id != hit.project_id or f_project_id not in allowed_set:
                 continue
+            seen_file_ids.add(uast_node.file_node_uid)
             try:
                 f_node = graph_service.get_file_node(uast_node.file_node_uid)
             except AppException:
@@ -529,7 +535,10 @@ async def resolve_file_content(
         repository_id=repository_id,
         project_id=project_id,
     )
-    file_nodes = graph_service.find_files_by_path(query=query, project_ids=project_ids, limit=1)
+    if file_id and not file:
+        file_nodes = [await assert_file_access(db, user, graph_service, file_id, project_ids)]
+    else:
+        file_nodes = graph_service.find_files_by_path(query=query, project_ids=project_ids, limit=1)
     if not file_nodes:
         raise AppException(
             ErrorCode.RESOURCE_NOT_FOUND,

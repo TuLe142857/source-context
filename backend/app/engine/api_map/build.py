@@ -22,6 +22,7 @@ def build_api_map_for_project(
     symbols: SymbolTable | None = None,
     *,
     language: str,
+    root_uid: int,
 ) -> dict[str, int] | None:
     """Index detected APIs, with None indicating no applicable detector.
 
@@ -35,7 +36,7 @@ def build_api_map_for_project(
             logger.info("API map skipped for project %s: no applicable detector", project_id)
             return None
         detections = []
-    unanchored = save_detections(ctx, detections)
+    unanchored = save_detections(ctx, detections, root_uid)
     summary = summarize(detections)
     summary["anchored"] = len(detections) - unanchored
     summary["unanchored"] = unanchored

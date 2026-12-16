@@ -28,14 +28,14 @@ SOURCE_CODE_CONTENT_TYPE = "text/plain; charset=utf-8"
 
 def save_file_node(
     uast_root: UASTNode,
-    project_id: int,
+    root_uid: int,
     source_bytes: bytes | None = None,
 ) -> FileNodeModel:
     """
 
     Args:
         uast_root: UAST container node for one source file (`kind == "file"`).
-        project_id:
+        root_uid: Negative UID of the graph under construction.
         source_bytes: source file as bytes or none. Only upload file if bytes is not None or empty.
             The S3 key is the SHA-256 of the bytes, so identical files share one object.
             The object is uploaded every time, even if it exists, to refresh its
@@ -46,6 +46,8 @@ def save_file_node(
     Raises:
         ValueError: If `uast_root.kind` is not `"file"`.
     """
+    if root_uid >= 0:
+        raise ValueError("Writes require a negative graph UID")
     if not isinstance(uast_root, ContainerNode):
         raise ValueError("Expected `ContainerNode` for `uast_root`")
 
@@ -67,7 +69,7 @@ def save_file_node(
         source_code_key = None
 
     with db.transaction:
-        project_node: ProjectNodeModel = ProjectNodeModel.nodes.get(uid=project_id)
+        project_node: ProjectNodeModel = ProjectNodeModel.nodes.get(uid=root_uid, status="BUILDING")
 
         file_node: FileNodeModel = FileNodeModel(
             uid=uast_root.id,

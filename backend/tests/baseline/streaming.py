@@ -48,9 +48,9 @@ export class Orders {
 }
 """)
     with pytest.raises(ValueError, match="Invalid root"):
-        await stages.parse_tree_sitter_ast_stage(3, "..", root)
+        await stages.parse_tree_sitter_ast_stage(-3, "..", root)
 
-    files = await stages.parse_tree_sitter_ast_stage(3, "local", root)
+    files = await stages.parse_tree_sitter_ast_stage(-3, "local", root)
     assert set(files) == {"routes.py", "users.ts", "empty.py", "bad.py", "inside_checkout.py"}
     assert files["empty.py"].read_nodes().nodes == []
     assert "ok" in [node.name for node in files["bad.py"].read_nodes().nodes]
@@ -95,7 +95,10 @@ def check_embedding() -> None:
     store = Mock()
     batches: list[list[str]] = []
 
-    def upsert(batch: list[EnrichedNodeData], vector_size: int) -> int:
+    build = Mock(uid=-3, indexing_job_id=101)
+
+    def upsert(batch: list[EnrichedNodeData], vector_size: int, root: Mock) -> int:
+        assert root is build
         assert all(len(node.embedding or []) == vector_size for node in batch)
         assert all(node.embedding is None for node in candidates if node not in batch)
         batches.append([node.node_id for node in batch])
@@ -108,7 +111,7 @@ def check_embedding() -> None:
             batches.clear()
             graph.reset_mock()
             candidates = [make(i) for i in range(5)]
-            assert embed_candidates(candidates, embedder, StaticCodeEnricher(), store, None, limit, size) == 5
+            assert embed_candidates(candidates, embedder, StaticCodeEnricher(), store, None, build, limit, size) == 5
             assert [len(batch) for batch in batches] == expected, batches
             assert [
                 [item["uid"] for item in call.args[1]["batch"]] for call in graph.cypher_query.call_args_list
@@ -119,19 +122,25 @@ def check_embedding() -> None:
         store.upsert_batch.return_value = 0
         graph.reset_mock()
         with pytest.raises(RuntimeError, match="Qdrant"):
-            embed_candidates([make(1)], embedder, StaticCodeEnricher(), store, None)
-        graph.cypher_query.assert_not_called()
+            embed_candidates([make(1)], embedder, StaticCodeEnricher(), store, None, build)
+        graph.cypher_query.assert_called_once()
+        store.upsert_batch.reset_mock()
+        graph.cypher_query.side_effect = None
+        graph.cypher_query.return_value = ([[0]], [])
+        with pytest.raises(RuntimeError, match="Invalid embedding ownership"):
+            embed_candidates([make(1)], embedder, StaticCodeEnricher(), store, None, build)
+        store.upsert_batch.assert_not_called()
 
 
 def check_storage() -> None:
     """Reject a mismatched object, close its stream, and skip S3 for empty files."""
     with patch("app.engine.graph.files.get_s3_client") as client:
-        assert StoredFile("empty.py", "uid", None).source() == b""
+        assert StoredFile("empty.py", "uid", None, -3).source() == b""
         client.assert_not_called()
         body = BytesIO(b"wrong version")
         client.return_value.get_object.return_value = {"Body": body}
         with pytest.raises(ValueError, match="checksum"):
-            StoredFile("app.py", "uid", "source_code_file/sha256/bad").source()
+            StoredFile("app.py", "uid", "source_code_file/sha256/bad", -3).source()
         assert body.closed
 
 

@@ -173,7 +173,7 @@ async def resolve_workspace_project_ids(
             message=f"Project {project_id} not found in workspace {workspace_id}.",
         )
 
-    return project_ids
+    return GraphService.active_project_ids(project_ids)
 
 
 async def resolve_workspace_project_repo_map(
@@ -199,7 +199,8 @@ async def resolve_workspace_project_repo_map(
         .where(Repository.workspace_id == workspace_id)
     )
     rows = (await db.execute(stmt)).all()
-    return {int(project_id): int(repo_id) for project_id, repo_id in rows}
+    mapping = {int(project_id): int(repo_id) for project_id, repo_id in rows}
+    return {uid: mapping[uid] for uid in GraphService.active_project_ids(list(mapping))}
 
 
 async def assert_project_access(
@@ -293,12 +294,12 @@ async def resolve_accessible_project_ids(
                 error_code=ErrorCode.RESOURCE_NOT_FOUND,
                 message=f"Project {project_id} does not belong to repository {repository_id}.",
             )
-        return [project_id]
+        return GraphService.active_project_ids([project_id])
 
     if repository_id is not None:
         await assert_repository_access(db, user, repository_id)
         stmt = select(Project.id).where(Project.repo_id == repository_id)
-        return list((await db.scalars(stmt)).all())
+        return GraphService.active_project_ids(list((await db.scalars(stmt)).all()))
 
     ws_ids = await get_accessible_workspace_ids(db, user)
     if not ws_ids:
@@ -307,7 +308,7 @@ async def resolve_accessible_project_ids(
     stmt = (
         select(Project.id).join(Repository, Project.repo_id == Repository.id).where(Repository.workspace_id.in_(ws_ids))
     )
-    return list((await db.scalars(stmt)).all())
+    return GraphService.active_project_ids(list((await db.scalars(stmt)).all()))
 
 
 async def assert_file_access(

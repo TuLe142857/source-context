@@ -31,6 +31,7 @@ from app.engine.scip.reader.index_reader import read_index
 from app.indexing import pipeline, stages
 from app.infra.qdrant import QdrantVectorStore
 
+from .roots import simulate_activation, verify_scope
 from .sample import checkout
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -136,7 +137,6 @@ async def _offline(root: Path) -> None:
         return FileNodeModel(uid=tree.id, relative_path=tree.path)
 
     with (
-        patch.object(stages, "ProjectNodeModel"),
         patch.object(stages, "save_file_node", save),
         patch.object(StoredFile, "read_nodes", lambda file: graphs[file.uid]),
         patch.object(StoredFile, "source", lambda file: sources[file.uid]),
@@ -146,7 +146,7 @@ async def _offline(root: Path) -> None:
             for project in PROJECTS:
                 if changed and project.path == "web":
                     continue
-                files = await stages.parse_tree_sitter_ast_stage(project.id, project.path, root)
+                files = await stages.parse_tree_sitter_ast_stage(-project.id, project.path, root)
                 assert not live
                 with patch.object(ParserSpec, "parser", side_effect=AssertionError("Reparse after file save")):
                     snapshot = _snapshot(files, _index(project.path, changed, 1))
@@ -226,16 +226,15 @@ async def _verify_clean(store: QdrantVectorStore) -> None:
     handler_id = endpoints[1].handler_node_id
     assert handler_id is not None
     handler = graph.get_uast_node(handler_id)
-    with patch("app.engine.graph.service.get_s3_client", graph_files.get_s3_client):
-        _, callees = graph.get_direct_callees(handler, None, project_ids=[1], include_target_code=False)
-        assert [(row["name"], row["callee_count"]) for row in callees] == [("greeting", 0)]
-        assert "def greeting(" in callees[0]["raw_code"]
-        greeting = graph.get_uast_node(callees[0]["node_id"])
-        _, callers = graph.get_direct_callers(greeting, None, project_ids=[1], include_target_code=False)
-        assert [(row["name"], row["caller_count"], row["api_endpoints"]) for row in callers] == [
-            ("users", 0, ["GET /api/users"])
-        ]
-        assert "def users(" in callers[0]["raw_code"]
+    _, callees = graph.get_direct_callees(handler, None, project_ids=[1], include_target_code=False)
+    assert [(row["name"], row["callee_count"]) for row in callees] == [("greeting", 0)]
+    assert "def greeting(" in callees[0]["raw_code"]
+    greeting = graph.get_uast_node(callees[0]["node_id"])
+    _, callers = graph.get_direct_callers(greeting, None, project_ids=[1], include_target_code=False)
+    assert [(row["name"], row["caller_count"], row["api_endpoints"]) for row in callers] == [
+        ("users", 0, ["GET /api/users"])
+    ]
+    assert "def users(" in callers[0]["raw_code"]
 
     snapshots = [json.loads((FIXTURES / f"{project.path}.json").read_text()) for project in PROJECTS]
     rows, _ = db.cypher_query("""
@@ -293,7 +292,9 @@ async def _pipeline(root: Path, scale: int) -> None:
 
     s3 = SimpleNamespace(upload_fileobj=counted("uploads", upload), get_object=counted("downloads", download))
     save_node.get_s3_client = graph_files.get_s3_client = Mock(return_value=s3)
-    store = QdrantVectorStore(client=QdrantClient(":memory:"), collection_name="fixture")
+    port = int(os.environ.get("BASELINE_QDRANT_PORT", "0"))
+    client = QdrantClient(host="127.0.0.1", port=port) if port else QdrantClient(":memory:")
+    store = QdrantVectorStore(client=client, collection_name="fixture")
     store.upsert_batch = counted("batches", store.upsert_batch)  # type: ignore[method-assign]
     stages.QdrantVectorStore = Mock(return_value=store)  # type: ignore[misc]
     stages.get_code_enricher = Mock(return_value=StaticCodeEnricher())
@@ -328,7 +329,10 @@ async def _pipeline(root: Path, scale: int) -> None:
         for key in counters:
             counters[key] = 0
         start = time.perf_counter()
-        await pipeline.execute_repository_indexing_pipeline(job.id, session)
+        with patch.object(
+            stages, "require_published", lambda roots, scenario=case: simulate_activation(store, roots, job, scenario)
+        ):
+            await pipeline.execute_repository_indexing_pipeline(job.id, session)
         _measure(case, start)
         session.get.assert_awaited_with(pipeline.Repository, repo.id, populate_existing=True)
         if case == "force":
@@ -338,6 +342,14 @@ async def _pipeline(root: Path, scale: int) -> None:
         assert job.status == ("FAILED" if case == "partial" else "SUCCESS"), job.error_message
         if case == "partial":
             assert job.error_message == "fixture scip failure"
+            assert db.cypher_query("""
+                MATCH (p:Project {indexing_job_id: 101, status: 'FAILED'})
+                WHERE p.uid < 0 AND p.failed_at IS NOT NULL
+                RETURN count(p)
+            """)[0] == [[2]]
+            assert db.cypher_query("""
+                MATCH (p:Project {indexing_job_id: 101, status: 'ACTIVE'}) RETURN count(p)
+            """)[0] == [[2]]
             assert progress == [20, 40, 70, 70]
             session.rollback.assert_awaited_once()
         else:
@@ -356,7 +368,7 @@ async def _pipeline(root: Path, scale: int) -> None:
         if case == "partial":
             assert ids == previous_api_ids
         else:
-            assert ids.isdisjoint(previous_api_ids)
+            assert previous_api_ids < ids
         previous_api_ids = ids
         if case == "clean":
             assert counts[0] == 5 * scale and counts[-1] == 5 * scale
@@ -378,7 +390,7 @@ async def _pipeline(root: Path, scale: int) -> None:
             """)[0] == [[0]]
             assert counts[0] == {"clean": 5, "force": 10, "partial": 15, "changed": 20}[case]
             assert counts[-1] == {"clean": 5, "force": 10, "partial": 10, "changed": 14}[case]
-            assert counts[3:5] == ([5, 5] if changed else [6, 6])
+            assert counts[3:5] == [{"clean": 6, "force": 12, "partial": 12, "changed": 17}[case]] * 2
             assert counts[1] == {"clean": 40, "force": 80, "partial": 120, "changed": 159}[case]
             if changed:
                 rows, _ = db.cypher_query("""
@@ -386,11 +398,34 @@ async def _pipeline(root: Path, scale: int) -> None:
                     RETURN f.relative_path,count(*) ORDER BY f.relative_path
                 """)
                 assert rows == [["handlers.py", 1], ["routes.py", 3]]
-                assert db.cypher_query("MATCH (a:Api {signature:'GET /api/old'}) RETURN count(a)")[0] == [[0]]
-    store.client.close()
+                assert db.cypher_query(
+                    "MATCH (:Project {status:'ACTIVE'})-[:EXPOSES_API]->(a:Api {signature:'GET /api/old'}) "
+                    "RETURN count(a)"
+                )[0] == [[0]]
     if scale == 1:
+        await verify_scope(store)
+        # No activation fixture. A completed build must never imply SQL success.
+        job.status = "PROCESSING"
+        index.side_effect = [_index(project.path, True, scale).SerializeToString() for project in PROJECTS]
+        before = db.cypher_query("""
+            MATCH (:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File) RETURN f.uid ORDER BY f.uid
+        """)[0]
+        await pipeline.execute_repository_indexing_pipeline(job.id, session)
+        assert job.status == "FAILED" and "has not been published" in job.error_message
+        assert (
+            db.cypher_query("""
+            MATCH (:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File) RETURN f.uid ORDER BY f.uid
+        """)[0]
+            == before
+        )
         await _verify_large_file(root)
         await _verify_api_storage(root)
+    if port:
+        from qdrant_client.models import PayloadSchemaType
+
+        schema = client.get_collection(store.collection_name).payload_schema
+        assert schema["project_id"].data_type == PayloadSchemaType.INTEGER
+    store.client.close()
 
 
 async def _verify_large_file(root: Path) -> None:
@@ -399,7 +434,8 @@ async def _verify_large_file(root: Path) -> None:
     directory.mkdir()
     content = "def run():\n" + "".join(f"    value{i} = {i}\n" for i in range(515))
     (directory / "large.py").write_text(content)
-    files = await stages.parse_tree_sitter_ast_stage(3, "large", root)
+    build_root = stages.start_build(3, 103, "large", "large")
+    files = await stages.parse_tree_sitter_ast_stage(build_root.uid, "large", root)
     graph = files["large.py"].read_nodes()
     assert [node.name for node in graph.nodes] == ["run", *(f"value{i}" for i in range(515))]
     assert len(graph.parents) == 515
@@ -415,31 +451,44 @@ async def _verify_api_storage(root: Path) -> None:
 
     directory = root / "api"
     directory.mkdir()
+    build_root = stages.start_build(4, 104, "api", "api")
     file = directory / "local.py"
     file.write_text("import httpx\nhttpx.get('/items')\n")
-    files = await stages.parse_tree_sitter_ast_stage(4, "api", root)
+    files = await stages.parse_tree_sitter_ast_stage(build_root.uid, "api", root)
     ctx = ApiMapContext(4, files)
     detections = detect_apis(ctx)
     assert detections and len(detections) == 1
-    assert save_detections(ctx, detections) == 0
+    assert save_detections(ctx, detections, build_root.uid) == 0
     uid = detections[0][0].uid
-    assert save_detections(ctx, detections) == 0
-    query = "MATCH (:Project {uid: 4})-[:HAS_API_CALL]->(a:Api) RETURN a.uid"
+    assert save_detections(ctx, detections, build_root.uid) == 0
+    query = f"MATCH (:Project {{uid: {build_root.uid}}})-[:HAS_API_CALL]->(a:Api) RETURN a.uid"
+    with pytest.raises(ValueError, match="Not a writable root"):
+        save_detections(ApiMapContext(1, {}), [], 1)
+    assert db.cypher_query("""
+        MATCH (:Project {uid: 1})-[:EXPOSES_API]->(a:Api) RETURN a.signature
+    """)[0] == [["GET /api/users"]]
+    wrong_root = stages.start_build(4, 104, "api", "api")
+    with pytest.raises(ValueError, match="target graph"):
+        save_detections(ctx, [], wrong_root.uid)
+    with pytest.raises(ValueError, match="outside build"):
+        StoredFile("local.py", files["local.py"].uid, None, wrong_root.uid).read_nodes()
+    with pytest.raises(ValueError, match="negative graph UID"):
+        await stages.parse_tree_sitter_ast_stage(1, "api", root)
     assert db.cypher_query(query)[0] == [[uid]]
 
     with patch.object(PythonRestApiHandler, "detect_api", side_effect=OSError("fixture source unavailable")):
         with pytest.raises(OSError, match="fixture source unavailable"):
-            await stages.run_scip_and_build_graph_stage(4, "api", "unsupported", root, files)
+            await stages.run_scip_and_build_graph_stage(4, "api", "unsupported", root, files, build_root.uid)
     assert db.cypher_query(query)[0] == [[uid]]
 
-    result = await stages.run_scip_and_build_graph_stage(4, "api", "unsupported", root, {})
+    result = await stages.run_scip_and_build_graph_stage(4, "api", "unsupported", root, {}, build_root.uid)
     assert result["api_map"] is None
     assert db.cypher_query(query)[0] == [[uid]]
 
     file.write_text("value = 1\n")
-    files = await stages.parse_tree_sitter_ast_stage(4, "api", root)
+    files = await stages.parse_tree_sitter_ast_stage(build_root.uid, "api", root)
     # The harness has no sandbox output for this project. Local detection still runs.
-    result = await stages.run_scip_and_build_graph_stage(4, "api", "unsupported", root, files)
+    result = await stages.run_scip_and_build_graph_stage(4, "api", "unsupported", root, files, build_root.uid)
     assert result["api_map"] == {"detections": 0, "anchored": 0, "unanchored": 0}
     assert db.cypher_query(query)[0] == []
 

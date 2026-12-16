@@ -4,10 +4,12 @@ import asyncio
 import logging
 import re
 
+from neo4j.exceptions import DriverError, Neo4jError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.engine.graph.files import StoredFile
+from app.engine.graph.files import iter_build_files
+from app.engine.graph.model import ProjectNodeModel
 from app.enums import IndexingJobStatus
 from app.indexing import stages
 from app.model.indexing_job import IndexingJob
@@ -53,6 +55,7 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
         return
     repo_id = repo.id
     job_commit_sha = job.commit_sha
+    roots: dict[int, ProjectNodeModel] = {}
 
     try:
         # Step 1: Download/Clone Branch Source
@@ -67,16 +70,19 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
             repo=repo, commit_sha=job.commit_sha, db=db
         )
 
+        if commit_sha != job_commit_sha:
+            raise ValueError("Checkout SHA does not match the indexing job")
+
         projects = list(await db.scalars(select(Project).where(Project.repo_id == repo.id)))
 
         if projects:
             # Step 2: Tree-sitter AST Parsing
             job.progress_pct = 40
             await db.commit()
-            project_files: dict[int, dict[str, StoredFile]] = {}
             for p in projects:
-                project_files[p.id] = await stages.parse_tree_sitter_ast_stage(
-                    project_id=p.id, root_dir=p.path, local_path=destination
+                roots[p.id] = stages.start_build(p.id, job_id, commit_sha, p.path)
+                await stages.parse_tree_sitter_ast_stage(
+                    root_uid=roots[p.id].uid, root_dir=p.path, local_path=destination
                 )
 
             # Step 3: SCIP Indexing & Code Graph Building (Single Combined Stage)
@@ -88,7 +94,8 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
                     p.path,
                     str(p.language),
                     destination,
-                    project_files[p.id],
+                    files={file.path: file for file in iter_build_files(roots[p.id].uid)},
+                    root_uid=roots[p.id].uid,
                 )
 
             # Step 4: Vector DB Embeddings Construction
@@ -96,12 +103,12 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
             await db.commit()
             for p in projects:
                 await stages.build_vector_embeddings_stage(
-                    project_id=p.id,
-                    files=project_files[p.id],
+                    root=roots[p.id],
                     repo_id=repo.id,
                     workspace_id=repo.workspace_id,
                 )
 
+            stages.require_published(roots)
             for p in projects:
                 p.indexed_commit_sha = job.commit_sha
         else:
@@ -121,6 +128,10 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
     except Exception as exc:
         logger.exception("IndexingJob %d failed: %s", job_id, exc)
         await db.rollback()
+        try:
+            stages.fail_builds(roots)
+        except (Neo4jError, DriverError, OSError):
+            logger.exception("Failed to mark unfinished graphs of job %d", job_id)
         failed_job = await db.get(IndexingJob, job_id)
         if failed_job is None:
             return

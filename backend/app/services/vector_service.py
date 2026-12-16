@@ -10,8 +10,7 @@ from app.model.user import User
 from app.retrieval.retriever import CodeRetriever, QueryResult, _is_test_result
 from app.schemas.vector import VectorSearchResult
 from app.services.access_control import (
-    assert_repository_access,
-    assert_workspace_access,
+    resolve_accessible_project_ids,
 )
 
 logger = logging.getLogger(__name__)
@@ -96,7 +95,7 @@ class VectorService:
             if not hit.node_id or hit.node_id in seen_ids:
                 continue
             meta = meta_by_id.get(hit.node_id)
-            if meta is None:
+            if meta is None or meta["project_id"] != hit.project_id:
                 continue
             resolved_path = str(meta.get("file_path") or hit.file_path or "")
             if not include_tests and _is_test_result(resolved_path, hit.name):
@@ -149,11 +148,16 @@ class VectorService:
         Returns:
             list[VectorSearchResult]: Ranked, deduplicated search hits with raw source code.
         """
-        await assert_workspace_access(self.db_session, self.current_agent, workspace_id)
+        project_ids = await resolve_accessible_project_ids(
+            self.db_session, self.current_agent, workspace_id=workspace_id
+        )
+        if not project_ids:
+            return []
         candidate_k = min(max(top_k * 4, 20), 60)
         candidates = self.retriever.retrieve(
             query=query,
             top_k=candidate_k,
+            project_ids=project_ids,
             workspace_id=workspace_id,
             include_tests=include_tests,
         )
@@ -182,11 +186,16 @@ class VectorService:
         Returns:
             list[VectorSearchResult]: Ranked, deduplicated search hits with raw source code.
         """
-        await assert_repository_access(self.db_session, self.current_agent, repository_id)
+        project_ids = await resolve_accessible_project_ids(
+            self.db_session, self.current_agent, repository_id=repository_id
+        )
+        if not project_ids:
+            return []
         candidate_k = min(max(top_k * 4, 20), 60)
         candidates = self.retriever.retrieve(
             query=query,
             top_k=candidate_k,
+            project_ids=project_ids,
             repo_id=repository_id,
             include_tests=include_tests,
         )

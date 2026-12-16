@@ -7,6 +7,7 @@ from neomodel import db
 from app.embedding.cache import VectorCache
 from app.embedding.code_enricher import CodeEnricher
 from app.embedding.utils import EnrichedNodeData
+from app.engine.graph.model import ProjectNodeModel
 from app.infra.qdrant import QdrantVectorStore
 from app.integrations.embedding import BaseEmbedder
 
@@ -16,6 +17,7 @@ def _store_batch(
     embedder: BaseEmbedder,
     vector_store: QdrantVectorStore,
     vector_cache: VectorCache | None,
+    root: ProjectNodeModel,
 ) -> None:
     texts = [item.formatted_embed_text or item.summary or item.signature for item in batch]
     vectors = (
@@ -24,26 +26,32 @@ def _store_batch(
     try:
         for item, vector in zip(batch, vectors, strict=True):
             item.embedding = list(vector)
-        stored = vector_store.upsert_batch(batch, vector_size=embedder.dimensions)
+        # UUIDv5 point IDs are stable per node. Validate every owner before upsert,
+        # including nodes without summaries, to prevent overwriting active vectors.
+        rows, _ = db.cypher_query(
+            """
+            UNWIND $batch AS item
+            MATCH (n:Node {uid: item.uid})
+            MATCH (p:Project {uid: $root_uid, status: 'BUILDING', indexing_job_id: $job})
+                  -[:INCLUDES]->(:File {uid: n.file_node_uid})
+            WHERE p.uid < 0
+            SET n.summary = coalesce(item.summary, n.summary)
+            RETURN count(n)
+            """,
+            {
+                "batch": [{"uid": item.node_id, "summary": item.summary} for item in batch],
+                "root_uid": root.uid,
+                "job": root.indexing_job_id,
+            },
+        )
+        if rows != [[len(batch)]]:
+            raise RuntimeError(f"Invalid embedding ownership for graph {root.uid}")
+        stored = vector_store.upsert_batch(batch, root=root, vector_size=embedder.dimensions)
     finally:
         for item in batch:
             item.embedding = None
     if stored != len(batch):
         raise RuntimeError(f"Qdrant stored {stored}/{len(batch)} nodes of batch")
-
-    summaries = [{"uid": item.node_id, "summary": item.summary} for item in batch if item.summary]
-    if summaries:
-        rows, _ = db.cypher_query(
-            """
-            UNWIND $batch AS item
-            MATCH (n:Node {uid: item.uid})
-            SET n.summary = item.summary
-            RETURN count(n)
-        """,
-            {"batch": summaries},
-        )
-        if rows != [[len(summaries)]]:
-            raise RuntimeError("Missing nodes while storing embedding summaries")
 
 
 def embed_candidates(
@@ -52,6 +60,7 @@ def embed_candidates(
     enricher: CodeEnricher,
     vector_store: QdrantVectorStore,
     vector_cache: VectorCache | None,
+    root: ProjectNodeModel,
     batch_size: int = 50,
     max_bytes: int = 2 * 1024 * 1024,
 ) -> int:
@@ -85,16 +94,16 @@ def embed_candidates(
             if text
         )
         if batch and size + item_size > max_bytes:
-            _store_batch(batch, embedder, vector_store, vector_cache)
+            _store_batch(batch, embedder, vector_store, vector_cache, root)
             batch = []
             size = 0
         batch.append(item)
         size += item_size
         total += 1
         if len(batch) >= batch_size or size >= max_bytes:
-            _store_batch(batch, embedder, vector_store, vector_cache)
+            _store_batch(batch, embedder, vector_store, vector_cache, root)
             batch = []
             size = 0
     if batch:
-        _store_batch(batch, embedder, vector_store, vector_cache)
+        _store_batch(batch, embedder, vector_store, vector_cache, root)
     return total

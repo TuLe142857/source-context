@@ -1,3 +1,5 @@
+"""Read project graphs owned by active roots."""
+
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, cast
@@ -8,7 +10,6 @@ from neomodel import db
 
 from app.core import AppException, ErrorCode
 from app.core.config import settings
-from app.infra.s3 import get_s3_client
 
 from .model import (
     ApiCallNodeModel,
@@ -24,10 +25,11 @@ from .model import (
 logger = logging.getLogger(__name__)
 
 _UNUSED_NODES_CONDITION = """
-WHERE d.kind IN ["function", "method", "class"]
+WHERE p.uid > 0 AND d.file_node_uid = f.uid AND d.kind IN ["function", "method", "class"]
   AND NOT EXISTS {
-    MATCH (d)-[:PARENT_OF*0..]->()<-[:REFERENCE_TO]-(r)
-    WHERE NOT (
+    MATCH (d)-[:PARENT_OF*0..]->(member)<-[:REFERENCE_TO]-(r)
+    MATCH (p)-[:INCLUDES]->(:File {uid: r.file_node_uid})
+    WHERE member.file_node_uid = f.uid AND NOT (
         r.file_node_uid = d.file_node_uid
         AND r.start_byte >= d.start_byte
         AND r.end_byte <= d.end_byte
@@ -43,7 +45,7 @@ outside its own span - recursion does not count, a used method keeps its class a
 
 _UNUSED_NODES_IN_PROJECT_QUERY = (
     """
-MATCH (:Project {uid: $project_id})-[:INCLUDES]->(:File)
+MATCH (p:Project {uid: $project_id, status: "ACTIVE"})-[:INCLUDES]->(f:File)
       -[:DECLARE]->()-[:PARENT_OF*0..]->(d:Definition)
 """
     + _UNUSED_NODES_CONDITION
@@ -51,23 +53,30 @@ MATCH (:Project {uid: $project_id})-[:INCLUDES]->(:File)
 
 _UNUSED_NODES_IN_FILE_QUERY = (
     """
-MATCH (:File {uid: $file_id})-[:DECLARE]->()-[:PARENT_OF*0..]->(d:Definition)
+MATCH (p:Project {status: "ACTIVE"})-[:INCLUDES]->(f:File {uid: $file_id})
+      -[:DECLARE]->()-[:PARENT_OF*0..]->(d:Definition)
 """
     + _UNUSED_NODES_CONDITION
 )
 
 _API_ENDPOINTS_IN_PROJECT_QUERY = """
-MATCH (:Project {uid: $project_id})-[:EXPOSES_API]->(e:ApiEndpoint)
+MATCH (p:Project {uid: $project_id, status: "ACTIVE"})-[:EXPOSES_API]->(e:ApiEndpoint)
+WHERE p.uid > 0
+OPTIONAL MATCH (p)-[:INCLUDES]->(f:File {uid: e.file_node_uid})
+WITH p, e, f WHERE e.file_node_uid IS NULL OR f IS NOT NULL
 OPTIONAL MATCH (h:Node)-[:HANDLES_API]->(e)
-OPTIONAL MATCH (f:File {uid: e.file_node_uid})
+WHERE EXISTS { MATCH (p)-[:INCLUDES]->(:File {uid: h.file_node_uid}) }
 RETURN e, h.uid, h.start_row, f.relative_path
 """
 """Detected endpoints of a project and their handler locations."""
 
 _API_CALLS_IN_PROJECT_QUERY = """
-MATCH (:Project {uid: $project_id})-[:HAS_API_CALL]->(c:ApiCall)
+MATCH (p:Project {uid: $project_id, status: "ACTIVE"})-[:HAS_API_CALL]->(c:ApiCall)
+WHERE p.uid > 0
+OPTIONAL MATCH (p)-[:INCLUDES]->(f:File {uid: c.file_node_uid})
+WITH p, c, f WHERE c.file_node_uid IS NULL OR f IS NOT NULL
 OPTIONAL MATCH (n:Node)-[:MAKES_API_CALL]->(c)
-OPTIONAL MATCH (f:File {uid: c.file_node_uid})
+WHERE EXISTS { MATCH (p)-[:INCLUDES]->(:File {uid: n.file_node_uid}) }
 RETURN c, n.uid, n.start_row, f.relative_path
 ORDER BY f.relative_path, n.start_byte, c.signature, c.uid
 """
@@ -75,6 +84,23 @@ ORDER BY f.relative_path, n.start_byte, c.signature, c.uid
 
 
 class GraphService:
+    """Read active code and API maps within the caller's authorized project scope."""
+
+    @staticmethod
+    def active_project_ids(project_ids: list[int]) -> list[int]:
+        """Intersect SQL permissions with positive, published graph roots."""
+        if not project_ids:
+            return []
+        rows, _ = db.cypher_query(
+            """
+            MATCH (p:Project {status: 'ACTIVE'})
+            WHERE p.uid > 0 AND p.uid IN $ids
+            RETURN p.uid
+            """,
+            {"ids": project_ids},
+        )
+        return [uid for (uid,) in rows]
+
     def __init__(self, s3_client: S3Client):
         self.s3_client = s3_client
 
@@ -84,10 +110,18 @@ class GraphService:
             AppException:
                 ErrorCode.RESOURCE_NOT_FOUND
         """
-        node = UASTNodeModel.nodes.get_or_none(uid=node_id)
-        if node is None:
+        rows, _ = db.cypher_query(
+            """
+            MATCH (n:Node {uid: $uid})
+            MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(:File {uid: n.file_node_uid})
+            WHERE p.uid > 0 RETURN n
+        """,
+            {"uid": node_id},
+            resolve_objects=True,
+        )
+        if not rows:
             raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
-        return cast(UASTNodeModel, node)
+        return cast(UASTNodeModel, rows[0][0])
 
     def get_project_node(self, project_id: int) -> ProjectNodeModel:
         """
@@ -95,7 +129,9 @@ class GraphService:
             AppException:
                 ErrorCode.RESOURCE_NOT_FOUND
         """
-        project_node: ProjectNodeModel | None = ProjectNodeModel.nodes.get_or_none(uid=project_id)
+        if project_id <= 0:
+            raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
+        project_node: ProjectNodeModel | None = ProjectNodeModel.nodes.get_or_none(uid=project_id, status="ACTIVE")
         if project_node is None:
             raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
         return project_node
@@ -106,10 +142,17 @@ class GraphService:
             AppException:
                 ErrorCode.RESOURCE_NOT_FOUND
         """
-        file_node: FileNodeModel | None = FileNodeModel.nodes.get_or_none(uid=file_id)
-        if file_node is None:
+        rows, _ = db.cypher_query(
+            """
+            MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: $uid})
+            WHERE p.uid > 0 RETURN f
+        """,
+            {"uid": file_id},
+            resolve_objects=True,
+        )
+        if not rows:
             raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
-        return file_node
+        return cast(FileNodeModel, rows[0][0])
 
     def get_file_project_id(self, file_id: str) -> int | None:
         """Resolve the owning Project UID for a File node.
@@ -122,8 +165,8 @@ class GraphService:
         """
         rows, _ = db.cypher_query(
             """
-            MATCH (p:Project)-[:INCLUDES]->(f:File {uid: $file_id})
-            RETURN p.uid
+            MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: $file_id})
+            WHERE p.uid > 0 RETURN p.uid
             LIMIT 1
             """,
             {"file_id": file_id},
@@ -144,8 +187,8 @@ class GraphService:
         rows, _ = db.cypher_query(
             """
             MATCH (n:Node {uid: $node_uid})
-            MATCH (p:Project)-[:INCLUDES]->(f:File {uid: n.file_node_uid})
-            RETURN p.uid
+            MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: n.file_node_uid})
+            WHERE p.uid > 0 RETURN p.uid
             LIMIT 1
             """,
             {"node_uid": node_uid},
@@ -155,30 +198,28 @@ class GraphService:
         return int(rows[0][0])
 
     def list_files_in_projects(self, project_id: int) -> list[tuple[str, str]]:
-        """
-        Returns:
-            list[ tuple[filepath, file_node_id] ]
-
-        Raises:
-            AppException:
-                With ErrorCode.RESOURCE_NOT_FOUND - project not found
-
-        """
-        project_node = self.get_project_node(project_id)
-        file_nodes: list[FileNodeModel] = project_node.files.all()
-        return [(f.relative_path, f.uid) for f in file_nodes if f.relative_path is not None]
+        """List relative paths and file IDs in the active graph, if published."""
+        rows, _ = db.cypher_query(
+            """
+            MATCH (p:Project {uid: $id, status: 'ACTIVE'})-[:INCLUDES]->(f:File)
+            WHERE p.uid > 0 AND f.relative_path IS NOT NULL
+            RETURN f.relative_path, f.uid
+        """,
+            {"id": project_id},
+        )
+        return [(path, uid) for path, uid in rows]
 
     def find_files_by_path(
         self,
         query: str,
-        project_ids: list[int] | None = None,
+        project_ids: list[int],
         limit: int = 5,
     ) -> list[FileNodeModel]:
         """Find FileNodeModels matching a path or name query.
 
         Args:
             query (str): File name, relative path, or partial path query.
-            project_ids (list[int] | None, optional): Optional list of project UIDs to filter within. Defaults to None.
+            project_ids: Authorized active project IDs.
             limit (int, optional): Maximum number of files to return. Defaults to 5.
 
         Returns:
@@ -188,21 +229,19 @@ class GraphService:
         if not clean_query:
             return []
 
-        if project_ids is not None and len(project_ids) == 0:
+        if not project_ids:
             return []
 
-        has_project_filter = project_ids is not None
         params: dict[str, Any] = {
             "query": clean_query,
-            "has_project_filter": has_project_filter,
-            "project_ids": project_ids or [],
+            "project_ids": project_ids,
             "limit": limit,
         }
 
         # Step 1: Exact, Suffix, or Filename match
         cypher = """
-        MATCH (p:Project)-[:INCLUDES]->(f:File)
-        WHERE ($has_project_filter = false OR p.uid IN $project_ids)
+        MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File)
+        WHERE p.uid > 0 AND p.uid IN $project_ids
           AND (
             f.uid = $query
             OR f.relative_path = $query
@@ -221,8 +260,8 @@ class GraphService:
         # Step 2: Fallback substring match if no exact/suffix match found
         if not file_nodes:
             fallback_cypher = """
-            MATCH (p:Project)-[:INCLUDES]->(f:File)
-            WHERE ($has_project_filter = false OR p.uid IN $project_ids)
+            MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File)
+            WHERE p.uid > 0 AND p.uid IN $project_ids
               AND (
                 toLower(f.name) CONTAINS toLower($query)
                 OR toLower(f.relative_path) CONTAINS toLower($query)
@@ -256,7 +295,7 @@ class GraphService:
         ) -> dict[str, Any]:
             children_res: list[dict[str, Any]] = []
             for c in n.children.all():
-                if isinstance(c, (TypeDefinitionNodeModel, FunctionNodeModel)):
+                if c.file_node_uid == file_id and isinstance(c, (TypeDefinitionNodeModel, FunctionNodeModel)):
                     children_res.append(_build_node_dict(c))
             children_res.sort(key=lambda item: item.get("start_row") or 0)
 
@@ -274,7 +313,7 @@ class GraphService:
         nodes: list[UASTNodeModel] = file_node.children.all()
         result: list[dict[str, Any]] = []
         for node in nodes:
-            if isinstance(node, (TypeDefinitionNodeModel, FunctionNodeModel)):
+            if node.file_node_uid == file_id and isinstance(node, (TypeDefinitionNodeModel, FunctionNodeModel)):
                 result.append(_build_node_dict(node))
 
         result.sort(key=lambda item: item.get("start_row") or 0)
@@ -294,7 +333,7 @@ class GraphService:
         if (file_node.source_code_key is None) or (len(file_node.source_code_key) == 0):
             return None
 
-        s3_client = get_s3_client()
+        s3_client = self.s3_client
         response = s3_client.get_object(Bucket=settings.s3.bucket, Key=file_node.source_code_key)
         return response["Body"].read()
 
@@ -328,8 +367,10 @@ class GraphService:
         cypher = """
         UNWIND $node_ids AS uid
         MATCH (n:Node {uid: uid})
-        OPTIONAL MATCH (f:File {uid: n.file_node_uid})
+        MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: n.file_node_uid})
+        WHERE p.uid > 0
         RETURN
+            p.uid AS project_id,
             n.uid AS node_id,
             n.file_node_uid AS file_id,
             n.start_byte AS start_byte,
@@ -376,67 +417,41 @@ class GraphService:
             )
         return result
 
-    def find_usage(self, node_id: str) -> list[dict] | None:
+    def find_usage(self, node_id: str) -> list[dict]:
+        """Find references within the authorized node's own graph."""
+        return self._references(node_id, "MATCH (n)<-[:REFERENCE_TO]-(r:Node)")
+
+    def find_callees(self, node_uid: str) -> list[dict]:
+        """Find callees of the node and its descendants in the same graph."""
+        return self._references(
+            node_uid,
+            """
+            MATCH (n)-[:PARENT_OF*0..]->(ref:Node)-[:REFERENCE_TO]->(r:Node)
+            WHERE ref.file_node_uid = n.file_node_uid
+        """,
+        )
+
+    def _references(self, uid: str, traversal: str) -> list[dict]:
+        rows, cols = db.cypher_query(
+            """
+            MATCH (n:Node {uid: $uid})
+            MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(:File {uid: n.file_node_uid})
+            WHERE p.uid > 0
         """
-        Find nodes that reference to this node
-        Args:
-            node_id: this node's uid
-
-        Returns:
-            - ``list[node_id]`` of nodes that reference to this node.
-            - ``None`` if node_uid is not found.
-        """
-        node = self.get_uast_node(node_id)
-        refs_by: list[UASTNodeModel] = node.referenced_by.all()
-        return [
-            {
-                "id": r.uid,
-                "name": r.name,
-                "file_id": r.file_node_uid,
-                "node_type": r.node_type,
-                "kind": getattr(r, "kind", None),
-            }
-            for r in refs_by
-        ]
-
-    def find_callees(self, node_uid: str) -> list[dict] | None:
-        """
-        Find nodes that this node or its children reference to.
-
-        Args:
-            node_uid:
-        Returns:
-            - ``list[node_id]`` of nodes that this node or its children reference to
-            - ``None`` if node_uid is not found.
-        """
-
-        node = self.get_uast_node(node_uid)
-
-        callees: list[dict] = []
-
-        for r in cast(list[UASTNodeModel], node.references.all()):
-            callees.append(
-                {
-                    "id": r.uid,
-                    "name": r.name,
-                    "file_id": r.file_node_uid,
-                    "node_type": r.node_type,
-                    "kind": getattr(r, "kind", None),
-                }
-            )
-
-        for child in cast(list[UASTNodeModel], node.children.all()):
-            child_callees = self.find_callees(child.uid)
-            if child_callees is not None:
-                callees += child_callees
-
-        return callees
+            + traversal
+            + """
+            MATCH (p)-[:INCLUDES]->(:File {uid: r.file_node_uid})
+            RETURN r.uid AS id, r.name AS name, r.file_node_uid AS file_id, r.node_type AS node_type, r.kind AS kind
+        """,
+            {"uid": uid},
+        )
+        return [dict(zip(cols, row, strict=True)) for row in rows]
 
     def find_symbol_definitions(
         self,
         symbol: str,
+        project_ids: list[int],
         file_query: str | None = None,
-        project_ids: list[int] | None = None,
         limit: int = 5,
     ) -> list[tuple[UASTNodeModel, FileNodeModel]]:
         """Find definition nodes and their parent files matching a symbol name.
@@ -444,7 +459,7 @@ class GraphService:
         Args:
             symbol (str): Symbol name (function, class, method).
             file_query (str | None, optional): Optional file name or path filter. Defaults to None.
-            project_ids (list[int] | None, optional): Optional project IDs filter. Defaults to None.
+            project_ids: Authorized active project IDs.
             limit (int, optional): Maximum definitions to return. Defaults to 5.
 
         Returns:
@@ -454,25 +469,24 @@ class GraphService:
         if not clean_symbol:
             return []
 
-        if project_ids is not None and len(project_ids) == 0:
+        if not project_ids:
             return []
 
-        has_project_filter = project_ids is not None
         clean_file = file_query.strip().lstrip("/") if file_query else ""
         has_file_filter = bool(clean_file)
 
         params: dict[str, Any] = {
             "symbol": clean_symbol,
-            "has_project_filter": has_project_filter,
-            "project_ids": project_ids or [],
+            "project_ids": project_ids,
             "has_file_filter": has_file_filter,
             "file_query": clean_file,
             "limit": limit,
         }
 
         cypher = """
-        MATCH (p:Project)-[:INCLUDES]->(f:File)-[:DECLARE]->()-[:PARENT_OF*0..]->(d:Definition)
-        WHERE ($has_project_filter = false OR p.uid IN $project_ids)
+        MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File)-[:DECLARE]->()-[:PARENT_OF*0..]->(d:Definition)
+        WHERE p.uid > 0 AND p.uid IN $project_ids
+          AND d.file_node_uid = f.uid
           AND ($has_file_filter = false
                OR f.relative_path = $file_query
                OR f.relative_path ENDS WITH ('/' + $file_query)
@@ -503,7 +517,7 @@ class GraphService:
         if not valid_keys:
             return {}
 
-        s3_client = get_s3_client()
+        s3_client = self.s3_client
         bucket = settings.s3.bucket
 
         def _fetch_one(key: str) -> tuple[str, bytes | None]:
@@ -558,7 +572,9 @@ class GraphService:
             list[str]: Sorted distinct endpoint signatures (e.g. ``["POST /login/access-token"]``).
         """
         cypher = """
-        MATCH (:Node {uid: $node_uid})-[:HANDLES_API]->(ep:ApiEndpoint)
+        MATCH (n:Node {uid: $node_uid})-[:HANDLES_API]->(ep:ApiEndpoint)<-[:EXPOSES_API]-(p:Project {status: 'ACTIVE'})
+        MATCH (p)-[:INCLUDES]->(:File {uid: n.file_node_uid})
+        WHERE p.uid > 0
         RETURN DISTINCT coalesce(ep.signature, ep.raw) AS endpoint
         """
         rows, _ = db.cypher_query(cypher, {"node_uid": node_uid})
@@ -568,7 +584,7 @@ class GraphService:
         self,
         target_node: UASTNodeModel,
         target_file: FileNodeModel | None,
-        project_ids: list[int] | None = None,
+        project_ids: list[int],
         include_tests: bool = False,
         include_target_code: bool = True,
     ) -> tuple[str, list[dict[str, Any]]]:
@@ -583,8 +599,7 @@ class GraphService:
         Args:
             target_node (UASTNodeModel): Target symbol node.
             target_file (FileNodeModel | None): File node containing the target symbol.
-            project_ids (list[int] | None, optional): Allowed project IDs within the
-                workspace scope. Defaults to None.
+            project_ids: Authorized active project IDs.
             include_tests (bool, optional): Include callers from test files when True.
                 Defaults to False.
             include_target_code (bool, optional): Include raw source code for the target
@@ -598,33 +613,25 @@ class GraphService:
                 ``caller_count > 0`` or the caller handles an API endpoint, or compact
                 ``summary`` (from summary/docstring/signature) for non-API leaf callers.
         """
-        if project_ids is not None and len(project_ids) == 0:
-            if not include_target_code:
-                return "", []
-            target_keys = {target_file.source_code_key} if target_file and target_file.source_code_key else set()
-            file_blobs = self._read_s3_files(target_keys)
-            target_bytes = (
-                file_blobs.get(target_file.source_code_key) if target_file and target_file.source_code_key else None
-            )
-            target_code = self._slice_source_code(target_bytes, target_node.start_byte, target_node.end_byte)
-            return target_code, []
-
-        has_project_filter = project_ids is not None
+        if not project_ids or self.get_node_project_id(target_node.uid) not in project_ids:
+            return "", []
+        if target_file and target_file.uid != target_node.file_node_uid:
+            raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
         cypher = """
         MATCH (target:Node {uid: $node_uid})
+        MATCH (owner:Project {status: 'ACTIVE'})-[:INCLUDES]->(:File {uid: target.file_node_uid})
+        WHERE owner.uid > 0 AND owner.uid IN $project_ids
         MATCH (target)-[:PARENT_OF*0..]->(member:Node)<-[:REFERENCE_TO]-(ref:Node)
-        OPTIONAL MATCH (f:File {uid: ref.file_node_uid})
-        OPTIONAL MATCH (p:Project)-[:INCLUDES]->(f)
-        WHERE NOT (
+        MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: ref.file_node_uid})
+        WHERE p.uid > 0 AND member.file_node_uid = target.file_node_uid
+          AND NOT (
             ref.file_node_uid = target.file_node_uid
             AND ref.start_byte >= target.start_byte
             AND ref.end_byte <= target.end_byte
         )
-          AND (
-            $has_project_filter = false
-            OR p.uid IN $project_ids
-          )
+          AND p.uid IN $project_ids
         OPTIONAL MATCH path = (enclosing:Definition)-[:PARENT_OF*0..]->(ref)
+        WHERE enclosing.file_node_uid = f.uid
         WITH ref, f, p, enclosing,
              CASE
                  WHEN enclosing:Function THEN 0
@@ -656,13 +663,10 @@ class GraphService:
               AND caller_ref.start_byte >= innermost.start_byte
               AND caller_ref.end_byte <= innermost.end_byte
           )
-          AND (
-              $has_project_filter = false
-              OR EXISTS {
-                  MATCH (cp:Project)-[:INCLUDES]->(cf:File {uid: caller_ref.file_node_uid})
-                  WHERE cp.uid IN $project_ids
-              }
-          )
+          AND EXISTS {
+              MATCH (cp:Project {status: 'ACTIVE'})-[:INCLUDES]->(cf:File {uid: caller_ref.file_node_uid})
+              WHERE cp.uid > 0 AND cp.uid IN $project_ids
+          }
         WITH
             caller_id,
             caller_name,
@@ -680,6 +684,7 @@ class GraphService:
             innermost,
             count(DISTINCT caller_ref.uid) AS caller_count
         OPTIONAL MATCH (innermost)-[:HANDLES_API]->(ep:ApiEndpoint)
+            <-[:EXPOSES_API]-(:Project {uid: project_id, status: 'ACTIVE'})
         WHERE innermost IS NOT NULL
         RETURN
             caller_id,
@@ -702,8 +707,7 @@ class GraphService:
             cypher,
             {
                 "node_uid": target_node.uid,
-                "has_project_filter": has_project_filter,
-                "project_ids": project_ids or [],
+                "project_ids": project_ids,
             },
         )
 
@@ -854,7 +858,7 @@ class GraphService:
         self,
         target_node: UASTNodeModel,
         target_file: FileNodeModel | None,
-        project_ids: list[int] | None = None,
+        project_ids: list[int],
         include_target_code: bool = True,
     ) -> tuple[str, list[dict[str, Any]]]:
         """Find direct (1-level, non-recursive) callees of a node with raw source code.
@@ -865,8 +869,7 @@ class GraphService:
         Args:
             target_node (UASTNodeModel): Target symbol node.
             target_file (FileNodeModel | None): File node containing the target symbol.
-            project_ids (list[int] | None, optional): Allowed project IDs within the
-                workspace scope. Defaults to None.
+            project_ids: Authorized active project IDs.
             include_target_code (bool, optional): Include raw source code for the target
                 symbol. Defaults to True.
 
@@ -876,33 +879,24 @@ class GraphService:
                 ``project_id``, ``start_row``, ``end_row``, ``call_lines``,
                 ``callee_count``, ``api_endpoints``, and ``raw_code``.
         """
-        if project_ids is not None and len(project_ids) == 0:
-            if not include_target_code:
-                return "", []
-            target_keys = {target_file.source_code_key} if target_file and target_file.source_code_key else set()
-            file_blobs = self._read_s3_files(target_keys)
-            target_bytes = (
-                file_blobs.get(target_file.source_code_key) if target_file and target_file.source_code_key else None
-            )
-            target_code = self._slice_source_code(target_bytes, target_node.start_byte, target_node.end_byte)
-            return target_code, []
-
-        has_project_filter = project_ids is not None
+        if not project_ids or self.get_node_project_id(target_node.uid) not in project_ids:
+            return "", []
+        if target_file and target_file.uid != target_node.file_node_uid:
+            raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
         cypher = """
         MATCH (target:Node {uid: $node_uid})
+        MATCH (owner:Project {status: 'ACTIVE'})-[:INCLUDES]->(:File {uid: target.file_node_uid})
+        WHERE owner.uid > 0 AND owner.uid IN $project_ids
         MATCH (target)-[:PARENT_OF*0..]->(ref:Node)-[:REFERENCE_TO]->(callee:Node)
-        OPTIONAL MATCH (f:File {uid: callee.file_node_uid})
-        OPTIONAL MATCH (p:Project)-[:INCLUDES]->(f)
-        WHERE callee.uid <> target.uid
+        MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: callee.file_node_uid})
+        WHERE p.uid > 0 AND ref.file_node_uid = target.file_node_uid
+          AND callee.uid <> target.uid
           AND NOT (
               callee.file_node_uid = target.file_node_uid
               AND callee.start_byte >= target.start_byte
               AND callee.end_byte <= target.end_byte
           )
-          AND (
-              $has_project_filter = false
-              OR p.uid IN $project_ids
-          )
+          AND p.uid IN $project_ids
         WITH
             callee,
             f,
@@ -915,20 +909,17 @@ class GraphService:
               AND sub_callee.start_byte >= callee.start_byte
               AND sub_callee.end_byte <= callee.end_byte
           )
-          AND (
-              $has_project_filter = false
-              OR EXISTS {
-                  MATCH (sp:Project)-[:INCLUDES]->(sf:File {uid: sub_callee.file_node_uid})
-                  WHERE sp.uid IN $project_ids
-              }
-          )
+          AND EXISTS {
+              MATCH (sp:Project {status: 'ACTIVE'})-[:INCLUDES]->(sf:File {uid: sub_callee.file_node_uid})
+              WHERE sp.uid > 0 AND sp.uid IN $project_ids
+          }
         WITH
             callee,
             f,
             p,
             call_lines,
             count(DISTINCT sub_callee.uid) AS callee_count
-        OPTIONAL MATCH (callee)-[:HANDLES_API]->(ep:ApiEndpoint)
+        OPTIONAL MATCH (callee)-[:HANDLES_API]->(ep:ApiEndpoint)<-[:EXPOSES_API]-(p)
         RETURN
             callee.uid AS callee_id,
             callee.name AS callee_name,
@@ -947,8 +938,7 @@ class GraphService:
             cypher,
             {
                 "node_uid": target_node.uid,
-                "has_project_filter": has_project_filter,
-                "project_ids": project_ids or [],
+                "project_ids": project_ids,
             },
         )
 
@@ -1040,16 +1030,19 @@ class GraphService:
             cypher = """
             UNWIND $frontier_ids AS src_uid
             MATCH (target:Node {uid: src_uid})
+            MATCH (owner:Project {status: 'ACTIVE'})-[:INCLUDES]->(:File {uid: target.file_node_uid})
+            WHERE owner.uid > 0 AND owner.uid IN $project_ids
             MATCH (target)-[:PARENT_OF*0..]->(member:Node)<-[:REFERENCE_TO]-(ref:Node)
-            OPTIONAL MATCH (f:File {uid: ref.file_node_uid})
-            OPTIONAL MATCH (p:Project)-[:INCLUDES]->(f)
-            WHERE NOT (
+            MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: ref.file_node_uid})
+            WHERE p.uid > 0 AND member.file_node_uid = target.file_node_uid
+              AND NOT (
                 ref.file_node_uid = target.file_node_uid
                 AND ref.start_byte >= target.start_byte
                 AND ref.end_byte <= target.end_byte
             )
               AND p.uid IN $project_ids
             OPTIONAL MATCH path = (enclosing:Definition)-[:PARENT_OF*0..]->(ref)
+            WHERE enclosing.file_node_uid = f.uid
             WITH src_uid, ref, f, p, enclosing,
                  CASE
                      WHEN enclosing:Function THEN 0
@@ -1072,6 +1065,7 @@ class GraphService:
                 collect(DISTINCT ref.start_row) AS call_lines,
                 innermost
             OPTIONAL MATCH (innermost)-[:HANDLES_API]->(ep:ApiEndpoint)
+            <-[:EXPOSES_API]-(:Project {uid: project_id, status: 'ACTIVE'})
             WHERE innermost IS NOT NULL
             RETURN
                 src_uid,
@@ -1090,10 +1084,12 @@ class GraphService:
             cypher = """
             UNWIND $frontier_ids AS src_uid
             MATCH (target:Node {uid: src_uid})
+            MATCH (owner:Project {status: 'ACTIVE'})-[:INCLUDES]->(:File {uid: target.file_node_uid})
+            WHERE owner.uid > 0 AND owner.uid IN $project_ids
             MATCH (target)-[:PARENT_OF*0..]->(ref:Node)-[:REFERENCE_TO]->(callee:Node)
-            OPTIONAL MATCH (f:File {uid: callee.file_node_uid})
-            OPTIONAL MATCH (p:Project)-[:INCLUDES]->(f)
-            WHERE callee.uid <> target.uid
+            MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: callee.file_node_uid})
+            WHERE p.uid > 0 AND ref.file_node_uid = target.file_node_uid
+              AND callee.uid <> target.uid
               AND NOT (
                   callee.file_node_uid = target.file_node_uid
                   AND callee.start_byte >= target.start_byte
@@ -1106,7 +1102,7 @@ class GraphService:
                 f,
                 p,
                 collect(DISTINCT ref.start_row) AS call_lines
-            OPTIONAL MATCH (callee)-[:HANDLES_API]->(ep:ApiEndpoint)
+            OPTIONAL MATCH (callee)-[:HANDLES_API]->(ep:ApiEndpoint)<-[:EXPOSES_API]-(p)
             RETURN
                 src_uid,
                 callee.uid AS neighbor_id,
@@ -1325,6 +1321,8 @@ class GraphService:
             dict[str, Any]: Dictionary containing ``incoming`` and/or ``outgoing``
                 hierarchy branches and ``target_summary``.
         """
+        if not project_ids or self.get_node_project_id(target_node.uid) not in project_ids:
+            raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
         target_summary = self._compact_summary(
             getattr(target_node, "summary", None),
             target_node.docstring,
@@ -1367,12 +1365,7 @@ class GraphService:
 
         Returns:
             ``list[dict]`` of unused nodes
-
-        Raises:
-            AppException:
-                ErrorCode.RESOURCE_NOT_FOUND
         """
-        self.get_project_node(project_id)
         return self._find_unused_nodes(_UNUSED_NODES_IN_PROJECT_QUERY, {"project_id": project_id})
 
     def get_unused_nodes_in_file(self, file_id: str) -> list[dict]:
@@ -1416,12 +1409,7 @@ class GraphService:
 
         Returns:
             ``list[dict]`` of endpoints; ``details`` holds the protocol-specific fields
-
-        Raises:
-            AppException:
-                ErrorCode.RESOURCE_NOT_FOUND
         """
-        self.get_project_node(project_id)
         rows, _ = db.cypher_query(
             _API_ENDPOINTS_IN_PROJECT_QUERY,
             {"project_id": project_id},
@@ -1456,12 +1444,7 @@ class GraphService:
 
         Returns:
             ``list[dict]`` of calls; ``details`` holds the protocol-specific fields
-
-        Raises:
-            AppException:
-                ErrorCode.RESOURCE_NOT_FOUND
         """
-        self.get_project_node(project_id)
         rows, _ = db.cypher_query(
             _API_CALLS_IN_PROJECT_QUERY,
             {"project_id": project_id},

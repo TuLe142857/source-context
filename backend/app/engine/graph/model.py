@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from datetime import datetime
+from enum import StrEnum
 from typing import Any, Self
 
 from neomodel import (
     ArrayProperty,
     BooleanProperty,
+    DateTimeProperty,
     IntegerProperty,
     JSONProperty,
     RelationshipFrom,
@@ -30,12 +33,18 @@ from app.engine.parser.uast import (
 from app.engine.parser.uast.signature import extract_node_signature
 
 
-class ProjectNodeModel(StructuredNode):
-    """Root of a project's code graph.
+class RootStatus(StrEnum):
+    """Lifecycle states of a single indexed graph."""
 
-    Workspace / repository / branch info lives in Postgres only; ``uid`` is the
-    Postgres ``projects.id`` and links the graph back to it.
-    """
+    BUILDING = "BUILDING"
+    PUBLISHING = "PUBLISHING"
+    ACTIVE = "ACTIVE"
+    RETIRED = "RETIRED"
+    FAILED = "FAILED"
+
+
+class ProjectNodeModel(StructuredNode):
+    """Only an ACTIVE root has the positive SQL project ID. Other UIDs are temporary."""
 
     __label__ = "Project"
 
@@ -43,8 +52,13 @@ class ProjectNodeModel(StructuredNode):
 
     name: str = StringProperty()  # type: ignore[assignment]
 
-    commit_hash: str = StringProperty()  # type: ignore[assignment]
-    """Commit hash of this branch"""
+    commit_hash: str = StringProperty(required=True)  # type: ignore[assignment]
+    indexing_job_id: int = IntegerProperty(required=True)  # type: ignore[assignment]
+    status: str = StringProperty(required=True, choices={s.value: s.name for s in RootStatus})  # type: ignore[assignment]
+    started_at: datetime = DateTimeProperty(required=True)  # type: ignore[assignment]
+    published_at: datetime | None = DateTimeProperty()  # type: ignore[assignment]
+    retired_at: datetime | None = DateTimeProperty()  # type: ignore[assignment]
+    failed_at: datetime | None = DateTimeProperty()  # type: ignore[assignment]
 
     relative_path: str = StringProperty()  # type: ignore[assignment]
     """path from repository root"""
@@ -391,7 +405,7 @@ class ApiNodeModel(StructuredNode):
     class per role, which pins ``protocol`` with a default.
 
     An API node belongs to exactly one project, through ``EXPOSES_API`` or ``HAS_API_CALL``;
-    ``project_id`` repeats that owner so cross-project queries can filter by workspace. Edges from
+    ``project_id`` identifies the SQL project so cross-project queries can filter by workspace. Edges from
     UAST nodes only anchor the API in code and may be missing, e.g. for an endpoint read from an
     OpenAPI file.
     """
@@ -402,7 +416,7 @@ class ApiNodeModel(StructuredNode):
     """UUIDv4 assigned after deduplication for each indexing pass."""
 
     project_id: int = IntegerProperty(required=True, index=True)  # type: ignore[assignment]
-    """``uid`` of the owning ``ProjectNodeModel``."""
+    """SQL project ID, shared by all versions of this API map."""
 
     protocol: str = StringProperty(required=True)  # type: ignore[assignment]
     """``rest``, ``grpc``, ``graphql``... Pinned by each concrete class, never passed by hand."""

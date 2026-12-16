@@ -106,3 +106,26 @@ Sandbox chạy riêng ở 1×. Các document khớp cả ba protobuf. Python g�
 - Test offline theo dõi UAST bằng weak reference, cấm gọi lại parser, di chuyển checkout trước khi dò API và tạo embedding. Các ca bổ sung kiểm tra NestJS, hai prefix FastAPI, giới hạn cache hai file, checksum, phân lô theo byte và số node, giải phóng vector, summary từng lô và lỗi ghi thiếu. Test Docker ghi thêm một file 516 node sau khi lấy số đo 1× để kiểm tra thứ tự và cha con qua ranh giới lô 500 node.
 - Bỏ qua file vượt `scanner_max_file_size_bytes` (mặc định 1.000.000 byte) và symlink ra ngoài checkout. File rỗng vẫn có node File. Khi Tree-sitter báo lỗi cú pháp, ghi cảnh báo và lưu phần parse được. Embedding dùng tối đa 50 mục và ngưỡng 2 MiB cho các trường văn bản UTF-8 mỗi lô. Một mục vượt ngưỡng được gửi riêng để giữ nguyên nội dung.
 - Ca UTF-16 sau emoji vẫn xfail. Chưa thay đổi bước ghép API, publish hoặc dọn dữ liệu cũ.
+
+## Mốc 5 · Cô lập graph theo root
+
+Chạy từ root với Docker. Lệnh đầu dùng Qdrant trong RAM. Lệnh thứ hai thêm container Qdrant độc lập để kiểm tra payload index kiểu integer trên server.
+
+```sh
+BASELINE_DOCKER=1 uv run pytest -qs --tb=short
+BASELINE_DOCKER=1 BASELINE_QDRANT=1 uv run pytest -qs --tb=short
+```
+
+Fixture tạo container tạm với cổng ngẫu nhiên trên loopback, không gắn volume của stack. Dùng SCIP đã ghi, embedding cố định, session SQL giả và S3 trên đĩa tạm. [roots.py](roots.py) kiểm tra graph và point âm trước khi mô phỏng chuyển graph sang ACTIVE. Thời gian gồm kiểm tra và mô phỏng trong process replay. Các số đếm cộng dồn mọi trạng thái trước khi chèn dữ liệu sai quyền để test MCP.
+
+| Lượt với Neo4j và Qdrant server | File | UAST | REF | API và neo | Point | Giây | Đỉnh RSS KiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Sạch | 5 | 40 | 1 | 6 | 5 | 5,5639 | 252980 |
+| Force cùng SHA và job | 10 | 80 | 2 | 12 | 10 | 0,6545 | 269712 |
+| Lỗi SCIP | 15 | 120 | 2 | 12 | 10 | 0,2948 | 269968 |
+| Đổi tên và xóa route | 20 | 159 | 3 | 17 | 14 | 0,6375 | 270352 |
+
+- Force cùng job 101 giữ UID file, API và vector của graph cũ khi dựng graph mới. Lỗi SCIP chỉ đánh dấu hai root đang dựng là FAILED. Khi đổi SHA, route đã xóa vẫn nằm trong graph cũ và biến mất khỏi kết quả ACTIVE.
+- Kiểm tra truy cập trực tiếp file và node, giới hạn project, trạng thái thiếu hoặc sai, cạnh gọi khác graph, point âm xếp hạng cao, point dương sai chủ sở hữu, tìm kiếm vector và hai đường dự phòng symbol/file. Tập quyền rỗng bỏ qua embedding. Dữ liệu bị từ chối không tạo lượt đọc S3.
+- Hai lỗi chủ động trong log là `fixture scip failure` và `has not been published`. Ca cuối chạy lại pipeline không mô phỏng kích hoạt và xác nhận job thất bại, graph đang đọc giữ nguyên. Mốc 5 chưa có publish thật. Cần mốc 6 trước khi chạy worker với dữ liệu sử dụng thực tế.
+- Chưa đo khóa ghi, swap nhiều project, thời gian lệch giữa hai kho, khôi phục khi worker bị ngắt hoặc GC. Lỗi UTF-16 sau emoji giữ nguyên xfail.

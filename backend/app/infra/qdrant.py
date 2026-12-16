@@ -3,12 +3,25 @@
 import logging
 import uuid
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PointStruct, VectorParams
+from qdrant_client.models import (
+    Distance,
+    FieldCondition,
+    Filter,
+    MatchValue,
+    PayloadSchemaType,
+    PointStruct,
+    UpdateStatus,
+    VectorParams,
+)
 
 from app.core.config import settings
 from app.embedding.utils import EnrichedNodeData
+
+if TYPE_CHECKING:
+    from app.engine.graph.model import ProjectNodeModel
 
 logger = logging.getLogger(__name__)
 
@@ -67,44 +80,49 @@ class QdrantVectorStore:
         self.client = client or get_qdrant_client()
         self.collection_name = collection_name or settings.qdrant.collection_name or "code_chunks"
 
-    def ensure_collection(self, vector_size: int = 1024) -> None:
-        """Ensures that the target Qdrant collection exists with the specified vector dimension and Cosine distance.
+        self._ready = False
 
-        Args:
-            vector_size (int): Vector dimension (defaults to 1024 for voyage-code-3).
-        """
-        try:
-            collections = self.client.get_collections().collections
-            exists = any(c.name == self.collection_name for c in collections)
-
-            if not exists:
-                logger.info(
-                    "Creating Qdrant collection '%s' (vector size: %d, Cosine distance)...",
-                    self.collection_name,
-                    vector_size,
-                )
-                self.client.create_collection(
-                    collection_name=self.collection_name,
-                    vectors_config=VectorParams(
-                        size=vector_size,
-                        distance=Distance.COSINE,
-                    ),
-                )
-        except Exception as exc:
-            logger.warning(
-                "Could not connect to Qdrant or verify collection '%s': %s",
+    def has_root(self, uid: int) -> bool:
+        """Check the entire collection, including points orphaned by interrupted builds."""
+        if not self.client.collection_exists(self.collection_name):
+            return False
+        return (
+            self.client.count(
                 self.collection_name,
-                exc,
+                count_filter=Filter(must=[FieldCondition(key="project_id", match=MatchValue(value=uid))]),
+                exact=True,
+            ).count
+            > 0
+        )
+
+    def ensure_collection(self, vector_size: int = 1024) -> None:
+        """Create the collection and ensure the signed project filter is indexed."""
+        if self._ready:
+            return
+        if not self.client.collection_exists(self.collection_name):
+            self.client.create_collection(
+                collection_name=self.collection_name,
+                vectors_config=VectorParams(size=vector_size, distance=Distance.COSINE),
             )
+        schema = self.client.get_collection(self.collection_name).payload_schema
+        if "project_id" not in schema:
+            self.client.create_payload_index(
+                self.collection_name, field_name="project_id", field_schema=PayloadSchemaType.INTEGER, wait=True
+            )
+        elif schema["project_id"].data_type != PayloadSchemaType.INTEGER:
+            raise ValueError("Qdrant project_id must use an integer index")
+        self._ready = True
 
     def upsert_batch(
         self,
         batch: list[EnrichedNodeData],
+        root: "ProjectNodeModel",
         vector_size: int = 1024,
     ) -> int:
         """Upserts a batch of EnrichedNodeData objects into Qdrant collection.
 
         Args:
+            root: Graph owning all nodes of this batch.
             batch (list[EnrichedNodeData]): Enriched nodes containing embedding vectors and payload.
             vector_size (int): Vector dimension.
 
@@ -114,6 +132,8 @@ class QdrantVectorStore:
         if not batch:
             return 0
 
+        if root.uid >= 0 or root.status != "BUILDING":
+            raise ValueError("Vector writes require a temporary BUILDING root")
         self.ensure_collection(vector_size=vector_size)
 
         points: list[PointStruct] = []
@@ -124,6 +144,8 @@ class QdrantVectorStore:
             point_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, item.node_id))
 
             payload = {
+                "project_id": root.uid,
+                "indexing_job_id": root.indexing_job_id,
                 "workspace_id": item.workspace_id,
                 "repo_id": item.repo_id,
                 "node_id": item.node_id,
@@ -149,21 +171,7 @@ class QdrantVectorStore:
         if not points:
             return 0
 
-        try:
-            self.client.upsert(
-                collection_name=self.collection_name,
-                points=points,
-            )
-            logger.info(
-                "Successfully upserted %d points to Qdrant collection '%s'.",
-                len(points),
-                self.collection_name,
-            )
-            return len(points)
-        except Exception as exc:
-            logger.error(
-                "Failed to upsert points to Qdrant collection '%s': %s",
-                self.collection_name,
-                exc,
-            )
-            return 0
+        result = self.client.upsert(collection_name=self.collection_name, points=points, wait=True)
+        if result.status != UpdateStatus.COMPLETED:
+            raise RuntimeError(f"Qdrant upsert incomplete for graph {root.uid}: {result.status}")
+        return len(points)
