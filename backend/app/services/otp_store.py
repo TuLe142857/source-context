@@ -63,9 +63,7 @@ class OtpStore:
                     ``resend_cooldown_seconds`` ago.
         """
         key = self._cooldown_key(purpose, email)
-        acquired = await self.redis.set(
-            key, "1", ex=self.resend_cooldown_seconds, nx=True
-        )
+        acquired = await self.redis.set(key, "1", ex=self.resend_cooldown_seconds, nx=True)
         if not acquired:
             retry_after = max(int(await self.redis.ttl(key)), 1)
             raise AppException(

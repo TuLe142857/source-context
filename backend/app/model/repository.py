@@ -48,9 +48,7 @@ class Repository(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    workspace_id: Mapped[int] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
-    )
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     """Display name, e.g. ``owner/repo``."""
 
@@ -64,9 +62,7 @@ class Repository(Base):
     added_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, default=None
     )
-    auto_index: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=false()
-    )
+    auto_index: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     """Index automatically when GitHub sends a push event for this branch."""
 
     created_at: Mapped[datetime] = mapped_column(
@@ -77,12 +73,8 @@ class Repository(Base):
     )
 
     # Relationships
-    workspace: Mapped["Workspace"] = relationship(
-        "Workspace", back_populates="repositories"
-    )
-    added_by_user: Mapped["User | None"] = relationship(
-        "User", back_populates="added_repositories"
-    )
+    workspace: Mapped["Workspace"] = relationship("Workspace", back_populates="repositories")
+    added_by_user: Mapped["User | None"] = relationship("User", back_populates="added_repositories")
     projects: Mapped[list["Project"]] = relationship(
         "Project", back_populates="repository", cascade="all, delete-orphan"
     )

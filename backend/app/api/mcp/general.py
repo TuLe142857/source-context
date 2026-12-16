@@ -2,10 +2,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.api.response import APIResponse, build_error_docs, ResponseSuccessSchema
+from app.api.deps import GeneralServiceDep
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
 from app.core import ErrorCode
 from app.schemas.general import ResourceWorkspaceNode
-from app.api.deps import GeneralServiceDep
 
 router = APIRouter(prefix="/general", tags=["General"])
 

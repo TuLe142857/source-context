@@ -5,10 +5,11 @@ from pathlib import Path
 
 from redis import Redis, RedisError
 
-from .base import CodeEnricher
-from app.engine.parser.uast import UASTNode
 from app.embedding.utils import EnrichedNodeData
+from app.engine.parser.uast import UASTNode
 from app.integrations.llm import BaseLLMClient
+
+from .base import CodeEnricher
 
 logger = logging.getLogger(__name__)
 
@@ -22,9 +23,11 @@ class LLMCodeEnricher(CodeEnricher):
     # Same text as the old pipeline, including the missing space after "bullet points."
     SYSTEM_PROMPT = (
         "You are a code intelligence expert. "
-        "Analyze the provided code construct and produce a concise, specific 2-3 sentence summary of its exact behavior and operations. "
+        "Analyze the provided code construct and produce a concise, specific 2-3 sentence "
+        "summary of its exact behavior and operations. "
         "Do NOT use generic filler words, template headings, meta-labels, or bullet points."
-        "Clearly describe the purpose and functionality of each function. Avoid generic summaries such as 'Implement {function_name}' under all circumstances."
+        "Clearly describe the purpose and functionality of each function. Avoid generic "
+        "summaries such as 'Implement {function_name}' under all circumstances."
     )
 
     USER_PROMPT_TEMPLATE = """Summarize the following code construct in 2-3 direct sentences:
@@ -39,8 +42,10 @@ Source Code:
 ```
 
 STRICT REQUIREMENTS:
-1. Explain what this construct specifically does, its key inputs/outputs, and core operations (e.g. database query, authorization check, data transformation).
-2. DO NOT use generic phrases like 'implements business logic', 'processes input parameters', 'executes operations', or 'manages response data'.
+1. Explain what this construct specifically does, its key inputs/outputs, and core operations \
+(e.g. database query, authorization check, data transformation).
+2. DO NOT use generic phrases like 'implements business logic', 'processes input parameters', \
+'executes operations', or 'manages response data'.
 3. DO NOT include section titles or labels (e.g., 'Core Purpose:', 'Workflow:', '1.', '2.').
 4. Output ONLY the plain summary text.
 """
@@ -67,9 +72,7 @@ STRICT REQUIREMENTS:
         self.max_tokens = max_tokens
         self.temperature = temperature
         self.redis: Redis | None = (
-            Redis.from_url(redis_cache_url, decode_responses=True)
-            if redis_cache_url is not None
-            else None
+            Redis.from_url(redis_cache_url, decode_responses=True) if redis_cache_url is not None else None
         )
 
     def enrich_node(
@@ -138,9 +141,7 @@ STRICT REQUIREMENTS:
             try:
                 self.redis.set(cache_key, summary, ex=self.CACHE_TTL)
             except RedisError:
-                logger.warning(
-                    "Redis cache write failed for %s", cache_key, exc_info=True
-                )
+                logger.warning("Redis cache write failed for %s", cache_key, exc_info=True)
         return summary
 
     def build_cache_key(self, user_prompt: str) -> str:
@@ -152,9 +153,7 @@ STRICT REQUIREMENTS:
         Returns:
             str: Cache key, changed by any change of model or prompt.
         """
-        digest = hashlib.sha256(
-            f"{self.SYSTEM_PROMPT}\0{user_prompt}".encode("utf-8")
-        ).hexdigest()
+        digest = hashlib.sha256(f"{self.SYSTEM_PROMPT}\0{user_prompt}".encode()).hexdigest()
         return f"llm_summary:{self.client.model}:{digest}"
 
     def generate_summary(self, target_node: UASTNode, user_prompt: str) -> str:

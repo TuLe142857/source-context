@@ -57,9 +57,7 @@ def get_notification_service() -> NotificationService:
     )
 
 
-NotificationServiceDep = Annotated[
-    NotificationService, Depends(get_notification_service)
-]
+NotificationServiceDep = Annotated[NotificationService, Depends(get_notification_service)]
 
 
 def get_auth_service(
@@ -86,9 +84,7 @@ def get_pat_service(current_user: CurrentUser, session: DBSession) -> PatService
 PatServiceDep = Annotated[PatService, Depends(get_pat_service)]
 
 
-def get_workspace_service(
-    current_user: CurrentUser, session: DBSession
-) -> WorkspaceService:
+def get_workspace_service(current_user: CurrentUser, session: DBSession) -> WorkspaceService:
     """Dependency provider for WorkspaceService.
 
     Args:
@@ -104,36 +100,28 @@ def get_workspace_service(
 WorkspaceServiceDep = Annotated[WorkspaceService, Depends(get_workspace_service)]
 
 
-def get_repository_service(
-    current_user: CurrentUser, session: DBSession
-) -> RepositoryService:
+def get_repository_service(current_user: CurrentUser, session: DBSession) -> RepositoryService:
     return RepositoryService(session=session, current_user=current_user)
 
 
 RepositoryServiceDep = Annotated[RepositoryService, Depends(get_repository_service)]
 
 
-def get_project_service(
-    current_user: CurrentUser, session: DBSession
-) -> ProjectService:
+def get_project_service(current_user: CurrentUser, session: DBSession) -> ProjectService:
     return ProjectService(session=session, current_user=current_user)
 
 
 ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
 
 
-def get_indexing_service(
-    current_user: CurrentUser, session: DBSession
-) -> IndexingService:
+def get_indexing_service(current_user: CurrentUser, session: DBSession) -> IndexingService:
     return IndexingService(session=session, current_user=current_user)
 
 
 IndexingServiceDep = Annotated[IndexingService, Depends(get_indexing_service)]
 
 
-def get_general_service(
-    current_agent: CurrentAgent, session: DBSession
-) -> GeneralService:
+def get_general_service(current_agent: CurrentAgent, session: DBSession) -> GeneralService:
     return GeneralService(session=session, current_agent=current_agent)
 
 

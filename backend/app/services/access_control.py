@@ -153,9 +153,7 @@ async def resolve_workspace_project_ids(
     await assert_workspace_access(db, user, workspace_id)
 
     if repository_id is not None:
-        await assert_repository_access(
-            db, user, repository_id, workspace_id=workspace_id
-        )
+        await assert_repository_access(db, user, repository_id, workspace_id=workspace_id)
 
     stmt = (
         select(Project.id)
@@ -307,9 +305,7 @@ async def resolve_accessible_project_ids(
         return []
 
     stmt = (
-        select(Project.id)
-        .join(Repository, Project.repo_id == Repository.id)
-        .where(Repository.workspace_id.in_(ws_ids))
+        select(Project.id).join(Repository, Project.repo_id == Repository.id).where(Repository.workspace_id.in_(ws_ids))
     )
     return list((await db.scalars(stmt)).all())
 

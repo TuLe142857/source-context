@@ -14,9 +14,7 @@ from app.engine.graph.model import ApiCallNodeModel, ApiEndpointNodeModel
 logger = logging.getLogger(__name__)
 
 _LOAD = "MATCH (a:Api) WHERE a.project_id IN $project_ids RETURN a"
-_CLEAR = (
-    "MATCH (c:ApiCall)-[r:RESOLVES_TO]->() WHERE c.project_id IN $project_ids DELETE r"
-)
+_CLEAR = "MATCH (c:ApiCall)-[r:RESOLVES_TO]->() WHERE c.project_id IN $project_ids DELETE r"
 _CREATE = """
 UNWIND $rows AS row
 MATCH (c:ApiCall {uid: row.call})
@@ -61,9 +59,7 @@ def link_api_map(project_ids: Sequence[int], include_tests: bool = False) -> int
         for call in protocol_calls:
             if not include_tests and (call.metadata or {}).get("in_test"):
                 continue
-            for endpoint, rule, confidence in matcher.resolve_call(
-                call, endpoints[protocol]
-            ):
+            for endpoint, rule, confidence in matcher.resolve_call(call, endpoints[protocol]):
                 links.append(
                     {
                         "call": call.uid,

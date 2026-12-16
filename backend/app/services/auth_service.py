@@ -81,9 +81,7 @@ class AuthService:
 
     async def _get_user_by_username_or_email(self, identifier: str) -> User | None:
         result = await self.session.execute(
-            select(User).where(
-                (User.username == identifier) | (User.email == identifier)
-            )
+            select(User).where((User.username == identifier) | (User.email == identifier))
         )
         return result.scalar_one_or_none()
 
@@ -116,9 +114,7 @@ class AuthService:
             user=UserResponse.model_validate(user),
         )
 
-    async def _send_registration_otp(
-        self, email: str, bg_tasks: BackgroundTasks | None
-    ) -> None:
+    async def _send_registration_otp(self, email: str, bg_tasks: BackgroundTasks | None) -> None:
         existing = await self._get_user_by_email(email)
         if existing is not None:
             raise AppException(
@@ -126,9 +122,7 @@ class AuthService:
                 message="A user with this email already exists.",
             )
 
-        otp = await self.otp_store.issue(
-            OtpPurpose.REGISTRATION, email, REGISTER_OTP_TTL_SECONDS
-        )
+        otp = await self.otp_store.issue(OtpPurpose.REGISTRATION, email, REGISTER_OTP_TTL_SECONDS)
         await self._send(
             bg_tasks,
             self.notification_service.send_registration_otp,
@@ -137,9 +131,7 @@ class AuthService:
             expire_minutes=REGISTER_OTP_TTL_SECONDS // 60,
         )
 
-    async def register_user(
-        self, payload: RegisterRequest, bg_tasks: BackgroundTasks | None = None
-    ) -> None:
+    async def register_user(self, payload: RegisterRequest, bg_tasks: BackgroundTasks | None = None) -> None:
         """Starts registration by emailing an OTP.
 
         Args:
@@ -153,9 +145,7 @@ class AuthService:
         """
         await self._send_registration_otp(payload.email, bg_tasks)
 
-    async def resend_registration_otp(
-        self, payload: RegisterRequest, bg_tasks: BackgroundTasks | None = None
-    ) -> None:
+    async def resend_registration_otp(self, payload: RegisterRequest, bg_tasks: BackgroundTasks | None = None) -> None:
         """Emails a new registration OTP, replacing the previous one.
 
         Args:
@@ -169,9 +159,7 @@ class AuthService:
         """
         await self._send_registration_otp(payload.email, bg_tasks)
 
-    async def verify_registration_otp(
-        self, payload: RegisterVerifyRequest
-    ) -> TokenResponse:
+    async def verify_registration_otp(self, payload: RegisterVerifyRequest) -> TokenResponse:
         """Checks the registration OTP, creates the user and logs them in.
 
         Raises:
@@ -183,9 +171,7 @@ class AuthService:
         await self.otp_store.verify(OtpPurpose.REGISTRATION, payload.email, payload.otp)
 
         existing = await self.session.execute(
-            select(User).where(
-                (User.email == payload.email) | (User.username == payload.username)
-            )
+            select(User).where((User.email == payload.email) | (User.username == payload.username))
         )
         if existing.scalar_one_or_none() is not None:
             raise AppException(
@@ -255,9 +241,7 @@ class AuthService:
 
         return await self._issue_tokens(user, fresh=False)
 
-    async def logout(
-        self, refresh_token: str | None = None, access_token: str | None = None
-    ) -> None:
+    async def logout(self, refresh_token: str | None = None, access_token: str | None = None) -> None:
         """Ends one session: drops its refresh token from the allowlist and
         blacklists its access token.
 
@@ -324,9 +308,7 @@ class AuthService:
             await self.otp_store.acquire_cooldown(OtpPurpose.PASSWORD_RESET, user.email)
             return response
 
-        otp = await self.otp_store.issue(
-            OtpPurpose.PASSWORD_RESET, user.email, PASSWORD_RESET_OTP_TTL_SECONDS
-        )
+        otp = await self.otp_store.issue(OtpPurpose.PASSWORD_RESET, user.email, PASSWORD_RESET_OTP_TTL_SECONDS)
         await self._send(
             bg_tasks,
             self.notification_service.send_password_reset_otp,
@@ -366,9 +348,7 @@ class AuthService:
         await self.otp_store.discard(OtpPurpose.PASSWORD_RESET, user.email)
         logger.info("Password reset for user %s", user.id)
 
-    async def change_password(
-        self, current_user: User, payload: ChangePasswordRequest
-    ) -> None:
+    async def change_password(self, current_user: User, payload: ChangePasswordRequest) -> None:
         """Changes the password of the current user.
 
         Existing sessions, including the caller's, stay logged in; revoking

@@ -101,8 +101,7 @@ class GitCommandError(RepositoryManagerError):
         self.stderr = stderr
 
         super().__init__(
-            f"Git command failed with exit code {return_code}: "
-            f"{' '.join(command)}. Error: {stderr.strip()}",
+            f"Git command failed with exit code {return_code}: {' '.join(command)}. Error: {stderr.strip()}",
         )
 
 

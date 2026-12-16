@@ -86,9 +86,7 @@ def build_call_graph_for_project(
     references: list[tuple[UASTNodeModel, str]] = []
 
     file_count = 0
-    for nodes_by_name, occurrences_by_name in _iter_indexed_files(
-        project_node, symbol_table, project_root
-    ):
+    for nodes_by_name, occurrences_by_name in _iter_indexed_files(project_node, symbol_table, project_root):
         file_count += 1
         _collect_definitions(nodes_by_name, occurrences_by_name, definition_by_symbol)
         _collect_references(nodes_by_name, occurrences_by_name, references)
@@ -96,8 +94,7 @@ def build_call_graph_for_project(
     connected, external = _connect_references(references, definition_by_symbol)
 
     logger.info(
-        "Call graph for project %s: %d files, %d definitions, %d references "
-        "(%d connected, %d external)",
+        "Call graph for project %s: %d files, %d definitions, %d references (%d connected, %d external)",
         project_id,
         file_count,
         len(definition_by_symbol),
@@ -159,9 +156,7 @@ def _load_file_nodes(file_node: FileNodeModel) -> list[UASTNodeModel]:
     """
 
     rows: list[list[Any]]
-    rows, _ = db.cypher_query(
-        _FILE_NODES_QUERY, {"file_uid": file_node.uid}, resolve_objects=True
-    )
+    rows, _ = db.cypher_query(_FILE_NODES_QUERY, {"file_uid": file_node.uid}, resolve_objects=True)
     return [row[0] for row in rows]
 
 
@@ -207,9 +202,7 @@ def _group_occurrences_by_name(
         try:
             start_byte, end_byte = line_index.range_to_bytes(occurrence.scip_range)
         except ValueError:
-            logger.warning(
-                "Malformed SCIP range %s in %s", occurrence.scip_range, relative_path
-            )
+            logger.warning("Malformed SCIP range %s in %s", occurrence.scip_range, relative_path)
             continue
 
         name = line_index.slice_text(start_byte, end_byte)
@@ -239,9 +232,7 @@ def _collect_definitions(
             if not occurrence.is_definition:
                 continue
 
-            node = _innermost_node_containing(
-                nodes_by_name.get(name, []), start_byte, end_byte
-            )
+            node = _innermost_node_containing(nodes_by_name.get(name, []), start_byte, end_byte)
             if node is not None:
                 # First definition wins: conditional definitions and @overload
                 # legitimately produce several sites for one symbol.
@@ -278,9 +269,7 @@ def _collect_references(
                 references.append((node, occurrence.symbol))
 
 
-def _innermost_node_containing(
-    nodes: list[UASTNodeModel], start_byte: int, end_byte: int
-) -> UASTNodeModel | None:
+def _innermost_node_containing(nodes: list[UASTNodeModel], start_byte: int, end_byte: int) -> UASTNodeModel | None:
     """Smallest node covering the given span, declarations preferred.
 
     A definition identifier sits inside every enclosing node — a method's name is inside
@@ -296,23 +285,15 @@ def _innermost_node_containing(
         The declaring node, or ``None`` when no candidate covers the span.
     """
 
-    candidates = [
-        node
-        for node in nodes
-        if node.start_byte <= start_byte and end_byte <= node.end_byte
-    ]
+    candidates = [node for node in nodes if node.start_byte <= start_byte and end_byte <= node.end_byte]
     if not candidates:
         return None
 
     definitions = [node for node in candidates if isinstance(node, DefinitionNodeModel)]
-    return min(
-        definitions or candidates, key=lambda node: node.end_byte - node.start_byte
-    )
+    return min(definitions or candidates, key=lambda node: node.end_byte - node.start_byte)
 
 
-def _occurrence_inside(
-    node: UASTNodeModel, entries: list[OccurrenceEntry]
-) -> SymbolOccurrence | None:
+def _occurrence_inside(node: UASTNodeModel, entries: list[OccurrenceEntry]) -> SymbolOccurrence | None:
     """First non-definition occurrence covered by ``node``.
 
     A reference node spans a whole expression (``CallNode`` for ``g.greet()`` starts at

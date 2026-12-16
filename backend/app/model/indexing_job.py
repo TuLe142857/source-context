@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     DateTime,
-    Enum as SQLEnum,
     ForeignKey,
     Index,
     String,
@@ -13,10 +12,14 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy import (
+    Enum as SQLEnum,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .base import Base
 from app.enums import IndexingJobStatus
+
+from .base import Base
 
 if TYPE_CHECKING:
     from app.model.repository import Repository
@@ -42,9 +45,7 @@ class IndexingJob(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    repo_id: Mapped[int] = mapped_column(
-        ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False
-    )
+    repo_id: Mapped[int] = mapped_column(ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False)
     commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
     status: Mapped[IndexingJobStatus] = mapped_column(
         SQLEnum(
@@ -57,9 +58,7 @@ class IndexingJob(Base):
         index=True,
     )
     progress_pct: Mapped[int] = mapped_column(default=0, nullable=False)
-    error_message: Mapped[str | None] = mapped_column(
-        String(2048), nullable=True, default=None
-    )
+    error_message: Mapped[str | None] = mapped_column(String(2048), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -75,6 +74,4 @@ class IndexingJob(Base):
     )
 
     # Relationships
-    repository: Mapped["Repository"] = relationship(
-        "Repository", back_populates="indexing_jobs"
-    )
+    repository: Mapped["Repository"] = relationship("Repository", back_populates="indexing_jobs")

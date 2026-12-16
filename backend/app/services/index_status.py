@@ -36,9 +36,7 @@ _HEAD_JOB_STATUS = {
 }
 
 
-async def get_repository_index_states(
-    db: AsyncSession, repos: Sequence[Repository]
-) -> dict[int, RepositoryIndexState]:
+async def get_repository_index_states(db: AsyncSession, repos: Sequence[Repository]) -> dict[int, RepositoryIndexState]:
     """Compute the index state of several repositories with three queries.
 
     Args:
@@ -99,15 +97,11 @@ async def get_repository_index_states(
             status = RepositoryIndexStatus.OUTDATED
         else:
             status = RepositoryIndexStatus.UNINDEXED
-        states[repo_id] = RepositoryIndexState(
-            status=status, head_job=head_job, latest_job=latest_jobs.get(repo_id)
-        )
+        states[repo_id] = RepositoryIndexState(status=status, head_job=head_job, latest_job=latest_jobs.get(repo_id))
     return states
 
 
-async def get_repository_index_state(
-    db: AsyncSession, repo: Repository
-) -> RepositoryIndexState:
+async def get_repository_index_state(db: AsyncSession, repo: Repository) -> RepositoryIndexState:
     """Compute the index state of one repository.
 
     Args:
@@ -159,8 +153,5 @@ async def assert_not_indexing(db: AsyncSession, repo_id: int) -> None:
     if running is not None:
         raise AppException(
             error_code=ErrorCode.RESOURCE_IN_USE,
-            message=(
-                f"Repository {repo_id} is indexing commit {running[:12]}; "
-                "try again when the job has finished."
-            ),
+            message=(f"Repository {repo_id} is indexing commit {running[:12]}; try again when the job has finished."),
         )

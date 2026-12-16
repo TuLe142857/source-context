@@ -1,7 +1,7 @@
 """CodeRetriever service class for top-k natural language semantic code search."""
 
-from dataclasses import dataclass
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from qdrant_client import QdrantClient
@@ -80,9 +80,7 @@ class CodeRetriever:
         """
         self.embedder = embedder or get_embeder()
         self.client = client or get_qdrant_client()
-        self.collection_name = (
-            collection_name or settings.qdrant.collection_name or "code_chunks"
-        )
+        self.collection_name = collection_name or settings.qdrant.collection_name or "code_chunks"
 
     def retrieve(
         self,
@@ -153,7 +151,7 @@ class CodeRetriever:
                 )
                 hits = query_res.points
             else:
-                hits = getattr(self.client, "search")(
+                hits = getattr(self.client, "search")(  # noqa: B009
                     collection_name=self.collection_name,
                     query_vector=query_vector,
                     query_filter=query_filter,
@@ -188,11 +186,7 @@ class CodeRetriever:
             results.append(res)
 
         if not include_tests:
-            non_test_results = [
-                item
-                for item in results
-                if not _is_test_result(item.file_path, item.name)
-            ]
+            non_test_results = [item for item in results if not _is_test_result(item.file_path, item.name)]
             if non_test_results:
                 return non_test_results[:top_k]
 

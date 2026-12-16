@@ -1,9 +1,10 @@
-from pathlib import Path
 import re
+from pathlib import Path
+
+from app.embedding.utils import EnrichedNodeData
+from app.engine.parser.uast import TypeDefinitionNode, UASTNode
 
 from .base import CodeEnricher
-from app.engine.parser.uast import TypeDefinitionNode, UASTNode
-from app.embedding.utils import EnrichedNodeData
 
 
 class StaticCodeEnricher(CodeEnricher):

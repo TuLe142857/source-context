@@ -1,19 +1,19 @@
 """Tree-sitter adapters and semantic handlers for TypeScript and TSX."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
-import re
 
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Query
 
 from app.engine.parser.languages.javascript.adapter import (
-    apply_decorators,
     JavaScriptAttributeCaptureHandler,
     JavaScriptCallCaptureHandler,
     JavaScriptDefinitionCaptureHandler,
     JavaScriptDependencyCaptureHandler,
     JavaScriptMetadataCaptureHandler,
+    apply_decorators,
 )
 from app.engine.parser.uast import (
     BaseNodeCaptureHandler,
@@ -21,7 +21,6 @@ from app.engine.parser.uast import (
     LanguageAdapter,
     UASTNodeBuilder,
 )
-
 
 _FUNCTION_VALUE_NODE_TYPES = {
     "arrow_function",
@@ -237,11 +236,7 @@ def _apply_symbol_modifiers(
             )
 
         visibility = next(
-            (
-                candidate
-                for candidate in candidates
-                if candidate in _VISIBILITY_MODIFIERS
-            ),
+            (candidate for candidate in candidates if candidate in _VISIBILITY_MODIFIERS),
             None,
         )
 
@@ -771,11 +766,7 @@ class TypeScriptParameterCaptureHandler(
 
         if pattern_node is None:
             pattern_node = next(
-                (
-                    child
-                    for child in ts_child.named_children
-                    if child.type != "type_annotation"
-                ),
+                (child for child in ts_child.named_children if child.type != "type_annotation"),
                 None,
             )
 

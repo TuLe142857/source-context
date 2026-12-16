@@ -19,13 +19,9 @@ class ApiRegistry:
         return [handler for handler in self._handlers if language in handler.languages]
 
     def languages(self) -> set[str]:
-        return {
-            language for handler in self._handlers for language in handler.languages
-        }
+        return {language for handler in self._handlers for language in handler.languages}
 
     def matcher(self, kind: str) -> ApiHandler | None:
         """Any handler of the protocol: matching is protocol-level, shared by every language."""
 
-        return next(
-            (handler for handler in self._handlers if handler.kind == kind), None
-        )
+        return next((handler for handler in self._handlers if handler.kind == kind), None)

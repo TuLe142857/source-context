@@ -42,9 +42,7 @@ def is_test_path(path: str) -> bool:
 
     file = PurePosixPath(path)
     return (
-        bool({"test", "tests"} & set(file.parts[:-1]))
-        or file.name.startswith("test_")
-        or file.stem.endswith("_test")
+        bool({"test", "tests"} & set(file.parts[:-1])) or file.name.startswith("test_") or file.stem.endswith("_test")
     )
 
 
@@ -68,9 +66,7 @@ class ApiHandler(ABC):
     language handler of a kind inherits the same matching from its protocol class.
     """
 
-    def __init__(
-        self, kind: API_KIND, language: str, languages: tuple[str, ...] = ()
-    ) -> None:
+    def __init__(self, kind: API_KIND, language: str, languages: tuple[str, ...] = ()) -> None:
         """
         Args:
             kind: Protocol of the APIs this handler finds.
@@ -101,26 +97,18 @@ class ApiHandler(ABC):
         """Every endpoint and call of this protocol in the project's ``self.language`` files."""
 
     @abstractmethod
-    def match_api(
-        self, endpoint: ApiEndpointNodeModel, call: ApiCallNodeModel
-    ) -> tuple[str, float] | None:
+    def match_api(self, endpoint: ApiEndpointNodeModel, call: ApiCallNodeModel) -> tuple[str, float] | None:
         """``(rule, confidence)`` - the properties of ``RESOLVES_TO``, confidence in [0, 1] -
         or ``None`` when the call cannot reach the endpoint."""
 
-    def resolve_call(
-        self, call: ApiCallNodeModel, endpoints: list[ApiEndpointNodeModel]
-    ) -> list[Match]:
+    def resolve_call(self, call: ApiCallNodeModel, endpoints: list[ApiEndpointNodeModel]) -> list[Match]:
         """Endpoints a call reaches: the best confidence tier, at most ``MAX_TARGETS``.
 
         Brute force over every endpoint; protocols with many endpoints override it with an index.
         """
 
         return best_matches(
-            [
-                (endpoint, *matched)
-                for endpoint in endpoints
-                if (matched := self.match_api(endpoint, call))
-            ]
+            [(endpoint, *matched) for endpoint in endpoints if (matched := self.match_api(endpoint, call))]
         )
 
 

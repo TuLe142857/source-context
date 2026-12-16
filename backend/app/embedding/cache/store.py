@@ -1,6 +1,7 @@
 import logging
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
-from typing import Mapping, Protocol, Sequence
+from typing import Protocol
 
 from redis import Redis, RedisError
 

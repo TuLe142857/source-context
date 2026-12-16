@@ -50,17 +50,13 @@ VERB_DECORATORS = {
     "options": "OPTIONS",
     "trace": "TRACE",
 }
-METHOD_NAMES = frozenset(
-    {*VERB_DECORATORS, "api_route", "add_api_route", "include_router", "mount"}
-)
+METHOD_NAMES = frozenset({*VERB_DECORATORS, "api_route", "add_api_route", "include_router", "mount"})
 CONFIDENCE = 0.95
 UNMOUNTED_CONFIDENCE = 0.7
 """A router no ``include_router`` reaches (or whose include was not found): its paths may lack a prefix."""
 
 
-def visit(
-    state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj: ObjectInfo
-) -> None:
+def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj: ObjectInfo) -> None:
     """Record routers, routes and mounts of one site."""
 
     if obj[0] not in ROUTER_KINDS or "receiver" not in site:
@@ -82,15 +78,9 @@ def visit(
                     "handler": (path, site["handler"]),
                 }
             )
-    elif (
-        method == "add_api_route"
-    ):  # router.add_api_route("/x", endpoint, methods=[...])
+    elif method == "add_api_route":  # router.add_api_route("/x", endpoint, methods=[...])
         endpoint = arg(args, 1, "endpoint")
-        bound = (
-            binding(ctx, path, endpoint)
-            if endpoint is not None and endpoint.type == "identifier"
-            else None
-        )
+        bound = binding(ctx, path, endpoint) if endpoint is not None and endpoint.type == "identifier" else None
         routes.append(
             {
                 "router": router,
@@ -98,36 +88,22 @@ def visit(
                 "file": path,
                 "rule": "fastapi.add_api_route",
                 "path": arg(args, 0, "path"),
-                "handler": (bound[1], bound[2])
-                if bound is not None and bound[0] == "definition"
-                else None,
+                "handler": (bound[1], bound[2]) if bound is not None and bound[0] == "definition" else None,
             }
         )
     elif method in (
         "include_router",
         "mount",
     ):  # parent.include_router(child, prefix=...)
-        child_node = (
-            arg(args, 0, "router")
-            if method == "include_router"
-            else arg(args, 1, "app")
-        )
+        child_node = arg(args, 0, "router") if method == "include_router" else arg(args, 1, "app")
         child_obj = resolve_object(ctx, path, child_node)
         if child_node is not None and child_obj[0] in ROUTER_KINDS:
             child = _router(state, ctx, path, child_node, child_obj)
-            prefix_node = (
-                arg(args, None, "prefix")
-                if method == "include_router"
-                else arg(args, 0, "path")
-            )
-            state.setdefault("mounts", []).append(
-                (router, child, evaluate(ctx, path, prefix_node) or "")
-            )
+            prefix_node = arg(args, None, "prefix") if method == "include_router" else arg(args, 0, "path")
+            state.setdefault("mounts", []).append((router, child, evaluate(ctx, path, prefix_node) or ""))
 
 
-def finish(
-    state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext
-) -> list[Detection]:
+def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -> list[Detection]:
     """One endpoint per route, method and include chain."""
 
     routers: dict[str, dict[str, Any]] = state.get("routers", {})
@@ -137,9 +113,7 @@ def finish(
     for route in state.get("routes", []):
         path_node: Node | None = route["path"]
         value = evaluate(ctx, route["file"], path_node) if path_node is not None else ""
-        local = (
-            value if value is not None else "{}"
-        )  # "" is a valid route path: `@router.post("")`
+        local = value if value is not None else "{}"  # "" is a valid route path: `@router.post("")`
         handler_name, anchor = None, None
         if route["handler"] is not None:
             handler_path, function = route["handler"]
@@ -168,9 +142,7 @@ def finish(
     return detections
 
 
-def _router(
-    state: dict[str, Any], ctx: ApiMapContext, path: str, node: Node, obj: ObjectInfo
-) -> str:
+def _router(state: dict[str, Any], ctx: ApiMapContext, path: str, node: Node, obj: ObjectInfo) -> str:
     """Register a router once, keyed by its SCIP symbol (``file:offset`` without one)."""
 
     kind, constructor, key = obj
@@ -178,10 +150,7 @@ def _router(
     routers: dict[str, dict[str, Any]] = state.setdefault("routers", {})
     if key not in routers:
         prefix = ""
-        if (
-            kind not in APP_KINDS
-            and (value := constructor_arg(constructor, "prefix")) is not None
-        ):
+        if kind not in APP_KINDS and (value := constructor_arg(constructor, "prefix")) is not None:
             prefix = evaluate(ctx, *value) or ""
         routers[key] = {"kind": kind, "prefix": prefix}
     return key

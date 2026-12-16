@@ -4,7 +4,6 @@ Module document.....
 
 from __future__ import annotations
 
-
 from typing import Protocol, runtime_checkable
 
 from tree_sitter import Node, QueryCursor, Tree
@@ -21,9 +20,7 @@ class UASTConverter(Protocol):
     Use to convert tree-sitter tree to UAST tree.
     """
 
-    def convert(
-        self, tree: Tree, source_bytes: bytes, file_path: str | None = None
-    ) -> UASTNode:
+    def convert(self, tree: Tree, source_bytes: bytes, file_path: str | None = None) -> UASTNode:
         """
         Convert tree-sitter tree to UAST(Unified Abstract Syntax) tree.
 
@@ -47,13 +44,9 @@ class BaseUASTConverter(UASTConverter):
     def __init__(self, adapter: LanguageAdapter):
         self.adapter = adapter
 
-    def convert(
-        self, tree: Tree, source_bytes: bytes, file_path: str | None = None
-    ) -> UASTNode:
+    def convert(self, tree: Tree, source_bytes: bytes, file_path: str | None = None) -> UASTNode:
         ts_root = tree.root_node
-        query_result: dict[str, list[Node]] = QueryCursor(self.adapter.query).captures(
-            ts_root
-        )
+        query_result: dict[str, list[Node]] = QueryCursor(self.adapter.query).captures(ts_root)
 
         captures_map: dict[int, list[str]] = dict()
         for capture_name, nodes in query_result.items():
@@ -62,7 +55,7 @@ class BaseUASTConverter(UASTConverter):
                     captures_map[node.id] = list()
                 captures_map[node.id].append(capture_name)
         # sort by priority
-        for node_id, captures_name in captures_map.items():
+        for captures_name in captures_map.values():
             captures_name.sort(key=self.adapter.get_capture_priorities)
 
         root_builder = UASTNodeBuilder.from_ts_node(ts_root, "container.file")

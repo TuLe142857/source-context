@@ -23,9 +23,7 @@ class GeneralService:
         self.session = session
         self.current_agent = current_agent
 
-    async def list_resources(
-        self, workspace_id: int | None = None
-    ) -> list[ResourceWorkspaceNode]:
+    async def list_resources(self, workspace_id: int | None = None) -> list[ResourceWorkspaceNode]:
         """List the user's workspaces with their repositories and projects.
 
         Args:
@@ -39,21 +37,15 @@ class GeneralService:
             AppException: 404 / 403 if ``workspace_id`` is given and not accessible.
         """
         if workspace_id is not None:
-            await assert_workspace_access(
-                self.session, self.current_agent, workspace_id
-            )
+            await assert_workspace_access(self.session, self.current_agent, workspace_id)
             ws_ids = [workspace_id]
         else:
-            ws_ids = await get_accessible_workspace_ids(
-                self.session, self.current_agent
-            )
+            ws_ids = await get_accessible_workspace_ids(self.session, self.current_agent)
         if not ws_ids:
             return []
 
         workspaces = list(
-            await self.session.scalars(
-                select(Workspace).where(Workspace.id.in_(ws_ids)).order_by(Workspace.id)
-            )
+            await self.session.scalars(select(Workspace).where(Workspace.id.in_(ws_ids)).order_by(Workspace.id))
         )
         repos = list(
             await self.session.scalars(

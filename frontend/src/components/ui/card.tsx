@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-/** DESIGN.md §6: cards are radius 10, bordered, `--surface`, no shadow; the header sits on `--bg`. */
+/** DESIGN.md §6: cards are radius 10, bordered, `--surface`, no shadow; the header sits on `--surface-header`. */
 function Card({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
@@ -17,7 +17,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="card-header"
       className={cn(
-        'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-t-card border-b bg-bg px-3.5 py-3',
+        'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-t-card border-b bg-surface-header px-3.5 py-3',
         className
       )}
       {...props}

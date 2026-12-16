@@ -1,35 +1,35 @@
 from __future__ import annotations
 
+from typing import Any, Self
+
 from neomodel import (
-    StructuredNode,
-    StringProperty,
-    IntegerProperty,
-    RelationshipFrom,
-    RelationshipTo,
     ArrayProperty,
-    JSONProperty,
     BooleanProperty,
-    RelationshipManager,
     FloatProperty,
+    IntegerProperty,
+    JSONProperty,
+    RelationshipFrom,
+    RelationshipManager,
+    RelationshipTo,
+    StringProperty,
+    StructuredNode,
     StructuredRel,
 )
 
-from app.engine.parser.uast import (
-    UASTNode,
-    DefinitionNode,
-    TypeDefinitionNode,
-    FunctionNode,
-    VariableNode,
-    ImportNode,
-    ExportNode,
-    CallNode,
-    TypeReferenceNode,
-    AttributeAccessNode,
-)
-from app.embedding.utils import extract_node_signature
 import app.infra.neo4j  # noqa: F401  (connects neomodel to the shared driver)
-
-from typing import Self, Any
+from app.embedding.utils import extract_node_signature
+from app.engine.parser.uast import (
+    AttributeAccessNode,
+    CallNode,
+    DefinitionNode,
+    ExportNode,
+    FunctionNode,
+    ImportNode,
+    TypeDefinitionNode,
+    TypeReferenceNode,
+    UASTNode,
+    VariableNode,
+)
 
 
 class ProjectNodeModel(StructuredNode):

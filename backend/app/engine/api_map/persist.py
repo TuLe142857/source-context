@@ -58,9 +58,7 @@ def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
         for node, anchor in detections:
             node.save()
             endpoint = isinstance(node, ApiEndpointNodeModel)
-            rows["EXPOSES_API" if endpoint else "HAS_API_CALL"].append(
-                {"api": node.uid}
-            )
+            rows["EXPOSES_API" if endpoint else "HAS_API_CALL"].append({"api": node.uid})
             node_uid = None
             if anchor is not None:
                 # an inline handler (`app.get("/x", (req, res) => ...)`) is no UAST Function:
@@ -70,26 +68,18 @@ def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
             if node_uid is None:
                 unanchored += 1
                 continue
-            rows["HANDLES_API" if endpoint else "MAKES_API_CALL"].append(
-                {"api": node.uid, "node": node_uid}
-            )
+            rows["HANDLES_API" if endpoint else "MAKES_API_CALL"].append({"api": node.uid, "node": node_uid})
         for rel in ("EXPOSES_API", "HAS_API_CALL"):
             if rows[rel]:
-                db.cypher_query(
-                    _OWN % rel, {"project_id": ctx.project_id, "rows": rows[rel]}
-                )
+                db.cypher_query(_OWN % rel, {"project_id": ctx.project_id, "rows": rows[rel]})
         for rel in ("HANDLES_API", "MAKES_API_CALL"):
             if rows[rel]:
                 db.cypher_query(_ANCHOR % rel, {"rows": rows[rel]})
     if unanchored:
-        logger.info(
-            "Project %s: %d API nodes without a UAST anchor", ctx.project_id, unanchored
-        )
+        logger.info("Project %s: %d API nodes without a UAST anchor", ctx.project_id, unanchored)
 
 
-def _anchor_uids(
-    ctx: ApiMapContext, detections: list[Detection]
-) -> dict[AnchorKey, str]:
+def _anchor_uids(ctx: ApiMapContext, detections: list[Detection]) -> dict[AnchorKey, str]:
     """UAST uid of every anchor: from the stage-2 roots when the pipeline passed them (their ids
     are the Neo4j uids), else from the graph, one query per anchored file."""
 
@@ -100,9 +90,7 @@ def _anchor_uids(
         if root is not None:
             for node in walk(root):
                 if node.node_type in ("function", "call"):
-                    result.setdefault(
-                        (path, node.start_byte, node.end_byte, node.node_type), node.id
-                    )
+                    result.setdefault((path, node.start_byte, node.end_byte, node.node_type), node.id)
             continue
         file_uid = ctx.file_uids.get(path)
         if file_uid is None:

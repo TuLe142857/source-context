@@ -75,19 +75,13 @@ class LineIndex:
         """
 
         if line < 0 or character < 0:
-            raise ValueError(
-                f"position must be non-negative, got line={line}, character={character}"
-            )
+            raise ValueError(f"position must be non-negative, got line={line}, character={character}")
 
         if line >= len(self._line_starts):
             return len(self._source)
 
         line_start = self._line_starts[line]
-        line_end = (
-            self._line_starts[line + 1]
-            if line + 1 < len(self._line_starts)
-            else len(self._source)
-        )
+        line_end = self._line_starts[line + 1] if line + 1 < len(self._line_starts) else len(self._source)
 
         # Decoding the line and re-encoding its prefix is what cancels out the
         # character-vs-byte difference for multi-byte UTF-8.
@@ -128,9 +122,7 @@ class LineIndex:
                 self.to_byte_offset(end_line, end_character),
             )
 
-        raise ValueError(
-            f"SCIP range must have 3 or 4 elements, got {len(scip_range)}: {list(scip_range)}"
-        )
+        raise ValueError(f"SCIP range must have 3 or 4 elements, got {len(scip_range)}: {list(scip_range)}")
 
     def slice_text(self, start_byte: int, end_byte: int) -> str:
         """Return the source text of a byte span, for identifier comparison."""

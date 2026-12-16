@@ -68,9 +68,7 @@ class SymbolTable:
     """Qualified symbol -> its definition sites. A list because a symbol can be
     defined more than once (conditional definitions, ``@overload``, re-assignment)."""
 
-    occurrences_by_document: dict[str, list[SymbolOccurrence]] = field(
-        default_factory=dict
-    )
+    occurrences_by_document: dict[str, list[SymbolOccurrence]] = field(default_factory=dict)
     """Document path -> every occurrence in it, in index order."""
 
     document_by_module_symbol: dict[str, str] = field(default_factory=dict)
@@ -201,19 +199,14 @@ def read_index(index: scip_pb2.Index) -> SymbolTable:
                 )
             )
 
-            if (
-                _is_module_definition(scip_range)
-                and document_path not in module_symbol_by_document
-            ):
+            if _is_module_definition(scip_range) and document_path not in module_symbol_by_document:
                 module_symbol_by_document[document_path] = occurrence.symbol
                 document_by_module_symbol[occurrence.symbol] = document_path
 
         occurrences_by_document[document_path] = occurrences
 
         for symbol_information in document.symbols:
-            _collect_inheritance(
-                symbol_information, inheritance_edges, referenced_symbols
-            )
+            _collect_inheritance(symbol_information, inheritance_edges, referenced_symbols)
 
     for symbol_information in index.external_symbols:
         _collect_inheritance(symbol_information, inheritance_edges, referenced_symbols)

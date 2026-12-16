@@ -2,7 +2,6 @@ import logging
 import subprocess
 from urllib.parse import urlparse
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -55,9 +54,7 @@ def get_latest_commit_hash(
         try:
             from app.repository_manager import RepositoryManager
 
-            target_url = RepositoryManager().build_authenticated_clone_url(
-                repo_url, token
-            )
+            target_url = RepositoryManager().build_authenticated_clone_url(repo_url, token)
         except Exception:
             target_url = repo_url
     elif installation_id:
@@ -88,9 +85,7 @@ def get_latest_commit_hash(
             from app.repository_manager import GitHubUrlParser, RepositoryManager
 
             ref = GitHubUrlParser.parse(repo_url)
-            return RepositoryManager().get_branch_commit_sha(
-                ref.owner, ref.repository, branch_name
-            )
+            return RepositoryManager().get_branch_commit_sha(ref.owner, ref.repository, branch_name)
         except Exception:
             pass
 
@@ -117,9 +112,7 @@ def fetch_remote_branches_via_git(
         try:
             from app.repository_manager import RepositoryManager
 
-            target_url = RepositoryManager().build_authenticated_clone_url(
-                repo_url, token
-            )
+            target_url = RepositoryManager().build_authenticated_clone_url(repo_url, token)
         except Exception:
             target_url = repo_url
     elif installation_id:

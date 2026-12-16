@@ -23,9 +23,7 @@ PYTHON_REST_PATTERNS: dict[str, Any] = {
     # ---- evidence ----------------------------------------------------------------------
     "url_like": re.compile(r"^(?:[a-zA-Z][\w+.-]*://|\{[^}]*\}/|/)"),
     "absolute_url": re.compile(r"^[a-zA-Z][\w+.-]*://"),
-    "client_receiver": re.compile(
-        r"(?i)(?:^|[._])(?:requests|httpx|aiohttp|session|client|http|api)s?$"
-    ),
+    "client_receiver": re.compile(r"(?i)(?:^|[._])(?:requests|httpx|aiohttp|session|client|http|api)s?$"),
     "non_http_receiver_init": re.compile(
         r"^(?:\{|dict\(|defaultdict\(|OrderedDict\(|set\()"
     ),  # `cache = {}` then `cache.get("/users/1")`
@@ -63,9 +61,7 @@ PYTHON_REST_PATTERNS: dict[str, Any] = {
             "id": "py.decorator.verb",
             "confidence": 0.6,
             "path_arg": (0, "path"),
-            "match": re.compile(
-                rf"^@(?P<receiver>[\w.]+)\.(?P<verb>{_VERBS}|trace)\s*\("
-            ),
+            "match": re.compile(rf"^@(?P<receiver>[\w.]+)\.(?P<verb>{_VERBS}|trace)\s*\("),
         },
         {
             "id": "py.decorator.route",

@@ -1,4 +1,5 @@
 from app.core.config import settings
+
 from .base import BaseLLMClient
 from .ollama_llm import OllamaLLMClient
 from .openai_llm import OpenAILLMClient
@@ -24,6 +25,4 @@ def get_llm_client() -> BaseLLMClient:
             base_url=settings.llm.base_url,
         )
     else:
-        raise RuntimeError(
-            f"Unknown LLM provider: {settings.llm.provider}. Available providers: [ollama, openai]"
-        )
+        raise RuntimeError(f"Unknown LLM provider: {settings.llm.provider}. Available providers: [ollama, openai]")

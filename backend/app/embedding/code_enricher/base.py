@@ -1,7 +1,8 @@
+import re
 from abc import ABC, abstractmethod
 from pathlib import Path
-import re
 
+from app.embedding.utils import EnrichedNodeData
 from app.engine.parser.uast import (
     ContainerNode,
     FunctionNode,
@@ -9,7 +10,6 @@ from app.engine.parser.uast import (
     UASTNode,
     VariableNode,
 )
-from app.embedding.utils import EnrichedNodeData
 
 # Common non-semantic code stopwords to filter out from identifiers
 NOISE_STOPWORDS = frozenset(
@@ -138,9 +138,7 @@ class CodeEnricher(ABC):
 
         cleaned_terms: set[str] = set()
         for token in raw_tokens:
-            split_token = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token).replace(
-                "_", " "
-            )
+            split_token = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token).replace("_", " ")
             words = [
                 word
                 for word in split_token.lower().split()

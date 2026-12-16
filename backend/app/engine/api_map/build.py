@@ -91,9 +91,7 @@ def merge_detections(detections: list[Detection]) -> list[Detection]:
     detection already covers is dropped; duplicates by uid keep the most confident one."""
 
     covered = {
-        (_role(node), anchor)
-        for node, anchor in detections
-        if anchor is not None and _detector(node) == "framework"
+        (_role(node), anchor) for node, anchor in detections if anchor is not None and _detector(node) == "framework"
     }
     best: dict[str, Detection] = {}
     for node, anchor in detections:
