@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import json
 import logging
 from typing import Any, cast
 
@@ -165,21 +166,41 @@ class GraphService:
             return None
         return int(rows[0][0])
 
-    def list_files_in_projects(self, project_id: int) -> list[tuple[str, str]]:
-        """
+    def list_files_in_projects(
+        self,
+        project_id: int,
+        include_tests: bool = False,
+        path_prefix: str | None = None,
+    ) -> list[tuple[str, str]]:
+        """List files belonging to a project, sorted by relative path.
+
+        Args:
+            project_id (int): Project node UID.
+            include_tests (bool, optional): Include test files when True. Defaults to False.
+            path_prefix (str | None, optional): Optional prefix or substring filter on
+                ``relative_path``. Defaults to None.
+
         Returns:
-            list[ tuple[filepath, file_node_id] ]
+            list[tuple[str, str]]: Sorted list of ``(relative_path, file_uid)`` pairs.
 
         Raises:
             AppException:
-                With ErrorCode.RESOURCE_NOT_FOUND - project not found
-
+                With ErrorCode.RESOURCE_NOT_FOUND - project not found.
         """
         project_node = self.get_project_node(project_id)
         file_nodes: list[FileNodeModel] = project_node.files.all()
-        return [
-            (f.relative_path, f.uid) for f in file_nodes if f.relative_path is not None
-        ]
+        clean_prefix = path_prefix.strip().lstrip("/").lower() if path_prefix else ""
+        results: list[tuple[str, str]] = []
+        for f in file_nodes:
+            if f.relative_path is None:
+                continue
+            if not include_tests and self._is_test_path(f.relative_path):
+                continue
+            if clean_prefix and clean_prefix not in f.relative_path.lower():
+                continue
+            results.append((f.relative_path, f.uid))
+        results.sort(key=lambda item: item[0])
+        return results
 
     def find_files_by_path(
         self,
@@ -212,7 +233,7 @@ class GraphService:
             "limit": limit,
         }
 
-        # Step 1: Exact, Suffix, or Filename match
+        # Step 1: Exact, Suffix, or Filename match (ordered by match specificity)
         cypher = """
         MATCH (p:Project)-[:INCLUDES]->(f:File)
         WHERE ($has_project_filter = false OR p.uid IN $project_ids)
@@ -226,6 +247,20 @@ class GraphService:
             OR toLower(f.relative_path) ENDS WITH toLower($query)
           )
         RETURN f
+        ORDER BY
+          CASE
+            WHEN f.uid = $query THEN 0
+            WHEN f.relative_path = $query THEN 1
+            WHEN f.relative_path ENDS WITH ('/' + $query) THEN 2
+            WHEN $query ENDS WITH ('/' + f.relative_path) THEN 3
+            WHEN f.name = $query THEN 4
+            WHEN toLower(f.relative_path) = toLower($query) THEN 5
+            WHEN toLower(f.relative_path) ENDS WITH ('/' + toLower($query)) THEN 6
+            WHEN toLower(f.name) = toLower($query) THEN 7
+            ELSE 8
+          END ASC,
+          size(coalesce(f.relative_path, '')) ASC,
+          f.relative_path ASC
         LIMIT $limit
         """
         rows, _ = db.cypher_query(cypher, params, resolve_objects=True)
@@ -243,6 +278,9 @@ class GraphService:
                 OR toLower(f.relative_path) CONTAINS toLower($query)
               )
             RETURN f
+            ORDER BY
+              size(coalesce(f.relative_path, '')) ASC,
+              f.relative_path ASC
             LIMIT $limit
             """
             fb_rows, _ = db.cypher_query(fallback_cypher, params, resolve_objects=True)
@@ -281,8 +319,8 @@ class GraphService:
                 "id": n.uid,
                 "type": getattr(n, "kind", n.node_type),
                 "signature": getattr(n, "signature", None) or n.name,
-                "start_row": n.start_row,
-                "end_row": n.end_row,
+                "start_row": _line(n.start_row),
+                "end_row": _line(n.end_row),
             }
             if children_res:
                 node_dict["children"] = children_res
@@ -329,7 +367,7 @@ class GraphService:
         source_bytes = self.get_file_content(node.file_node_uid)
         if source_bytes is None:
             return None
-        return source_bytes[node.start_byte : node.end_byte].decode("utf-8")
+        return self._slice_source_code(source_bytes, node.start_byte, node.end_byte)
 
     def get_nodes_source_metadata(
         self, node_ids: list[str]
@@ -366,6 +404,8 @@ class GraphService:
             record = dict(zip(cols, row))
             nid = record.get("node_id")
             if nid:
+                record["start_row"] = _line(record.get("start_row"))
+                record["end_row"] = _line(record.get("end_row"))
                 meta_by_id[str(nid)] = record
         return meta_by_id
 
@@ -486,8 +526,27 @@ class GraphService:
         clean_file = file_query.strip().lstrip("/") if file_query else ""
         has_file_filter = bool(clean_file)
 
+        parent_symbol = ""
+        member_symbol = ""
+        has_parent_symbol = False
+        if "::" in clean_symbol:
+            parent_part, member_part = clean_symbol.rsplit("::", 1)
+            if parent_part and member_part:
+                parent_symbol = parent_part.rsplit("::", 1)[-1].strip()
+                member_symbol = member_part.strip()
+                has_parent_symbol = bool(parent_symbol and member_symbol)
+        elif "." in clean_symbol:
+            parent_part, member_part = clean_symbol.rsplit(".", 1)
+            if parent_part and member_part:
+                parent_symbol = parent_part.rsplit(".", 1)[-1].strip()
+                member_symbol = member_part.strip()
+                has_parent_symbol = bool(parent_symbol and member_symbol)
+
         params: dict[str, Any] = {
             "symbol": clean_symbol,
+            "parent_symbol": parent_symbol,
+            "member_symbol": member_symbol,
+            "has_parent_symbol": has_parent_symbol,
             "has_project_filter": has_project_filter,
             "project_ids": project_ids or [],
             "has_file_filter": has_file_filter,
@@ -498,9 +557,53 @@ class GraphService:
         cypher = """
         MATCH (p:Project)-[:INCLUDES]->(f:File)-[:DECLARE]->()-[:PARENT_OF*0..]->(d:Definition)
         WHERE ($has_project_filter = false OR p.uid IN $project_ids)
-          AND ($has_file_filter = false OR f.relative_path = $file_query OR f.relative_path ENDS WITH ('/' + $file_query) OR f.name = $file_query)
-          AND (d.name = $symbol OR toLower(d.name) = toLower($symbol))
+          AND (
+            $has_file_filter = false
+            OR f.relative_path = $file_query
+            OR f.relative_path ENDS WITH ('/' + $file_query)
+            OR $file_query ENDS WITH ('/' + f.relative_path)
+            OR f.name = $file_query
+          )
+          AND (
+            d.name = $symbol
+            OR toLower(d.name) = toLower($symbol)
+            OR (
+              $has_parent_symbol = true
+              AND (d.name = $member_symbol OR toLower(d.name) = toLower($member_symbol))
+              AND EXISTS {
+                MATCH (parent:Definition)-[:PARENT_OF]->(d)
+                WHERE parent.name = $parent_symbol OR toLower(parent.name) = toLower($parent_symbol)
+              }
+            )
+          )
         RETURN d, f
+        ORDER BY
+          CASE
+            WHEN $has_parent_symbol = true
+              AND d.name = $member_symbol
+              AND EXISTS {
+                MATCH (parent:Definition)-[:PARENT_OF]->(d)
+                WHERE parent.name = $parent_symbol
+              } THEN 0
+            WHEN d.name = $symbol THEN 0
+            WHEN $has_parent_symbol = true
+              AND toLower(d.name) = toLower($member_symbol)
+              AND EXISTS {
+                MATCH (parent:Definition)-[:PARENT_OF]->(d)
+                WHERE toLower(parent.name) = toLower($parent_symbol)
+              } THEN 1
+            ELSE 2
+          END ASC,
+          CASE
+            WHEN $has_file_filter = false THEN 0
+            WHEN f.relative_path = $file_query THEN 0
+            WHEN f.relative_path ENDS WITH ('/' + $file_query) THEN 1
+            WHEN $file_query ENDS WITH ('/' + f.relative_path) THEN 2
+            ELSE 3
+          END ASC,
+          size(coalesce(f.relative_path, '')) ASC,
+          f.relative_path ASC,
+          coalesce(d.start_row, 0) ASC
         LIMIT $limit
         """
         rows, _ = db.cypher_query(cypher, params, resolve_objects=True)
@@ -512,6 +615,14 @@ class GraphService:
                 and isinstance(row[1], FileNodeModel)
             ):
                 results.append((row[0], row[1]))
+
+        if not results and has_parent_symbol and member_symbol:
+            return self.find_symbol_definitions(
+                symbol=member_symbol,
+                file_query=file_query,
+                project_ids=project_ids,
+                limit=limit,
+            )
 
         return results
 
@@ -555,12 +666,95 @@ class GraphService:
         return results
 
     @staticmethod
+    def _expand_start_byte_for_decorators(source_bytes: bytes, start_byte: int) -> int:
+        """Expand ``start_byte`` upward to include contiguous ``@decorator`` blocks.
+
+        Supports single-line, multi-line, and stacked decorators for Python and
+        TypeScript/JavaScript without requiring re-indexing.
+
+        Args:
+            source_bytes (bytes): Full file bytes.
+            start_byte (int): Original node start byte offset.
+
+        Returns:
+            int: Adjusted start byte including leading decorators, or ``start_byte``
+                unchanged when no leading decorator block is present.
+        """
+        if start_byte <= 0 or start_byte > len(source_bytes):
+            return start_byte
+
+        line_start = source_bytes.rfind(b"\n", 0, start_byte) + 1
+        leading = source_bytes[line_start:start_byte]
+        if leading.strip(b" \t"):
+            return start_byte
+        def_indent = len(leading)
+
+        prefix_lines = source_bytes[:line_start].splitlines(keepends=True)
+        if not prefix_lines:
+            return start_byte
+
+        boundary_prefixes = (
+            "def ",
+            "async def ",
+            "class ",
+            "return ",
+            "return",
+            "if ",
+            "for ",
+            "while ",
+            "function ",
+            "export ",
+            "import ",
+            "from ",
+        )
+
+        best_start = start_byte
+        cur_offset = line_start
+        in_candidate = False
+        scanned = 0
+        max_scan_lines = 80
+
+        for raw_line in reversed(prefix_lines):
+            cur_offset -= len(raw_line)
+            scanned += 1
+            if scanned > max_scan_lines:
+                break
+
+            line_text = raw_line.decode("utf-8", errors="replace")
+            stripped = line_text.strip()
+            indent = len(line_text) - len(line_text.lstrip(" \t"))
+
+            if not in_candidate:
+                if not stripped:
+                    break
+                if stripped.startswith("@") and indent == def_indent:
+                    best_start = cur_offset + indent
+                    continue
+                if stripped.endswith(")") and indent >= def_indent:
+                    in_candidate = True
+                    continue
+                break
+            else:
+                if stripped.startswith("@") and indent == def_indent:
+                    best_start = cur_offset + indent
+                    in_candidate = False
+                    continue
+                if (
+                    stripped
+                    and indent <= def_indent
+                    and stripped.startswith(boundary_prefixes)
+                ):
+                    break
+
+        return best_start
+
+    @staticmethod
     def _slice_source_code(
         source_bytes: bytes | None,
         start_byte: int | None,
         end_byte: int | None,
     ) -> str:
-        """Slice raw source bytes for a node's byte range.
+        """Slice raw source bytes for a node's byte range, including leading decorators.
 
         Args:
             source_bytes (bytes | None): Full file bytes.
@@ -574,23 +768,34 @@ class GraphService:
             return ""
         if start_byte < 0 or end_byte < start_byte:
             return ""
-        return source_bytes[start_byte:end_byte].decode("utf-8", errors="replace")
+        effective_start = GraphService._expand_start_byte_for_decorators(
+            source_bytes, start_byte
+        )
+        return source_bytes[effective_start:end_byte].decode("utf-8", errors="replace")
 
     def get_node_api_endpoints(self, node_uid: str) -> list[str]:
-        """Return sorted API endpoint signatures handled by a UAST node.
+        """Return sorted API endpoint labels handled by a UAST node.
+
+        Unmounted endpoints include their router variable name when available
+        (e.g. ``GET /{username}/tier (unmounted on user_tier_router)``).
 
         Args:
             node_uid (str): Target node UID.
 
         Returns:
-            list[str]: Sorted distinct endpoint signatures (e.g. ``["POST /login/access-token"]``).
+            list[str]: Sorted distinct endpoint labels.
         """
         cypher = """
         MATCH (:Node {uid: $node_uid})-[:HANDLES_API]->(ep:ApiEndpoint)
-        RETURN DISTINCT coalesce(ep.signature, ep.raw) AS endpoint
+        RETURN DISTINCT coalesce(ep.signature, ep.raw) AS sig, ep.metadata AS meta
         """
         rows, _ = db.cypher_query(cypher, {"node_uid": node_uid})
-        return sorted(str(row[0]) for row in rows if row and row[0])
+        labels = {
+            label
+            for row in rows
+            if row and (label := _format_api_endpoint_label(row[0], row[1]))
+        }
+        return sorted(labels)
 
     def get_direct_callers(
         self,
@@ -732,7 +937,10 @@ class GraphService:
             project_id,
             call_lines,
             caller_count,
-            [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
+            [
+                item IN collect(DISTINCT {sig: coalesce(ep.signature, ep.raw), meta: ep.metadata})
+                WHERE item.sig IS NOT NULL
+            ] AS api_endpoints
         """
         rows, cols = db.cypher_query(
             cypher,
@@ -758,9 +966,7 @@ class GraphService:
             if not include_tests and self._is_test_path(record.get("file_path")):
                 continue
             caller_count = int(record.get("caller_count") or 0)
-            api_endpoints = sorted(
-                str(ep) for ep in (record.get("api_endpoints") or []) if ep
-            )
+            api_endpoints = _format_api_endpoint_entries(record.get("api_endpoints"))
             record["_api_endpoints"] = api_endpoints
             source_key = record.get("source_code_key")
             if (
@@ -790,7 +996,7 @@ class GraphService:
             api_endpoints = record.get("_api_endpoints") or []
             call_lines_raw = record.get("call_lines") or []
             call_lines = sorted(
-                int(line) for line in call_lines_raw if line is not None
+                int(line) + 1 for line in call_lines_raw if line is not None
             )
             raw_code: str | None = None
             summary: str | None = None
@@ -816,8 +1022,8 @@ class GraphService:
                     "name": record.get("caller_name"),
                     "file_path": record.get("file_path"),
                     "project_id": record.get("project_id"),
-                    "start_row": record.get("start_row"),
-                    "end_row": record.get("end_row"),
+                    "start_row": _line(record.get("start_row")),
+                    "end_row": _line(record.get("end_row")),
                     "call_lines": call_lines,
                     "caller_count": caller_count,
                     "api_endpoints": api_endpoints,
@@ -999,7 +1205,10 @@ class GraphService:
             p.uid AS project_id,
             call_lines,
             callee_count,
-            [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
+            [
+                item IN collect(DISTINCT {sig: coalesce(ep.signature, ep.raw), meta: ep.metadata})
+                WHERE item.sig IS NOT NULL
+            ] AS api_endpoints
         """
         rows, cols = db.cypher_query(
             cypher,
@@ -1048,19 +1257,17 @@ class GraphService:
             )
             call_lines_raw = record.get("call_lines") or []
             call_lines = sorted(
-                int(line) for line in call_lines_raw if line is not None
+                int(line) + 1 for line in call_lines_raw if line is not None
             )
-            api_endpoints = sorted(
-                str(ep) for ep in (record.get("api_endpoints") or []) if ep
-            )
+            api_endpoints = _format_api_endpoint_entries(record.get("api_endpoints"))
             callees.append(
                 {
                     "node_id": str(record["callee_id"]),
                     "name": record.get("callee_name"),
                     "file_path": record.get("file_path"),
                     "project_id": record.get("project_id"),
-                    "start_row": record.get("start_row"),
-                    "end_row": record.get("end_row"),
+                    "start_row": _line(record.get("start_row")),
+                    "end_row": _line(record.get("end_row")),
                     "call_lines": call_lines,
                     "callee_count": int(record.get("callee_count") or 0),
                     "api_endpoints": api_endpoints,
@@ -1152,7 +1359,10 @@ class GraphService:
                 file_path,
                 project_id,
                 call_lines,
-                [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
+                [
+                    item IN collect(DISTINCT {sig: coalesce(ep.signature, ep.raw), meta: ep.metadata})
+                    WHERE item.sig IS NOT NULL
+                ] AS api_endpoints
             """
         else:
             cypher = """
@@ -1186,7 +1396,10 @@ class GraphService:
                 f.relative_path AS file_path,
                 p.uid AS project_id,
                 call_lines,
-                [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
+                [
+                    item IN collect(DISTINCT {sig: coalesce(ep.signature, ep.raw), meta: ep.metadata})
+                    WHERE item.sig IS NOT NULL
+                ] AS api_endpoints
             """
 
         rows, cols = db.cypher_query(
@@ -1207,12 +1420,10 @@ class GraphService:
             if pair in seen_pairs:
                 continue
             seen_pairs.add(pair)
-            api_endpoints = sorted(
-                str(ep) for ep in (record.get("api_endpoints") or []) if ep
-            )
+            api_endpoints = _format_api_endpoint_entries(record.get("api_endpoints"))
             call_lines_raw = record.get("call_lines") or []
             call_lines = sorted(
-                int(line) for line in call_lines_raw if line is not None
+                int(line) + 1 for line in call_lines_raw if line is not None
             )
             grouped.setdefault(str(src_uid), []).append(
                 {
@@ -1220,7 +1431,7 @@ class GraphService:
                     "name": record.get("name"),
                     "project_id": record.get("project_id"),
                     "file_path": record.get("file_path"),
-                    "start_row": record.get("start_row"),
+                    "start_row": _line(record.get("start_row")),
                     "call_lines": call_lines,
                     "api_endpoints": api_endpoints,
                     "summary": self._compact_summary(
@@ -1491,15 +1702,23 @@ class GraphService:
             for n in nodes
         ]
 
-    def list_api_endpoints_in_project(self, project_id: int) -> list[dict[str, Any]]:
-        """
-        List the API endpoints a project serves, sorted by protocol and signature.
+    def list_api_endpoints_in_project(
+        self,
+        project_id: int,
+        include_tests: bool = False,
+        path_prefix: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List the API endpoints a project serves, sorted by protocol and signature.
 
         Args:
-            project_id: ProjectNodeModel's uid
+            project_id (int): ProjectNodeModel's uid.
+            include_tests (bool, optional): Include endpoints in test files when True.
+                Defaults to False.
+            path_prefix (str | None, optional): Optional filter matched against either
+                the endpoint signature/path or declaring file path. Defaults to None.
 
         Returns:
-            ``list[dict]`` of endpoints; ``details`` holds the protocol-specific fields
+            list[dict[str, Any]]: Endpoints; ``details`` holds protocol-specific fields.
 
         Raises:
             AppException:
@@ -1511,8 +1730,16 @@ class GraphService:
             {"project_id": project_id},
             resolve_objects=True,
         )
+        clean_filter = path_prefix.strip().lower() if path_prefix else ""
         result = []
         for endpoint, handler_uid, handler_row, file_path, caller_count in rows:
+            if not include_tests and self._is_test_path(file_path):
+                continue
+            if clean_filter:
+                sig_text = (endpoint.signature or endpoint.raw or "").lower()
+                file_text = (file_path or "").lower()
+                if clean_filter not in sig_text and clean_filter not in file_text:
+                    continue
             metadata = endpoint.metadata or {}
             result.append(
                 {
@@ -1590,6 +1817,88 @@ def _api_details(node: ApiNodeModel, role: type[ApiNodeModel]) -> dict[str, Any]
         for name in type(node).defined_properties(rels=False)
         if name not in common
     }
+
+
+def _parse_metadata(raw_meta: Any) -> dict[str, Any]:
+    """Decode an ``ApiEndpoint.metadata`` value returned from raw Cypher or neomodel.
+
+    Args:
+        raw_meta (Any): Dict, JSON-encoded string, or None.
+
+    Returns:
+        dict[str, Any]: Parsed metadata dictionary, or empty dict if unavailable.
+    """
+    if isinstance(raw_meta, dict):
+        return raw_meta
+    if isinstance(raw_meta, str) and raw_meta:
+        try:
+            parsed = json.loads(raw_meta)
+            return parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+    return {}
+
+
+def _extract_router_var_name(router_ref: Any) -> str | None:
+    """Extract a short router variable identifier from a SCIP symbol or fallback string.
+
+    Args:
+        router_ref (Any): Value of ``metadata["router"]``.
+
+    Returns:
+        str | None: Short identifier (e.g. ``user_tier_router``), or None if unavailable.
+    """
+    if not isinstance(router_ref, str) or not router_ref:
+        return None
+    tail = router_ref.rsplit("/", 1)[-1].strip()
+    tail = tail.rstrip(".()")
+    if "#" in tail:
+        tail = tail.rsplit("#", 1)[-1]
+    return tail if tail.isidentifier() else None
+
+
+def _format_api_endpoint_label(sig: Any, raw_meta: Any) -> str | None:
+    """Format an API endpoint label, annotating unmounted routes with their router var.
+
+    Args:
+        sig (Any): Endpoint signature or raw path text.
+        raw_meta (Any): Endpoint metadata (dict or JSON string).
+
+    Returns:
+        str | None: Formatted endpoint label, or None if ``sig`` is empty.
+    """
+    if not sig:
+        return None
+    label = str(sig)
+    meta = _parse_metadata(raw_meta)
+    if meta.get("mounted") is False:
+        router_var = _extract_router_var_name(meta.get("router"))
+        if router_var:
+            return f"{label} (unmounted on {router_var})"
+        return f"{label} (unmounted)"
+    return label
+
+
+def _format_api_endpoint_entries(entries: Any) -> list[str]:
+    """Format a Cypher list of ``{sig, meta}`` endpoint maps into sorted distinct labels.
+
+    Args:
+        entries (Any): List of dicts or strings returned from Cypher.
+
+    Returns:
+        list[str]: Sorted distinct endpoint labels.
+    """
+    if not isinstance(entries, list):
+        return []
+    labels: set[str] = set()
+    for item in entries:
+        if isinstance(item, dict):
+            label = _format_api_endpoint_label(item.get("sig"), item.get("meta"))
+        else:
+            label = str(item) if item else None
+        if label:
+            labels.add(label)
+    return sorted(labels)
 
 
 def _line(row: int | None) -> int | None:

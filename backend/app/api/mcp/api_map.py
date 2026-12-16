@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from app.api.deps import CurrentAgent, DBSession, GraphServiceDep
@@ -64,9 +64,23 @@ async def get_project_endpoints(
     graph_service: GraphServiceDep,
     db: DBSession,
     user: CurrentAgent,
+    include_tests: bool = Query(
+        default=False,
+        description="Include API endpoints in test files when True (default False).",
+    ),
+    path_prefix: str | None = Query(
+        default=None,
+        description="Optional filter matched against endpoint signature/path or file path.",
+    ),
 ) -> APIResponse:
     await assert_project_access(db, user, project_id)
-    return APIResponse.ok(graph_service.list_api_endpoints_in_project(project_id))
+    return APIResponse.ok(
+        graph_service.list_api_endpoints_in_project(
+            project_id,
+            include_tests=include_tests,
+            path_prefix=path_prefix,
+        )
+    )
 
 
 @router.get(

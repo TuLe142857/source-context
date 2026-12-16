@@ -426,3 +426,101 @@ def format_file_structure(data: Any) -> str:
             lines.append("  (no definitions)")
 
     return "\n".join(lines)
+
+
+def _extract_short_router_name(router_ref: Any) -> str | None:
+    """Extract a short router variable identifier from a SCIP symbol string.
+
+    Args:
+        router_ref (Any): Raw ``metadata["router"]`` value.
+
+    Returns:
+        str | None: Short identifier (e.g. ``user_tier_router``), or None if unavailable.
+    """
+    if not isinstance(router_ref, str) or not router_ref:
+        return None
+    tail = router_ref.rsplit("/", 1)[-1].strip().rstrip(".()")
+    if "#" in tail:
+        tail = tail.rsplit("#", 1)[-1]
+    return tail if tail.isidentifier() else None
+
+
+def format_file_list(data: Any) -> str:
+    """Format ``list_files_in_project`` payloads as a compact newline-delimited path list.
+
+    Args:
+        data (Any): List of ``{id, path}`` dicts from ``/graph/projects/{id}/files``.
+
+    Returns:
+        str: Compact text list, or minified JSON fallback if unexpected shape.
+    """
+    if not isinstance(data, list):
+        return to_compact_json(data)
+    if not data:
+        return "Files (0): (none)"
+
+    paths: list[str] = []
+    for item in data:
+        if isinstance(item, dict) and item.get("path"):
+            paths.append(str(item["path"]))
+        else:
+            paths.append(to_compact_json(item))
+    return f"Files ({len(paths)}):\n" + "\n".join(paths)
+
+
+def format_api_endpoints(data: Any) -> str:
+    """Format ``list_api_endpoints_in_project`` payloads as compact Markdown.
+
+    Omits verbose SCIP router strings and nested metadata blobs, while preserving
+    unmounted router hints, handler location, handler node ID, and resolved caller counts.
+
+    Args:
+        data (Any): List of endpoint dicts from ``/api-map/projects/{id}/endpoints``.
+
+    Returns:
+        str: Compact Markdown list, or minified JSON fallback if unexpected shape.
+    """
+    if not isinstance(data, list):
+        return to_compact_json(data)
+    if not data:
+        return "API Endpoints (0): (none)"
+
+    lines: list[str] = [f"API Endpoints ({len(data)}):"]
+    for item in data:
+        if not isinstance(item, dict):
+            lines.append(f"- {to_compact_json(item)}")
+            continue
+
+        sig = item.get("signature") or "<unknown>"
+        meta_raw = item.get("metadata")
+        meta = meta_raw if isinstance(meta_raw, dict) else {}
+        if meta.get("mounted") is False:
+            router_var = _extract_short_router_name(meta.get("router"))
+            route_label = f"{sig} (unmounted on {router_var})" if router_var else f"{sig} (unmounted)"
+        else:
+            route_label = str(sig)
+
+        handler_name = item.get("handler_name")
+        file_path = item.get("file_path")
+        start_line = item.get("start_line")
+        loc = _format_loc(file_path, start_line, None)
+
+        target_parts: list[str] = []
+        if handler_name:
+            target_parts.append(str(handler_name))
+        if loc:
+            target_parts.append(f"({loc})")
+        target_str = f" -> {' '.join(target_parts)}" if target_parts else ""
+
+        tags: list[str] = []
+        caller_count = item.get("caller_count")
+        if caller_count:
+            tags.append(f"callers={caller_count}")
+        handler_id = item.get("handler_node_id")
+        if handler_id:
+            tags.append(f"handler_id={handler_id}")
+        tag_str = f" [{', '.join(tags)}]" if tags else ""
+
+        lines.append(f"- {route_label}{target_str}{tag_str}")
+
+    return "\n".join(lines)

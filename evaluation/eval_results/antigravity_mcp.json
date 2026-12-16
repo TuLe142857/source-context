@@ -1,260 +1,3077 @@
 [
   {
     "condition": "antigravity_mcp",
-    "model": "Gemini 4 Carbon (Medium)",
+    "model": "Gemini 4 Hydrogen (Medium)",
     "repo_id": "full-stack-fastapi-template",
     "question_id": "Q1_callers_impact",
     "dimension": "D1_Callers",
-    "question_text": "If we change the signature or return type of `get_user_by_email` in `app/crud.py`, which functions and API endpoints across the codebase will be directly affected (excluding test files)? List all direct callers, their exact file paths, how each caller uses `get_user_by_email`, and the HTTP route for any API endpoint callers.",
+    "question_text": "Which production functions or API handlers directly call `get_user_by_email` (excluding tests), and briefly what is each caller's purpose?",
     "metrics": {
-      "conversation_id": "aeac648a-2321-4a9e-9b91-01b51aa878e2",
+      "conversation_id": "d289028f-b558-480d-8b62-d8bbb0cfbab7",
       "status": "SUCCESS",
-      "response": "Changing the signature (`(*, session: Session, email: str)`) or return type (`User | None`) of `get_user_by_email` in `app/crud.py` ([crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L33-L36)) directly affects **8 functions** (**1 internal CRUD function** and **7 API endpoint handlers**) across 3 non-test files.\n\n---\n\n### 1. Internal Function Caller (`app/crud.py`)\n\n1. **`authenticate`** — `app/crud.py` ([crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L44-L59), call at line 45)\n   - **HTTP Route:** None (internal CRUD function)\n   - **How it uses `get_user_by_email`:**\n     - Calls `db_user = get_user_by_email(session=session, email=email)` using keyword arguments.\n     - Checks `if not db_user:` (runs dummy password verification against `DUMMY_HASH` and returns `None` when falsy).\n     - Reads `db_user.hashed_password` for `verify_password(...)`, optionally updates `db_user.hashed_password` and persists `db_user` via `session.add(db_user)` / `session.refresh(db_user)`, and returns `db_user`.\n\n---\n\n### 2. API Endpoint Callers in `app/api/routes/login.py`\n\n2. **`recover_password`** — `app/api/routes/login.py` ([login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L53-L73), call at line 57)\n   - **HTTP Route:** `POST /api/v1/password-recovery/{email}`\n   - **How it uses `get_user_by_email`:**\n     - Calls `user = crud.get_user_by_email(session=session, email=email)` with keyword arguments.\n     - Checks `if user:` and, when truthy, reads `user.email` to generate and send the password reset email (`generate_reset_password_email` and `send_email`).\n\n3. **`reset_password`** — `app/api/routes/login.py` ([login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L77-L96), call at line 84)\n   - **HTTP Route:** `POST /api/v1/reset-password/`\n   - **How it uses `get_user_by_email`:**\n     - Calls `user = crud.get_user_by_email(session=session, email=email)` with keyword arguments after verifying the reset token.\n     - Checks `if not user:` (raises `400` `HTTPException`) and `elif not user.is_active:` (reads `user.is_active`, raises `400` `HTTPException`).\n     - Passes the returned `User` model instance directly to `crud.update_user(session=session, db_user=user, user_in=user_in_update)`.\n\n4. **`recover_password_html_content`** — `app/api/routes/login.py` ([login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L104-L122), call at line 108)\n   - **HTTP Route:** `POST /api/v1/password-recovery-html-content/{email}`\n   - **How it uses `get_user_by_email`:**\n     - Calls `user = crud.get_user_by_email(session=session, email=email)` with keyword arguments.\n     - Checks `if not user:` (raises `404` `HTTPException`), then reads `user.email` when calling `generate_reset_password_email(...)`.\n\n---\n\n### 3. API Endpoint Callers in `app/api/routes/users.py`\n\n5. **`create_user`** — `app/api/routes/users.py` ([users.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/users.py#L56-L77), call at line 60)\n   - **HTTP Route:** `POST /api/v1/users/`\n   - **How it uses `get_user_by_email`:**\n     - Calls `user = crud.get_user_by_email(session=session, email=user_in.email)` with keyword arguments.\n     - Only checks truthiness (`if user:`) to raise a `400` `HTTPException` if the email is already registered (no attributes are accessed on the returned value).\n\n6. **`update_user_me`** — `app/api/routes/users.py` ([users.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/users.py#L81-L99), call at line 89)\n   - **HTTP Route:** `PATCH /api/v1/users/me`\n   - **How it uses `get_user_by_email`:**\n     - Conditionally calls `existing_user = crud.get_user_by_email(session=session, email=user_in.email)` with keyword arguments when `user_in.email` is provided.\n     - Checks truthiness and reads `existing_user.id` (`if existing_user and existing_user.id != current_user.id:`) to raise a `409` `HTTPException` on email conflict.\n\n7. **`register_user`** — `app/api/routes/users.py` ([users.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/users.py#L146-L158), call at line 150)\n   - **HTTP Route:** `POST /api/v1/users/signup`\n   - **How it uses `get_user_by_email`:**\n     - Calls `user = crud.get_user_by_email(session=session, email=user_in.email)` with keyword arguments.\n     - Only checks truthiness (`if user:`) to raise a `400` `HTTPException` if the email already exists (no attributes are accessed on the returned value).\n\n8. **`update_user`** — `app/api/routes/users.py` ([users.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/users.py#L186-L210), call at line 203)\n   - **HTTP Route:** `PATCH /api/v1/users/{user_id}`\n   - **How it uses `get_user_by_email`:**\n     - Conditionally calls `existing_user = crud.get_user_by_email(session=session, email=user_in.email)` with keyword arguments when `user_in.email` is provided.\n     - Checks truthiness and reads `existing_user.id` (`if existing_user and existing_user.id != user_id:`) to raise a `409` `HTTPException` on email conflict.\n",
-      "cli_duration_seconds": 49.676780596,
+      "response": "`get_user_by_email` (`app/crud.py:34-37`) has 8 direct production callers (excluding tests):\n\n### API Handlers\n\n1. **`recover_password`** — `app/api/routes/login.py:54-74` (`POST /api/v1/password-recovery/{email}`, calls `get_user_by_email` at line 58)\n   - Looks up the user by email and, if found, generates a password reset token and sends a password recovery email while returning the same response regardless to prevent email enumeration.\n\n2. **`reset_password`** — `app/api/routes/login.py:78-97` (`POST /api/v1/reset-password/`, calls `get_user_by_email` at line 85)\n   - Verifies the password reset token to extract the email, fetches the active user, and updates their password via `crud.update_user`.\n\n3. **`recover_password_html_content`** — `app/api/routes/login.py:105-123` (`POST /api/v1/password-recovery-html-content/{email}`, calls `get_user_by_email` at line 109)\n   - Superuser-only endpoint that looks up the user by email (raising 404 if missing) and returns the generated password-recovery email's HTML content.\n\n4. **`create_user`** — `app/api/routes/users.py:57-78` (`POST /api/v1/users/`, calls `get_user_by_email` at line 61)\n   - Superuser-only endpoint that checks whether a user with `user_in.email` already exists (raising 400 if so) before creating the user and optionally sending a new-account email.\n\n5. **`update_user_me`** — `app/api/routes/users.py:82-100` (`PATCH /api/v1/users/me`, calls `get_user_by_email` at line 90)\n   - Updates the current user's profile; if `user_in.email` is provided, checks that no other user already uses that email (raising 409 on conflict).\n\n6. **`register_user`** — `app/api/routes/users.py:147-159` (`POST /api/v1/users/signup`, calls `get_user_by_email` at line 151)\n   - Public signup endpoint that checks whether `user_in.email` is already registered (raising 400 if so) before creating the new user.\n\n7. **`update_user`** — `app/api/routes/users.py:187-211` (`PATCH /api/v1/users/{user_id}`, calls `get_user_by_email` at line 204)\n   - Superuser-only endpoint that updates a user by `user_id`; if `user_in.email` is provided, checks that no other user has that email (raising 409 on conflict).\n\n### Production Functions\n\n8. **`authenticate`** — `app/crud.py:45-60` (calls `get_user_by_email` at line 46)\n   - Looks up the user by email and verifies their password (running `verify_password` against `DUMMY_HASH` if the user is not found to mitigate timing attacks, and updating the stored hash if `verify_password` returns a rehashed password).\n",
+      "cli_duration_seconds": 7.616443774,
       "num_turns": 1,
       "usage": {
-        "input_tokens": 15651,
-        "output_tokens": 4194,
-        "thinking_tokens": 2304,
-        "cache_read_tokens": 13176,
-        "total_tokens": 19845
+        "input_tokens": 16828,
+        "output_tokens": 1012,
+        "thinking_tokens": 142,
+        "cache_read_tokens": 14325,
+        "total_tokens": 17840
       },
       "tool_calls": [
         {
           "step_index": 2,
           "tool_name": "mcp_source-context_get_callers",
           "mcp_tool": null,
-          "duration_seconds": 1.624135874,
+          "duration_seconds": 0.572887364,
           "parameters": {
-            "file": "app/crud.py",
-            "include_target_code": true,
             "include_tests": false,
             "repository_id": 1,
             "symbol": "get_user_by_email",
             "workspace_id": 1
           },
-          "output_length_chars": 6863
+          "output_length_chars": 7422
         }
       ],
       "tool_call_count": 1,
       "mcp_tool_call_count": 1,
       "has_mcp_in_init": true,
-      "wall_clock_seconds": 54.651
+      "wall_clock_seconds": 11.43
     }
   },
   {
     "condition": "antigravity_mcp",
-    "model": "Gemini 4 Carbon (Medium)",
+    "model": "Gemini 4 Hydrogen (Medium)",
     "repo_id": "full-stack-fastapi-template",
     "question_id": "Q2_callees_under_the_hood",
     "dimension": "D2_Callees",
-    "question_text": "When the `recover_password` endpoint (`POST /api/v1/password-recovery/{email}`) in `app/api/routes/login.py` executes, which internal project-defined functions does it directly invoke inside its body, where is each callee defined, and what does each callee actually do under the hood?",
+    "question_text": "Which internal project-defined functions does `recover_password` directly call, and briefly what does each do?",
     "metrics": {
-      "conversation_id": "fc97c926-099b-49e4-8b3b-f4db94c93a5c",
+      "conversation_id": "ec6f6063-ab5e-405f-9a39-aa5d3a3a98ea",
       "status": "SUCCESS",
-      "response": "When `recover_password` (`POST /api/v1/password-recovery/{email}` in [login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L53-L73)) executes, its body directly invokes **four internal project-defined functions** (plus instantiates the `Message` response model at the end):\n\n### 1. `crud.get_user_by_email`\n- **Invoked at:** [login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L57) (`crud.get_user_by_email(session=session, email=email)`)\n- **Defined at:** [crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L33-L36)\n- **What it does under the hood:** Constructs a SQLModel query `select(User).where(User.email == email)`, executes it via `session.exec(statement).first()`, and returns the matching `User` record or `None`.\n  *(If `None` is returned, `recover_password` skips the remaining three calls and still returns the same generic confirmation message to prevent email enumeration.)*\n\n### 2. `generate_password_reset_token`\n- **Invoked at:** [login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L62) (inside `if user:`)\n- **Defined at:** [utils.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/utils.py#L104-L114)\n- **What it does under the hood:** Calculates a UTC expiration time (`datetime.now(UTC) + timedelta(hours=settings.EMAIL_RESET_TOKEN_EXPIRE_HOURS)`, which defaults to 48 hours in [config.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/config.py#L56)), converts it to a Unix timestamp (`exp`), and encodes a signed JWT via `jwt.encode` containing claims `{\"exp\": exp, \"nbf\": now, \"sub\": email}` using `settings.SECRET_KEY` and `security.ALGORITHM`.\n\n### 3. `generate_reset_password_email`\n- **Invoked at:** [login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L63-L65) (inside `if user:`)\n- **Defined at:** [utils.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/utils.py#L69-L83)\n- **What it does under the hood:**\n  1. Formats the subject line (`\"{settings.PROJECT_NAME} - Password recovery for user {email}\"`) and builds the frontend recovery link (`\"{settings.FRONTEND_HOST}/reset-password?token={token}\"`).\n  2. Calls `render_email_template` ([utils.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/utils.py#L24-L30)), which reads `app/email-templates/reset_password.html` from disk and renders it with Jinja2 `Template(template_str).render(context)` using `project_name`, `username`, `email`, `valid_hours`, and `link`.\n  3. Returns an `EmailData` container ([utils.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/utils.py#L19-L21)) holding `html_content` and `subject`.\n\n### 4. `send_email`\n- **Invoked at:** [login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L66-L70) (inside `if user:`)\n- **Defined at:** [utils.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/utils.py#L33-L56)\n- **What it does under the hood:**\n  1. Asserts that email configuration is enabled (`settings.emails_enabled` and `settings.EMAILS_FROM_EMAIL`).\n  2. Builds an `emails.message.Message` instance with `subject`, `html=html_content`, and `mail_from=(settings.EMAILS_FROM_NAME, settings.EMAILS_FROM_EMAIL)`.\n  3. Populates `smtp_options` from `settings` (`SMTP_HOST`, `SMTP_PORT`, `tls=True` if `SMTP_TLS` else `ssl=True` if `SMTP_SSL`, and optional `SMTP_USER` / `SMTP_PASSWORD`).\n  4. Transmits the email via `message.send(to=email_to, smtp=smtp_options)` and logs the response with `logger.info`.\n\n---\n\n*(Note on non-function project symbols used by the endpoint: before the body executes, FastAPI resolves `SessionDep` from [deps.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/deps.py#L25) via `Depends(get_db)`, and on [line 71](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L71-L73) the body instantiates the `Message` `SQLModel` schema defined in [models.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/models.py#L108-L109).)*\n",
-      "cli_duration_seconds": 52.309067119,
+      "response": "`recover_password` (`app/api/routes/login.py:54-74`) directly calls four internal project-defined functions:\n\n1. **`get_user_by_email`** (`app/crud.py:34-37`) — Queries the database via `session` for a `User` matching the given `email` and returns the first match or `None`.\n2. **`generate_password_reset_token`** (`app/utils.py:105-115`) — Generates and returns an encoded JWT with `exp` (now + `settings.EMAIL_RESET_TOKEN_EXPIRE_HOURS`), `nbf`, and `sub` (`email`), signed using `settings.SECRET_KEY` and `security.ALGORITHM`.\n3. **`generate_reset_password_email`** (`app/utils.py:70-84`) — Constructs the reset link (`{settings.FRONTEND_HOST}/reset-password?token={token}`), renders `reset_password.html` via `render_email_template`, and returns an `EmailData` instance containing `html_content` and `subject`.\n4. **`send_email`** (`app/utils.py:34-57`) — Verifies that email sending is configured (`settings.emails_enabled` and `settings.EMAILS_FROM_EMAIL`), builds an `emails.message.Message`, sends it over SMTP using `settings` (host, port, TLS/SSL, credentials), and logs the response.\n\n*(It also instantiates the `Message` `SQLModel` class from `app/models.py:109-110` for its return value.)*\n",
+      "cli_duration_seconds": 8.577936208,
       "num_turns": 1,
       "usage": {
-        "input_tokens": 19658,
-        "output_tokens": 4130,
-        "thinking_tokens": 2500,
-        "cache_read_tokens": 24000,
-        "total_tokens": 23788
+        "input_tokens": 16388,
+        "output_tokens": 1083,
+        "thinking_tokens": 666,
+        "cache_read_tokens": 13937,
+        "total_tokens": 17471
       },
       "tool_calls": [
         {
           "step_index": 2,
           "tool_name": "mcp_source-context_get_callees",
           "mcp_tool": null,
-          "duration_seconds": 1.084075062,
+          "duration_seconds": 0.464416224,
           "parameters": {
-            "file": "app/api/routes/login.py",
-            "include_target_code": true,
             "repository_id": 1,
             "symbol": "recover_password",
             "workspace_id": 1
           },
-          "output_length_chars": 4065
-        },
-        {
-          "step_index": 4,
-          "tool_name": "mcp_source-context_get_callees",
-          "mcp_tool": null,
-          "duration_seconds": 0.592348271,
-          "parameters": {
-            "include_target_code": false,
-            "node_id": "927d1f6a-1dd6-4353-8439-673d711ddb3e",
-            "workspace_id": 1
-          },
-          "output_length_chars": 929
+          "output_length_chars": 4108
         }
       ],
-      "tool_call_count": 2,
-      "mcp_tool_call_count": 2,
+      "tool_call_count": 1,
+      "mcp_tool_call_count": 1,
       "has_mcp_in_init": true,
-      "wall_clock_seconds": 56.695
+      "wall_clock_seconds": 12.195
     }
   },
   {
     "condition": "antigravity_mcp",
-    "model": "Gemini 4 Carbon (Medium)",
+    "model": "Gemini 4 Hydrogen (Medium)",
     "repo_id": "full-stack-fastapi-template",
     "question_id": "Q3_semantic_behavior",
     "dimension": "D3_Semantic",
-    "question_text": "Where in the codebase is the security safeguard implemented that prevents response-time side-channel attacks from revealing whether an email address exists during credential sign-in, while also transparently upgrading legacy stored password hashes upon successful verification? Identify the responsible symbols and files, explain how both parts of the mechanism work internally, and specify which API endpoint invokes it.",
+    "question_text": "Where is the login timing-attack safeguard and automatic legacy password-hash upgrade implemented? Identify the responsible symbols/files and briefly summarize how it works.",
     "metrics": {
-      "conversation_id": "65d129a7-e0c1-4c98-bfce-b439d179976f",
+      "conversation_id": "6abaf42b-e5b4-4e61-b5aa-2824df031efd",
       "status": "SUCCESS",
-      "response": "Both the timing side-channel mitigation and transparent legacy password-hash upgrade are implemented across [crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py) and [security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py), and are invoked during OAuth2 token sign-in in [login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py).\n\n---\n\n### 1. Responsible Symbols & Files\n\n* **`authenticate`** and **`DUMMY_HASH`** in [crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L39-L59):\n  * `DUMMY_HASH` ([crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L41)) stores a precomputed Argon2id hash of a random password.\n  * `authenticate(*, session: Session, email: str, password: str) -> User | None` ([crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L44-L59)) orchestrates user lookup, constant-work verification, and database hash updates.\n* **`password_hash`** and **`verify_password`** in [security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L11-L31):\n  * `password_hash` ([security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L11-L16)) is a `pwdlib.PasswordHash` instance configured with `(Argon2Hasher(), BcryptHasher())`.\n  * `verify_password(plain_password: str, hashed_password: str) -> tuple[bool, str | None]` ([security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L28-L31)) delegates directly to `password_hash.verify_and_update(...)`.\n* **`login_access_token`** in [login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L23-L41):\n  * Route handler that calls `crud.authenticate(...)` during credential sign-in.\n\n---\n\n### 2. How Both Parts Work Internally\n\n#### A. Response-Time Side-Channel Mitigation (Email Enumeration Prevention)\n1. `authenticate` queries the database via `get_user_by_email(session=session, email=email)` ([crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L45)).\n2. If no matching user exists (`if not db_user:`), instead of returning immediately—which would skip expensive key-derivation work and make non-existent emails respond noticeably faster—it executes `verify_password(password, DUMMY_HASH)` ([crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L49)) before returning `None`.\n3. Because `DUMMY_HASH` is a full Argon2id hash (`$argon2id$v=19$m=65536,t=3,p=4$...`), `pwdlib` performs the same CPU- and memory-intensive Argon2 verification as it does for a real user account, equalizing sign-in latency regardless of whether the email exists.\n\n#### B. Transparent Legacy Password-Hash Upgrade\n1. In [security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L11-L16), `PasswordHash` lists `Argon2Hasher()` **first** (making Argon2 the primary/default scheme) and `BcryptHasher()` **second** (supporting legacy bcrypt hashes).\n2. When `db_user` exists, `authenticate` calls `verify_password(password, db_user.hashed_password)` ([crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L51)), which invokes `password_hash.verify_and_update(plain_password, hashed_password)` ([security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L31)):\n   * `pwdlib` identifies which configured hasher matches `db_user.hashed_password` and verifies `plain_password`.\n   * If verification fails, it returns `(False, None)` and `authenticate` returns `None`.\n   * If verification succeeds against a **deprecated/non-primary hasher** (e.g., a legacy `BcryptHasher` hash) or outdated Argon2 parameters, `verify_and_update` re-hashes the verified `plain_password` using the primary `Argon2Hasher` and returns `(True, updated_password_hash)`. (If the stored hash is already current, `updated_password_hash` is `None`.)\n3. When `updated_password_hash` is truthy, `authenticate` overwrites `db_user.hashed_password`, stages the user object with `session.add(db_user)`, commits the transaction (`session.commit()`), and refreshes `db_user` ([crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L54-L58)) before returning the authenticated `User`.\n\n---\n\n### 3. Invoking API Endpoint\n\n* **Endpoint:** `POST /api/v1/login/access-token`\n* **Handler:** `login_access_token` in [login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L23-L41)\n* **Flow:** Accepts OAuth2 form credentials (`OAuth2PasswordRequestForm`), passes `form_data.username` (as `email`) and `form_data.password` to `crud.authenticate(...)` ([login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L29-L31)), raises a generic `400 Bad Request` (`\"Incorrect email or password\"`) if `authenticate` returns `None`, verifies `user.is_active`, and returns a signed JWT access token.\n",
-      "cli_duration_seconds": 72.266798747,
+      "response": "Both the login timing-attack safeguard and the automatic legacy password-hash upgrade are implemented across `app/crud.py` and `app/core/security.py`, invoked during login by `login_access_token`.\n\n### Responsible Files & Symbols\n\n- **Login endpoint**: [`login_access_token`](file:///app/api/routes/login.py#L24-L42) (`@router.post(\"/login/access-token\")`) calls `crud.authenticate(...)`.\n- **Timing-attack safeguard**:\n  - [`DUMMY_HASH`](file:///app/crud.py#L42) — a precomputed Argon2id hash string.\n  - [`authenticate`](file:///app/crud.py#L45-L60) — runs `verify_password(password, DUMMY_HASH)` when no user matches the email.\n- **Automatic legacy password-hash upgrade**:\n  - [`password_hash`](file:///app/core/security.py#L11-L16) — `pwdlib.PasswordHash((Argon2Hasher(), BcryptHasher()))`.\n  - [`verify_password`](file:///app/core/security.py#L29-L32) — delegates to `password_hash.verify_and_update(plain_password, hashed_password)`.\n  - [`authenticate`](file:///app/crud.py#L52-L59) — persists `updated_password_hash` to `db_user.hashed_password` when returned.\n\n### How It Works\n\n1. **Timing-attack safeguard**: In [`authenticate`](file:///app/crud.py#L45-L51), if `get_user_by_email` returns `None`, the function still executes `verify_password(password, DUMMY_HASH)` before returning `None` so that response timing remains similar whether or not the email exists.\n2. **Legacy hash upgrade**: [`password_hash`](file:///app/core/security.py#L11-L16) configures `Argon2Hasher` as the primary hasher and `BcryptHasher` as a secondary/legacy hasher. On login, [`verify_password`](file:///app/core/security.py#L29-L32) calls `password_hash.verify_and_update(...)`, which returns `(verified, updated_password_hash)`. If `verified` is `True` and `updated_password_hash` is returned (e.g., for a legacy Bcrypt hash), [`authenticate`](file:///app/crud.py#L55-L59) updates `db_user.hashed_password`, commits the session, and refreshes `db_user`.\n",
+      "cli_duration_seconds": 14.92294011,
       "num_turns": 1,
       "usage": {
-        "input_tokens": 21997,
-        "output_tokens": 5954,
-        "thinking_tokens": 3847,
-        "cache_read_tokens": 40247,
-        "total_tokens": 27951
+        "input_tokens": 19735,
+        "output_tokens": 1530,
+        "thinking_tokens": 698,
+        "cache_read_tokens": 28956,
+        "total_tokens": 21265
       },
       "tool_calls": [
         {
           "step_index": 2,
-          "tool_name": "mcp_source-context_search_code_snippets",
+          "tool_name": "mcp_source-context_search_in_repository",
           "mcp_tool": null,
-          "duration_seconds": 1.1362703060000001,
+          "duration_seconds": 1.070005143,
           "parameters": {
-            "query": "authenticate user email password verify hash timing attack upgrade legacy hash",
+            "query": "login timing attack safeguard password hash upgrade",
             "repository_id": 1,
             "top_k": 5
           },
-          "output_length_chars": 3549
+          "output_length_chars": 3616
         },
         {
-          "step_index": 4,
-          "tool_name": "mcp_source-context_get_callers",
+          "step_index": 3,
+          "tool_name": "mcp_source-context_search_in_repository",
           "mcp_tool": null,
-          "duration_seconds": 1.657138974,
+          "duration_seconds": 1.481159836,
           "parameters": {
-            "include_target_code": false,
-            "node_id": "548036e5-74bb-4491-bc6e-8f09e03e8018",
-            "workspace_id": 1
+            "query": "legacy password hash upgrade verify password",
+            "repository_id": 1,
+            "top_k": 5
           },
-          "output_length_chars": 980
+          "output_length_chars": 2552
         },
         {
           "step_index": 5,
           "tool_name": "mcp_source-context_get_file_content",
           "mcp_tool": null,
-          "duration_seconds": 1.3249823059999999,
+          "duration_seconds": 0.591537509,
           "parameters": {
             "file": "app/core/security.py",
-            "line_end": 50,
+            "line_end": 35,
             "line_start": 1,
             "repository_id": 1
           },
-          "output_length_chars": 906
+          "output_length_chars": 866
         },
         {
           "step_index": 6,
           "tool_name": "mcp_source-context_get_file_content",
           "mcp_tool": null,
-          "duration_seconds": 0.923159739,
+          "duration_seconds": 0.598608101,
           "parameters": {
             "file": "app/crud.py",
-            "line_end": 105,
+            "line_end": 45,
             "line_start": 1,
             "repository_id": 1
           },
-          "output_length_chars": 2462
-        },
-        {
-          "step_index": 8,
-          "tool_name": "mcp_source-context_get_callers",
-          "mcp_tool": null,
-          "duration_seconds": 1.237528424,
-          "parameters": {
-            "include_target_code": false,
-            "node_id": "7d6b5783-91a4-49bc-8f45-5441c795e0db",
-            "workspace_id": 1
-          },
-          "output_length_chars": 1832
-        },
-        {
-          "step_index": 9,
-          "tool_name": "mcp_source-context_get_file_content",
-          "mcp_tool": null,
-          "duration_seconds": 0.85366216,
-          "parameters": {
-            "file": "app/api/routes/login.py",
-            "line_end": 42,
-            "line_start": 20,
-            "repository_id": 1
-          },
-          "output_length_chars": 820
+          "output_length_chars": 1555
         }
       ],
-      "tool_call_count": 6,
-      "mcp_tool_call_count": 6,
+      "tool_call_count": 4,
+      "mcp_tool_call_count": 4,
       "has_mcp_in_init": true,
-      "wall_clock_seconds": 76.47
+      "wall_clock_seconds": 18.829
     }
   },
   {
     "condition": "antigravity_mcp",
-    "model": "Gemini 4 Carbon (Medium)",
+    "model": "Gemini 4 Hydrogen (Medium)",
     "repo_id": "full-stack-fastapi-template",
     "question_id": "Q4_call_hierarchy_flow",
     "dimension": "D4_CallHierarchy",
-    "question_text": "Trace the complete upstream call hierarchy from every top-level production entrypoint (both HTTP API routes and CLI/startup scripts) down to `get_password_hash` in `app/core/security.py` (excluding test files). Include all direct callers as well as every multi-hop intermediate layer and exact relative file paths.",
+    "question_text": "Trace the upstream call hierarchy reaching `get_password_hash` from every top-level production entrypoint (excluding tests), including intermediate layers.",
     "metrics": {
-      "conversation_id": "5ff388c2-1c5f-4315-8f07-c65c95e5b3a0",
+      "conversation_id": "c96c71c0-bd82-400e-944c-23c925b06b4a",
       "status": "SUCCESS",
-      "response": "Below is the complete production upstream call hierarchy (excluding tests) leading to `get_password_hash` in `app/core/security.py` ([app/core/security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L34)).\n\n---\n\n### 1. Summary of Direct Callers (1 Hop Upstream)\n\n`get_password_hash(password: str) -> str` (`app/core/security.py:34`) has **4 direct production callers**:\n\n1. **`create_user`** — `app/api/routes/private.py:23` (calls at line `31`) — *Direct HTTP API handler* ([app/api/routes/private.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/private.py#L23-L31))\n2. **`update_password_me`** — `app/api/routes/users.py:103` (calls at line `116`) — *Direct HTTP API handler* ([app/api/routes/users.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/users.py#L103-L116))\n3. **`create_user`** — `app/crud.py:9` (calls at line `11`) — *Intermediate CRUD layer* ([app/crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L9-L11))\n4. **`update_user`** — `app/crud.py:19` (calls at line `24`) — *Intermediate CRUD layer* ([app/crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L19-L24))\n\n---\n\n### 2. Complete Top-Down Chains from Every Production Entrypoint\n\nThere are **7 top-level production entrypoints** (**6 HTTP API routes** and **1 CLI/startup script**):\n\n#### A. HTTP API Route Entrypoints (6)\n\n1. **`POST /api/v1/private/users/`** *(1 hop — direct)*\n   - `create_user` in `app/api/routes/private.py:23` ([app/api/routes/private.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/private.py#L23-L31)) — calls `get_password_hash` at line `31`\n   - `→ get_password_hash` in `app/core/security.py:34` ([app/core/security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L34))\n\n2. **`PATCH /api/v1/users/me/password`** *(1 hop — direct)*\n   - `update_password_me` in `app/api/routes/users.py:103` ([app/api/routes/users.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/users.py#L103-L116)) — calls `get_password_hash` at line `116`\n   - `→ get_password_hash` in `app/core/security.py:34` ([app/core/security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L34))\n\n3. **`POST /api/v1/users/`** *(2 hops — via `app/crud.py`)*\n   - `create_user` in `app/api/routes/users.py:56` ([app/api/routes/users.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/users.py#L56-L67)) — calls `crud.create_user` at line `67`\n   - `→ create_user` in `app/crud.py:9` ([app/crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L9-L11)) — calls `get_password_hash` at line `11`\n   - `→ get_password_hash` in `app/core/security.py:34` ([app/core/security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L34))\n\n4. **`POST /api/v1/users/signup`** *(2 hops — via `app/crud.py`)*\n   - `register_user` in `app/api/routes/users.py:146` ([app/api/routes/users.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/users.py#L146-L157)) — calls `crud.create_user` at line `157`\n   - `→ create_user` in `app/crud.py:9` ([app/crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L9-L11)) — calls `get_password_hash` at line `11`\n   - `→ get_password_hash` in `app/core/security.py:34` ([app/core/security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L34))\n\n5. **`POST /api/v1/reset-password/`** *(2 hops — via `app/crud.py`)*\n   - `reset_password` in `app/api/routes/login.py:77` ([app/api/routes/login.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/login.py#L77-L91)) — calls `crud.update_user` at line `91`\n   - `→ update_user` in `app/crud.py:19` ([app/crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L19-L24)) — calls `get_password_hash` at line `24`\n   - `→ get_password_hash` in `app/core/security.py:34` ([app/core/security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L34))\n\n6. **`PATCH /api/v1/users/{user_id}`** *(2 hops — via `app/crud.py`)*\n   - `update_user` in `app/api/routes/users.py:186` ([app/api/routes/users.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/api/routes/users.py#L186-L209)) — calls `crud.update_user` at line `209`\n   - `→ update_user` in `app/crud.py:19` ([app/crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L19-L24)) — calls `get_password_hash` at line `24`\n   - `→ get_password_hash` in `app/core/security.py:34` ([app/core/security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L34))\n\n#### B. CLI / Startup Script Entrypoint (1)\n\n7. **`app/initial_data.py` (`__main__` startup script)** *(5 hops — via `app/initial_data.py` → `app/core/db.py` → `app/crud.py`)*\n   - `__main__` block (`if __name__ == \"__main__\":`) in `app/initial_data.py:21-22` ([app/initial_data.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/initial_data.py#L21-L22)) — calls `main()` at line `22`\n   - `→ main()` in `app/initial_data.py:15` ([app/initial_data.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/initial_data.py#L15-L18)) — calls `init()` at line `17`\n   - `→ init()` in `app/initial_data.py:10` ([app/initial_data.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/initial_data.py#L10-L12)) — calls `init_db(session)` at line `12`\n   - `→ init_db(session: Session)` in `app/core/db.py:14` ([app/core/db.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/db.py#L14-L32)) — calls `crud.create_user` at line `32` (creates initial superuser)\n   - `→ create_user(session: Session, user_create: UserCreate)` in `app/crud.py:9` ([app/crud.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/crud.py#L9-L11)) — calls `get_password_hash` at line `11`\n   - `→ get_password_hash(password: str)` in `app/core/security.py:34` ([app/core/security.py](file:///home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend/app/core/security.py#L34))\n\n---\n\n### 3. Consolidated Upstream Call Tree (Target ← Callers)\n\n```text\nget_password_hash (app/core/security.py:34)\n├── create_user (app/api/routes/private.py:23, call@31)              [HTTP: POST /api/v1/private/users/]\n├── update_password_me (app/api/routes/users.py:103, call@116)       [HTTP: PATCH /api/v1/users/me/password]\n├── create_user (app/crud.py:9, call@11)\n│   ├── create_user (app/api/routes/users.py:56, call@67)            [HTTP: POST /api/v1/users/]\n│   ├── register_user (app/api/routes/users.py:146, call@157)        [HTTP: POST /api/v1/users/signup]\n│   └── init_db (app/core/db.py:14, call@32)\n│       └── init (app/initial_data.py:10, call@12)\n│           └── main (app/initial_data.py:15, call@17)\n│               └── __main__ (app/initial_data.py:22, call@22)       [CLI/Startup: app/initial_data.py]\n└── update_user (app/crud.py:19, call@24)\n    ├── reset_password (app/api/routes/login.py:77, call@91)         [HTTP: POST /api/v1/reset-password/]\n    └── update_user (app/api/routes/users.py:186, call@209)          [HTTP: PATCH /api/v1/users/{user_id}]\n```\n",
-      "cli_duration_seconds": 71.163078798,
+      "response": "The upstream call hierarchy reaching `get_password_hash` (`app/core/security.py:35`, `def get_password_hash(password: str) -> str`) from all top-level production entrypoints (excluding tests):\n\n### 1. Direct API Route Callers\n- **`POST /api/v1/private/users/`** — `create_user` (`app/api/routes/private.py:24`, calls at line `32`)\n  - → `get_password_hash` (`app/core/security.py:35`)\n- **`PATCH /api/v1/users/me/password`** — `update_password_me` (`app/api/routes/users.py:104`, calls at line `117`)\n  - → `get_password_hash` (`app/core/security.py:35`)\n\n### 2. Via `create_user` (`app/crud.py:10`, calls at line `12`)\n- **`POST /api/v1/users/`** — `create_user` (`app/api/routes/users.py:57`, calls at line `68`)\n  - → `create_user` (`app/crud.py:10`) → `get_password_hash` (`app/core/security.py:35`)\n- **`POST /api/v1/users/signup`** — `register_user` (`app/api/routes/users.py:147`, calls at line `158`)\n  - → `create_user` (`app/crud.py:10`) → `get_password_hash` (`app/core/security.py:35`)\n- **CLI / Script Entrypoint** — `main` (`app/initial_data.py:23`, calls at line `23`)\n  - → `main` (`app/initial_data.py:16`, calls at line `18`)\n  - → `init` (`app/initial_data.py:11`, calls at line `13`)\n  - → `init_db` (`app/core/db.py:15`, calls at line `33`)\n  - → `create_user` (`app/crud.py:10`) → `get_password_hash` (`app/core/security.py:35`)\n\n### 3. Via `update_user` (`app/crud.py:20`, calls at line `25`)\n- **`POST /api/v1/reset-password/`** — `reset_password` (`app/api/routes/login.py:78`, calls at line `92`)\n  - → `update_user` (`app/crud.py:20`) → `get_password_hash` (`app/core/security.py:35`)\n- **`PATCH /api/v1/users/{user_id}`** — `update_user` (`app/api/routes/users.py:187`, calls at line `210`)\n  - → `update_user` (`app/crud.py:20`) → `get_password_hash` (`app/core/security.py:35`)\n",
+      "cli_duration_seconds": 10.834934322,
       "num_turns": 1,
       "usage": {
-        "input_tokens": 21610,
-        "output_tokens": 6256,
-        "thinking_tokens": 2977,
-        "cache_read_tokens": 36772,
-        "total_tokens": 27866
+        "input_tokens": 18054,
+        "output_tokens": 1573,
+        "thinking_tokens": 767,
+        "cache_read_tokens": 11893,
+        "total_tokens": 19627
       },
       "tool_calls": [
         {
           "step_index": 2,
           "tool_name": "mcp_source-context_get_call_hierarchy",
           "mcp_tool": null,
-          "duration_seconds": 1.197027455,
+          "duration_seconds": 0.539302458,
           "parameters": {
             "depth": 5,
             "direction": "incoming",
-            "file": "app/core/security.py",
             "include_tests": false,
             "repository_id": 1,
             "symbol": "get_password_hash",
             "workspace_id": 1
           },
-          "output_length_chars": 1960
+          "output_length_chars": 1961
+        }
+      ],
+      "tool_call_count": 1,
+      "mcp_tool_call_count": 1,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 15.055
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "dispatch",
+    "question_id": "Q1_callers_impact",
+    "dimension": "D1_Callers",
+    "question_text": "Which production functions, CLI commands, or handlers directly call the auth service's `get_by_email` (excluding tests), and briefly what is each caller's role?",
+    "metrics": {
+      "conversation_id": "3d42a9be-0ab6-40af-8eca-a63ca1fc759f",
+      "status": "SUCCESS",
+      "response": "The auth service's `get_by_email` (`auth/service.py:55-57`) has **10 direct non-test callers**:\n\n### API Handlers & Views (`auth/views.py`)\n1. **`create_user`** (`auth/views.py:95-125`, `POST /api/v1/{organization}/users`) — Checks whether a user with `user_in.email` already exists (raising `ValidationError` if found), verifies the caller has `UserRoles.owner` in the organization, and creates the new user.\n2. **`login_user`** (`auth/views.py:315-348`, `POST /api/v1/{organization}/auth/login`) — Looks up the user by email, verifies the password, and returns their projects and auth token (or raises HTTP 422 on invalid credentials).\n3. **`register_user`** (`auth/views.py:351-371`) — Checks whether a user with `user_in.email` already exists (raising HTTP 422 if found) and creates/registers the user.\n\n### Service & Flow Functions\n4. **`get_or_create`** (`auth/service.py:203-214`) — Auth service helper that looks up an existing `DispatchUser` by email and creates one if not found.\n5. **`log_case_event`** (`event/flows.py:79-102`, `@background_task`) — Background task that resolves the `DispatchUser` by `user_email` to attach `dispatch_user_id` when logging a custom case event.\n6. **`filter_participants_for_bridge`** (`incident/flows.py:63-82`) — Filters participant emails for incident bridges by looking up each `DispatchUser` by email and checking their `auto_add_to_incident_bridges` user setting (including them by default if no `DispatchUser` exists).\n\n### CLI Commands (`cli.py`)\n7. **`register_user`** (`cli.py:182-200`) — CLI command that checks whether a user with the given email already exists before registering a new user in an organization.\n8. **`update_user`** (`cli.py:218-236`, `@dispatch_user.command(\"update\")`) — CLI command that looks up an existing user by email and updates their organization role.\n9. **`reset_user_password`** (`cli.py:242-260`, `@dispatch_user.command(\"reset\")`) — CLI command that looks up an existing user by email and resets their password.\n\n### Slack Plugin Handler (`plugins/dispatch_slack/incident/interactive.py`)\n10. **`handle_timeline_added_event`** (`plugins/dispatch_slack/incident/interactive.py:843-945`) — Handles Slack timeline-reaction events; for case events, looks up the `DispatchUser` by `individual.email` to populate `dispatch_user_id` when logging the imported Slack message.\n",
+      "cli_duration_seconds": 31.023716639,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 24142,
+        "output_tokens": 2444,
+        "thinking_tokens": 1372,
+        "cache_read_tokens": 42993,
+        "total_tokens": 26586
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.304613564,
+          "parameters": {
+            "query": "auth service get_by_email",
+            "repository_id": 8,
+            "top_k": 5
+          },
+          "output_length_chars": 1852
         },
         {
           "step_index": 4,
-          "tool_name": "mcp_source-context_get_file_content",
+          "tool_name": "mcp_source-context_get_callers",
           "mcp_tool": null,
-          "duration_seconds": 0.645657381,
+          "duration_seconds": 1.177814054,
           "parameters": {
-            "file": "app/initial_data.py",
-            "line_end": 25,
-            "line_start": 10,
-            "repository_id": 1,
+            "include_target_code": false,
+            "include_tests": false,
+            "node_id": "b5ab7f07-f85f-4b06-8e77-956328ef7c85",
+            "repository_id": 8,
             "workspace_id": 1
           },
-          "output_length_chars": 236
+          "output_length_chars": 6046
+        },
+        {
+          "step_index": 6,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.156077532,
+          "parameters": {
+            "file": "auth/views.py",
+            "line_end": 372,
+            "line_start": 350,
+            "repository_id": 8,
+            "workspace_id": 1
+          },
+          "output_length_chars": 667
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.127854978,
+          "parameters": {
+            "file": "cli.py",
+            "line_end": 262,
+            "line_start": 180,
+            "repository_id": 8,
+            "workspace_id": 1
+          },
+          "output_length_chars": 2797
+        },
+        {
+          "step_index": 8,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.819780183,
+          "parameters": {
+            "file": "plugins/dispatch_slack/incident/interactive.py",
+            "line_end": 945,
+            "line_start": 915,
+            "repository_id": 8,
+            "workspace_id": 1
+          },
+          "output_length_chars": 1409
+        }
+      ],
+      "tool_call_count": 5,
+      "mcp_tool_call_count": 5,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 35.119
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "dispatch",
+    "question_id": "Q2_callees_under_the_hood",
+    "dimension": "D2_Callees",
+    "question_text": "Which internal project-defined functions does `create_tactical_report` directly call, and briefly what does each do?",
+    "metrics": {
+      "conversation_id": "52be1115-7464-49a6-8569-f29f86429c52",
+      "status": "SUCCESS",
+      "response": "`create_tactical_report` (`report/flows.py:30-79`) directly calls the following 6 internal project-defined functions:\n\n1. **`incident_service.get`** (`incident/service.py:64-66`)\n   - Queries the database and returns the `Incident` matching `incident_id` (or `None`).\n\n2. **`create`** (`report/service.py:40-45`)\n   - Creates a new `Report` record from `ReportCreate`, adds it to `db_session`, commits, and returns the persisted `Report`.\n\n3. **`participant_service.get_by_incident_id_and_email`** (`participant/service.py:77-87`)\n   - Queries and returns the `Participant` for `incident_id` whose linked `IndividualContact` matches `email` (or `None`).\n\n4. **`event_service.log_incident_event`** (`event/service.py:91-139`)\n   - Creates and persists an `Event` in the incident timeline, linking it to the `Incident` and (since `individual_id` is passed) to the corresponding `IndividualContact`.\n\n5. **`send_tactical_report_to_conversation`** (`report/messaging.py:40-66`)\n   - Fetches the active `\"conversation\"` plugin for the incident's project and sends the tactical report (`conditions`, `actions`, `needs`) to the incident's conversation channel (or logs a warning and returns if none is enabled).\n\n6. **`send_tactical_report_to_tactical_group`** (`report/messaging.py:69-109`)\n   - Fetches the active `\"email\"` plugin for the incident's project and emails the tactical report details, incident metadata, and commander contact info to `incident.tactical_group.email` (logging a warning if no email plugin is enabled, and catching/logging send errors).\n\n*(Note: `TacticalReportCreate` and `ReportCreate` are model classes rather than functions, and `db_session.add`/`db_session.commit`/`.append` are SQLAlchemy/standard methods.)*\n",
+      "cli_duration_seconds": 11.46567813,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 17411,
+        "output_tokens": 1659,
+        "thinking_tokens": 1114,
+        "cache_read_tokens": 14328,
+        "total_tokens": 19070
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 0.784831127,
+          "parameters": {
+            "include_target_code": true,
+            "repository_id": 8,
+            "symbol": "create_tactical_report",
+            "workspace_id": 1
+          },
+          "output_length_chars": 8466
+        }
+      ],
+      "tool_call_count": 1,
+      "mcp_tool_call_count": 1,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 16.69
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "dispatch",
+    "question_id": "Q3_semantic_behavior",
+    "dimension": "D3_Semantic",
+    "question_text": "Where is overlapping responder work-interval deduplication implemented for response cost tracking, and how does it handle overlapping same-event vs different-event intervals?",
+    "metrics": {
+      "conversation_id": "826ee2f5-9a1c-429f-a81e-efda46c46e60",
+      "status": "SUCCESS",
+      "response": "Overlapping responder work-interval deduplication is implemented in [`create_or_update`](participant_activity/service.py#L113-L144) in `participant_activity/service.py`.\n\n### How it is wired into cost tracking\n- [`create_or_update`](participant_activity/service.py#L113-L144) looks up the participant's most recent recorded interval (ordered by `ParticipantActivity.ended_at.desc()`) via [`get_participant_activity_from_last_update`](participant_activity/service.py#L88-L110), scoped to either `incident_id` or `case_id`.\n- It is called during cost-model activity ingestion from:\n  - [`calculate_incident_response_cost_with_cost_model`](incident_cost/service.py#L234-L305) (`incident_cost/service.py`, line 292), which sums the returned `delta` durations.\n  - [`update_case_participant_activities`](case_cost/service.py#L203-L296) (`case_cost/service.py`, line 293), which records/updates `ParticipantActivity` rows later summed in [`calculate_case_response_cost_new`](case_cost/service.py#L453-L471).\n\n### Handling overlapping intervals\nOverlap is detected when `prev_activity` exists and `activity_in.started_at < prev_activity.ended_at`:\n\n1. **Same-event overlap** (`activity_in.plugin_event.id == prev_activity.plugin_event.id`):\n   - Treated as a continuation of `prev_activity` rather than creating a new record.\n   - `delta` is set to `activity_in.ended_at - prev_activity.ended_at` (only the non-overlapping extension).\n   - `prev_activity.ended_at` is updated to `activity_in.ended_at`, committed via `db_session.commit()`, and `delta` is returned immediately.\n\n2. **Different-event overlap** (`activity_in.plugin_event.id != prev_activity.plugin_event.id`):\n   - `prev_activity` is truncated so it ends where the new activity starts (`prev_activity.ended_at = activity_in.started_at`), and `delta` is adjusted by `activity_in.started_at - prev_activity.ended_at` (negative) to subtract the overlapped portion.\n   - A new `ParticipantActivity` record is then created via [`create`](participant_activity/service.py#L30-L47), `activity_in.ended_at - activity_in.started_at` is added to `delta`, and the net `delta` is returned.\n",
+      "cli_duration_seconds": 19.252178508,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 23657,
+        "output_tokens": 2007,
+        "thinking_tokens": 1068,
+        "cache_read_tokens": 51389,
+        "total_tokens": 25664
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.565748465,
+          "parameters": {
+            "query": "overlapping responder work-interval deduplication response cost tracking",
+            "repository_id": 8,
+            "top_k": 5
+          },
+          "output_length_chars": 6325
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 1.007586033,
+          "parameters": {
+            "include_target_code": false,
+            "node_id": "abf71932-3fe3-4442-8e51-5dca46df341d",
+            "repository_id": 8,
+            "workspace_id": 1
+          },
+          "output_length_chars": 10238
+        },
+        {
+          "step_index": 5,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.284367804,
+          "parameters": {
+            "query": "participant_activity create_or_update overlapping interval",
+            "repository_id": 8,
+            "top_k": 5
+          },
+          "output_length_chars": 4129
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 0.137743476,
+          "parameters": {
+            "include_target_code": false,
+            "node_id": "e26aa59c-b53b-4c69-ad52-c583f8d60f36",
+            "repository_id": 8,
+            "workspace_id": 1
+          },
+          "output_length_chars": 7035
+        }
+      ],
+      "tool_call_count": 4,
+      "mcp_tool_call_count": 4,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 22.747
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "dispatch",
+    "question_id": "Q4_call_hierarchy_flow",
+    "dimension": "D4_CallHierarchy",
+    "question_text": "Trace the upstream call hierarchy reaching `resolve_oncall` from every top-level production entrypoint (excluding tests), including intermediate layers.",
+    "metrics": {
+      "conversation_id": "8eec4c84-8191-46ba-b3fe-e13df26b5908",
+      "status": "SUCCESS",
+      "response": "The upstream call hierarchy reaching [`resolve_oncall`](file:///service/flows.py#L19) (`service/flows.py:19`) spans **6 top-level production entrypoints** across HTTP API, CLI, background signal processing, and Slack Bolt interactive handlers.\n\n### Summary of Entrypoints & Call Chains\n\n#### 1. HTTP API: `create_case`\n* **Entrypoint:** [`create_case`](file:///case/views.py#L163) (`case/views.py:163`, `POST /api/v1/{organization}/cases`)\n  * calls [`create`](file:///case/service.py#L167) (`case/service.py:167`, line `194`)\n    * calls [`resolve_oncall`](file:///service/flows.py#L19) (`service/flows.py:19`, line `252`)\n\n#### 2. CLI Command: `process_signals`\n* **Entrypoint:** [`process_signals`](file:///cli.py#L938) (`cli.py:938`, `@signals_group.command(\"process\")`)\n  * calls [`signal_instance_create_flow`](file:///signal/flows.py#L45) (`signal/flows.py:45`, line `1004`), which reaches `resolve_oncall` via two paths:\n    1. **Direct:** calls [`resolve_oncall`](file:///service/flows.py#L19) (`service/flows.py:19`, line `128`)\n    2. **Via case creation:** calls [`create`](file:///case/service.py#L167) (`case/service.py:167`, line `176`) → [`resolve_oncall`](file:///service/flows.py#L19) (line `252`)\n\n#### 3. Signal Processing Loop: `main_processing_loop`\n* **Entrypoint:** [`main_processing_loop`](file:///signal/flows.py#L423) (`signal/flows.py:423`, no incoming callers in the call graph)\n  * calls [`process_organization_signals`](file:///signal/flows.py#L388) (`signal/flows.py:388`, line `450`)\n    * calls [`process_signal_batch`](file:///signal/flows.py#L367) (`signal/flows.py:367`, line `410`)\n      * calls [`signal_instance_create_flow`](file:///signal/flows.py#L45) (`signal/flows.py:45`, line `376`), which reaches `resolve_oncall` via:\n        1. **Direct:** [`resolve_oncall`](file:///service/flows.py#L19) (line `128`)\n        2. **Via case creation:** [`create`](file:///case/service.py#L167) (`case/service.py:167`, line `176`) → [`resolve_oncall`](file:///service/flows.py#L19) (line `252`)\n\n#### 4. Slack Modal Submission: `handle_report_submission_event`\n* **Entrypoint:** [`handle_report_submission_event`](file:///plugins/dispatch_slack/case/interactive.py#L2601) (`plugins/dispatch_slack/case/interactive.py:2601`, `@app.view(CaseReportActions.submit, ...)`)\n  * calls [`create`](file:///case/service.py#L167) (`case/service.py:167`, line `2643`)\n    * calls [`resolve_oncall`](file:///service/flows.py#L19) (`service/flows.py:19`, line `252`)\n\n#### 5. Slack Modal Submission: `handle_snooze_submission_event`\n* **Entrypoint:** [`handle_snooze_submission_event`](file:///plugins/dispatch_slack/case/interactive.py#L935) (`plugins/dispatch_slack/case/interactive.py:935`, `@app.view(SignalSnoozeActions.submit, ...)`)\n  * calls [`post_snooze_message`](file:///plugins/dispatch_slack/case/interactive.py#L1162) (`plugins/dispatch_slack/case/interactive.py:1162`, lines `1064`, `1105`)\n    * calls [`get_user_id_from_oncall_service`](file:///plugins/dispatch_slack/case/interactive.py#L1144) (`plugins/dispatch_slack/case/interactive.py:1144`, line `1205`)\n      * calls [`resolve_oncall`](file:///service/flows.py#L19) (`service/flows.py:19`, line `1152`)\n\n#### 6. Slack Block Action: `handle_report_case_type_select_action`\n* **Entrypoint:** [`handle_report_case_type_select_action`](file:///plugins/dispatch_slack/case/interactive.py#L2430) (`plugins/dispatch_slack/case/interactive.py:2430`, `@app.action(CaseReportActions.case_type_select, ...)`)\n  * calls [`resolve_oncall`](file:///service/flows.py#L19) (`service/flows.py:19`, line `2468`) directly\n",
+      "cli_duration_seconds": 22.734537779,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 26722,
+        "output_tokens": 3663,
+        "thinking_tokens": 1726,
+        "cache_read_tokens": 54306,
+        "total_tokens": 30385
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 1.056055173,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "repository_id": 8,
+            "symbol": "resolve_oncall",
+            "workspace_id": 1
+          },
+          "output_length_chars": 2833
+        },
+        {
+          "step_index": 3,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.475311592,
+          "parameters": {
+            "include_tests": false,
+            "query": "resolve_oncall",
+            "repository_id": 8,
+            "top_k": 5
+          },
+          "output_length_chars": 7021
+        },
+        {
+          "step_index": 5,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 1.746054088,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 30,
+            "node_id": "14b73142-adaf-4613-81fe-6ddd666de965",
+            "workspace_id": 1
+          },
+          "output_length_chars": 250
+        },
+        {
+          "step_index": 6,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 1.514877679,
+          "parameters": {
+            "include_target_code": true,
+            "include_tests": false,
+            "node_id": "ac70bbad-df2c-4e1a-92cc-19599257a1cc",
+            "workspace_id": 1
+          },
+          "output_length_chars": 2482
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 1.23599136,
+          "parameters": {
+            "include_target_code": true,
+            "include_tests": false,
+            "node_id": "9c91d580-6a18-413e-a9c3-cd4acb7800e2",
+            "workspace_id": 1
+          },
+          "output_length_chars": 8424
+        },
+        {
+          "step_index": 8,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 0.971269873,
+          "parameters": {
+            "include_target_code": true,
+            "include_tests": false,
+            "node_id": "3efe4183-29bb-4018-bd61-77d279ac0d9c",
+            "workspace_id": 1
+          },
+          "output_length_chars": 5109
+        },
+        {
+          "step_index": 10,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.697821647,
+          "parameters": {
+            "file": "cli.py",
+            "line_end": 945,
+            "line_start": 930,
+            "repository_id": 8,
+            "workspace_id": 1
+          },
+          "output_length_chars": 720
+        },
+        {
+          "step_index": 11,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.574296426,
+          "parameters": {
+            "file": "signal/flows.py",
+            "line_end": 435,
+            "line_start": 415,
+            "repository_id": 8,
+            "workspace_id": 1
+          },
+          "output_length_chars": 947
+        }
+      ],
+      "tool_call_count": 8,
+      "mcp_tool_call_count": 8,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 26.314
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "FastAPI-boilerplate",
+    "question_id": "Q1_callers_impact",
+    "dimension": "D1_Callers",
+    "question_text": "Which production functions or API handlers directly call `UserService.get_by_username` (excluding tests), and briefly what does each caller do with the result?",
+    "metrics": {
+      "conversation_id": "e9e0c0e7-a517-4d05-aaaa-7db499d0d717",
+      "status": "SUCCESS",
+      "response": "Six production API handlers directly call `UserService.get_by_username` (defined in `src/modules/user/service.py:201-234`):\n\n1. **`get_user_rate_limits`** (`src/modules/rate_limit/routes.py:228-239`, `GET /{username}/rate-limits`)\n   - Passes `user[\"id\"]` to `rate_limit_service.get_for_user(user[\"id\"], db)` and returns the user's rate limit configuration.\n\n2. **`get_user_tier`** (`src/modules/tier/routes.py:82-96`, `GET /{username}/tier`)\n   - Passes `user[\"id\"]` to `tier_service.get_for_user(user[\"id\"], db)` and returns the user's subscription tier details.\n\n3. **`update_user_tier`** (`src/modules/tier/routes.py:122-133`, `PATCH /{username}/tier`)\n   - Passes `user[\"id\"]` to `tier_service.update_user_tier(user[\"id\"], values, db)` to update the user's subscription tier, then returns `{\"message\": \"User tier updated successfully\"}`.\n\n4. **`get_user_by_username`** (`src/modules/user/routes.py:159-167`, `GET /{username}`)\n   - Directly returns the `user` dictionary (serialized with `response_model=UserProfileRead`).\n\n5. **`update_user_profile`** (`src/modules/user/routes.py:235-256`, `PATCH /{username}`)\n   - If the caller is neither the target user nor acting as a superuser (`not user_service.is_self_or_superuser(...)`), loads the target's permissions via `load_permissions(db, user[\"id\"])` and checks `user_service.verify_no_privilege_escalation(user, values, permissions, target_permissions)`.\n   - Passes `user[\"id\"]` to `user_service.update(user[\"id\"], values, db)` and returns `{\"message\": \"User updated successfully\"}`.\n\n6. **`delete_user_account`** (`src/modules/user/routes.py:286-300`, `DELETE /{username}`)\n   - Passes `user[\"id\"]` to `user_service.delete(user[\"id\"], db)` to soft-delete the account, then returns `{\"message\": \"User account deactivated\"}`.\n",
+      "cli_duration_seconds": 10.736692223,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 19633,
+        "output_tokens": 1078,
+        "thinking_tokens": 353,
+        "cache_read_tokens": 31574,
+        "total_tokens": 20711
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 0.709198225,
+          "parameters": {
+            "include_tests": false,
+            "repository_id": 7,
+            "symbol": "UserService.get_by_username",
+            "workspace_id": 1
+          },
+          "output_length_chars": 10238
+        },
+        {
+          "step_index": 4,
+          "tool_name": "read_file",
+          "mcp_tool": null,
+          "duration_seconds": 0.515910276,
+          "parameters": {
+            "EndLine": 250,
+            "Path": "/home/huuhieu/.gemini/antigravity-cli/brain/e9e0c0e7-a517-4d05-aaaa-7db499d0d717/.system_generated/steps/2/output.txt",
+            "StartLine": 110
+          },
+          "output_length_chars": 22
+        }
+      ],
+      "tool_call_count": 2,
+      "mcp_tool_call_count": 1,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 13.938
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "FastAPI-boilerplate",
+    "question_id": "Q2_callees_under_the_hood",
+    "dimension": "D2_Callees",
+    "question_text": "Which internal project-defined functions or classes does `create_admin_interface` directly call, and briefly what does each do?",
+    "metrics": {
+      "conversation_id": "2bac793d-6676-4bfd-95ae-8cac7d833c13",
+      "status": "SUCCESS",
+      "response": "In `create_admin_interface` (`src/interfaces/admin/initialize.py:16-55`), the directly called internal project-defined functions and classes are:\n\n1. **`get_settings`** (`src/infrastructure/config/settings.py:46-48`)\n   Returns the application's `Settings` instance.\n\n2. **`admin_base_url`** (`src/interfaces/admin/auth.py:57-67`)\n   Reads `ADMIN_BASE_URL` from settings and returns it normalized with a single leading slash and no trailing slash (raising a `ValueError` if empty).\n\n3. **`AdminAuth`** (`src/interfaces/admin/auth.py:149-298`)\n   Session-based `AuthenticationBackend` for the admin panel. On initialization it derives a credential fingerprint (if credentials are set) and configures `SameOriginOnly` and `RootPathSessionMiddleware` (scoped to `base_url` with `SameSite=Strict` and environment-aware `https_only`); it also handles login, logout, and session authentication/expiration.\n\n4. **`get_engine`** (`src/infrastructure/database/session.py:33-39`)\n   Returns the application's shared SQLAlchemy `AsyncEngine`, lazily creating it via `build_engine()` on first use.\n\n5. **`sign_out_on_a_post_only`** (`src/interfaces/admin/logout.py:64-84`)\n   Replaces SQLAdmin's default logout route so that `GET` requests render a confirmation page (`SIGN_OUT_PAGE`) and only `POST` requests clear the admin session.\n",
+      "cli_duration_seconds": 8.957493759,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 17483,
+        "output_tokens": 1013,
+        "thinking_tokens": 583,
+        "cache_read_tokens": 14317,
+        "total_tokens": 18496
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 0.699776805,
+          "parameters": {
+            "include_target_code": true,
+            "repository_id": 7,
+            "symbol": "create_admin_interface",
+            "workspace_id": 1
+          },
+          "output_length_chars": 10238
+        }
+      ],
+      "tool_call_count": 1,
+      "mcp_tool_call_count": 1,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 12.91
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "FastAPI-boilerplate",
+    "question_id": "Q3_semantic_behavior",
+    "dimension": "D3_Semantic",
+    "question_text": "Where is transparent legacy API-key hash migration (from slow salted key derivation to fast digests) implemented, and briefly how does it work safely?",
+    "metrics": {
+      "conversation_id": "f81b84c6-e234-4c49-8b67-63e96554b8c4",
+      "status": "SUCCESS",
+      "response": "Transparent legacy API-key hash migration (from `scrypt$...` to `sha256$...`) is implemented in [service.py](file:///src/modules/api_keys/service.py) and invoked during request authentication (`authenticate` in [transport.py](file:///src/modules/api_keys/transport.py#L91-L97) → `validate_api_key` in [service.py](file:///src/modules/api_keys/service.py#L330-L360) → `_row_for`).\n\n### Key Methods\n- [`_row_for`](file:///src/modules/api_keys/service.py#L398-L415): First hashes the presented key with [`_hash_api_key`](file:///src/modules/api_keys/service.py#L95-L105) (`sha256$<hexdigest>`) and looks it up by `APIKey.key_hash`. If no digest row matches, it falls back to `_rehashed`.\n- [`_rehashed`](file:///src/modules/api_keys/service.py#L417-L444): Queries legacy `scrypt$` rows matching `key_prefix`, verifies the candidate key off the event loop via `anyio.to_thread.run_sync(self._verify_api_key, ...)` (using `hashlib.scrypt` and `hmac.compare_digest` in [`_verify_api_key`](file:///src/modules/api_keys/service.py#L107-L135)), and calls `_write_the_digest` on match.\n- [`_write_the_digest`](file:///src/modules/api_keys/service.py#L446-L470): Rewrites `APIKey.key_hash` from the verified `scrypt$` string to the `sha256$` digest.\n\n### How It Works Safely\n1. **Only live keys are derived against**: `_rehashed` filters for `APIKey.is_active` and unexpired rows (`expires_at IS NULL` or `expires_at > datetime.now(UTC)`), so callers with a key prefix cannot repeatedly trigger expensive `scrypt` derivations for revoked or expired keys.\n2. **Thread-offloaded, constant-time verification**: `scrypt` runs in a worker thread via `anyio.to_thread.run_sync` and compares digests with `hmac.compare_digest`.\n3. **Isolated transaction**: `_write_the_digest` opens and commits its own `local_session()` rather than committing the request's `db` session, avoiding premature commits of unfinished route writes.\n4. **Race-safe compare-and-swap update**: The `UPDATE` checks `APIKey.id == api_key_id` and `APIKey.key_hash == verified`, ensuring that if concurrent requests race with the same legacy key, only one performs the transition.\n5. **Non-fatal write failures**: Exceptions in `_write_the_digest` are caught and logged without failing authentication; the row keeps its `scrypt$` hash and the next request retries.\n",
+      "cli_duration_seconds": 75.486446868,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 21500,
+        "output_tokens": 1808,
+        "thinking_tokens": 887,
+        "cache_read_tokens": 43235,
+        "total_tokens": 23308
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.741945021,
+          "parameters": {
+            "query": "legacy API key hash migration salted key derivation fast digest",
+            "repository_id": 7,
+            "top_k": 5
+          },
+          "output_length_chars": 5553
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 0.525371485,
+          "parameters": {
+            "file": "src/modules/api_keys/service.py",
+            "include_target_code": false,
+            "repository_id": 7,
+            "symbol": "_rehashed",
+            "workspace_id": 1
+          },
+          "output_length_chars": 1235
+        },
+        {
+          "step_index": 6,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.245072644,
+          "parameters": {
+            "depth": 2,
+            "direction": "incoming",
+            "file": "src/modules/api_keys/service.py",
+            "repository_id": 7,
+            "symbol": "_row_for",
+            "workspace_id": 1
+          },
+          "output_length_chars": 585
+        }
+      ],
+      "tool_call_count": 3,
+      "mcp_tool_call_count": 3,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 78.836
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "FastAPI-boilerplate",
+    "question_id": "Q4_call_hierarchy_flow",
+    "dimension": "D4_CallHierarchy",
+    "question_text": "Trace the upstream call hierarchy reaching `refused_constraint` from every top-level production entrypoint (excluding tests), including intermediate layers.",
+    "metrics": {
+      "conversation_id": "3ed5af9f-a268-46b6-a098-0ac23371aeda",
+      "status": "SUCCESS",
+      "response": "The upstream production call hierarchy reaching `refused_constraint` (`src/modules/common/collisions.py:11`) consists of 13 incoming callers across 3 direct call sites:\n\n### 1. Rate Limit Service (`_refuse_a_row_that_landed_first`)\n* `src/modules/rate_limit/service.py:211` — `_refuse_a_row_that_landed_first` (calls `refused_constraint` at line `224`)\n  * `src/modules/rate_limit/service.py:42` — `create` (calls at line `67`) *(no upstream production callers)*\n  * `src/modules/rate_limit/service.py:110` — `update` (calls at line `132`)\n    * `src/modules/rate_limit/routes.py:142` — `update_rate_limit` (`PATCH /{name}`, unmounted on router; calls at line `154`)\n\n### 2. User Service (`_refuse_taken_credentials`)\n* `src/modules/user/service.py:128` — `_refuse_taken_credentials` (calls `refused_constraint` at line `141`)\n  * `src/modules/user/service.py:61` — `create` (calls at line `121`)\n    * `src/modules/user/routes.py:64` — `create_user` (`POST /`, unmounted on router; calls at line `77`)\n    * `scripts/create_first_superuser.py:76` — `_seed_superuser` (calls at line `97`)\n      * `scripts/create_first_superuser.py:48` — `create_first_superuser` (calls at line `69`)\n        * `scripts/create_first_superuser.py:114` — `main` (calls at line `116`)\n\n### 3. User Service (`anonymize_user`)\n* `src/modules/user/service.py:552` — `anonymize_user` (calls `refused_constraint` at line `607`)\n  * `src/modules/user/routes.py:338` — `gdpr_delete_user` (`DELETE /db/{username}`, unmounted on router; calls at line `346`)\n  * `src/modules/user/admin.py:113` — `delete_model` (calls at line `128`)\n\n---\n\n### Summary of Top-Level Entrypoints\n| Entrypoint | Location | Route / Context | Intermediate Path to `refused_constraint` |\n| :--- | :--- | :--- | :--- |\n| `update_rate_limit` | `src/modules/rate_limit/routes.py:142` | `PATCH /{name}` | `update` → `_refuse_a_row_that_landed_first` |\n| `create` *(no route caller)* | `src/modules/rate_limit/service.py:42` | Service method | `_refuse_a_row_that_landed_first` |\n| `create_user` | `src/modules/user/routes.py:64` | `POST /` | `create` → `_refuse_taken_credentials` |\n| `main` | `scripts/create_first_superuser.py:114` | CLI script | `create_first_superuser` → `_seed_superuser` → `create` → `_refuse_taken_credentials` |\n| `gdpr_delete_user` | `src/modules/user/routes.py:338` | `DELETE /db/{username}` | `anonymize_user` |\n| `delete_model` | `src/modules/user/admin.py:113` | Admin panel override | `anonymize_user` |\n",
+      "cli_duration_seconds": 19.249296168,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 16874,
+        "output_tokens": 2120,
+        "thinking_tokens": 1084,
+        "cache_read_tokens": 14322,
+        "total_tokens": 18994
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.818535796,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "repository_id": 7,
+            "symbol": "refused_constraint",
+            "workspace_id": 1
+          },
+          "output_length_chars": 2508
+        },
+        {
+          "step_index": 3,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.0803128339999999,
+          "parameters": {
+            "include_tests": false,
+            "query": "refused_constraint",
+            "repository_id": 7,
+            "top_k": 5
+          },
+          "output_length_chars": 2986
         }
       ],
       "tool_call_count": 2,
       "mcp_tool_call_count": 2,
       "has_mcp_in_init": true,
-      "wall_clock_seconds": 75.184
+      "wall_clock_seconds": 22.932
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "nestjs-boilerplate",
+    "question_id": "Q1_callers_impact",
+    "dimension": "D1_Callers",
+    "question_text": "Which production services or controller handlers directly call `UsersService.update` (excluding tests), and briefly what is each caller's role?",
+    "metrics": {
+      "conversation_id": "e6416991-698c-43eb-8b08-ee72d844126f",
+      "status": "SUCCESS",
+      "response": "The following production controller handler and service methods directly call `UsersService.update` (`src/users/users.service.ts:172-283`):\n\n### Controller Handler\n* **`UsersController.update`** (`src/users/users.controller.ts:122-127`)\n  * **Role:** Admin-only `PATCH` endpoint (`/users/:id`, v1, guarded by `AuthGuard('jwt')` and `RolesGuard` with `@Roles(RoleEnum.admin)`). Directly forwards `id` and `UpdateUserDto` to `this.usersService.update(id, updateProfileDto)` to update a user's fields.\n\n### Production Service (`AuthService` in `src/auth/auth.service.ts`)\n* **`AuthService.validateSocialLogin`** (`src/auth/auth.service.ts:99-198`, calls at lines `130` and `138`)\n  * **Role:** During social login, updates an existing social user (e.g., setting `email` if not already linked) or links `provider` and `socialId` onto an inactive user matched by email.\n* **`AuthService.confirmEmail`** (`src/auth/auth.service.ts:234-274`, call at line `273`)\n  * **Role:** Verifies the sign-up confirmation JWT and activates the inactive user by updating `status` to `StatusEnum.active`.\n* **`AuthService.confirmNewEmail`** (`src/auth/auth.service.ts:276-317`, call at line `316`)\n  * **Role:** Verifies the new-email confirmation JWT, updates the user's `email` to `newEmail`, and sets `status` to `StatusEnum.active`.\n* **`AuthService.resetPassword`** (`src/auth/auth.service.ts:367-420`, call at line `419`)\n  * **Role:** Verifies the forgot-password JWT, deletes the user's existing sessions, and updates `user.password` to the new password.\n* **`AuthService.update`** (`src/auth/auth.service.ts:426-521`, call at line `518`)\n  * **Role:** Handles authenticated self-service profile updates (`AuthController.update` at `PATCH me`): verifies `oldPassword` when changing passwords (and deletes other sessions), triggers a confirmation email if `email` changed (stripping `email` and `oldPassword` from `userDto`), and persists the remaining profile changes.\n",
+      "cli_duration_seconds": 30.088802426,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 37914,
+        "output_tokens": 2962,
+        "thinking_tokens": 1643,
+        "cache_read_tokens": 156808,
+        "total_tokens": 40876
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 0.398631635,
+          "parameters": {
+            "include_tests": false,
+            "repository_id": 6,
+            "symbol": "UsersService.update",
+            "workspace_id": 3
+          },
+          "output_length_chars": 3050
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.939319471,
+          "parameters": {
+            "include_tests": false,
+            "query": "usersService.update update user",
+            "repository_id": 6,
+            "top_k": 15
+          },
+          "output_length_chars": 10238
+        },
+        {
+          "step_index": 6,
+          "tool_name": "read_file",
+          "mcp_tool": null,
+          "duration_seconds": 0.800513741,
+          "parameters": {
+            "EndLine": 300,
+            "Path": "/home/huuhieu/.gemini/antigravity-cli/brain/e6416991-698c-43eb-8b08-ee72d844126f/.system_generated/steps/4/output.txt",
+            "StartLine": 140
+          },
+          "output_length_chars": 22
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.576019348,
+          "parameters": {
+            "depth": 3,
+            "direction": "incoming",
+            "include_tests": false,
+            "node_id": "739b5bbc-4044-4592-a614-6e1865728a5c",
+            "workspace_id": 3
+          },
+          "output_length_chars": 257
+        },
+        {
+          "step_index": 9,
+          "tool_name": "read_file",
+          "mcp_tool": null,
+          "duration_seconds": 0.676174956,
+          "parameters": {
+            "EndLine": 420,
+            "Path": "/home/huuhieu/.gemini/antigravity-cli/brain/e6416991-698c-43eb-8b08-ee72d844126f/.system_generated/steps/4/output.txt",
+            "StartLine": 301
+          },
+          "output_length_chars": 22
+        },
+        {
+          "step_index": 10,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.911048239,
+          "parameters": {
+            "include_tests": false,
+            "query": "this.usersService.update",
+            "repository_id": 6,
+            "top_k": 15
+          },
+          "output_length_chars": 10239
+        },
+        {
+          "step_index": 12,
+          "tool_name": "mcp_source-context_get_file_structure",
+          "mcp_tool": null,
+          "duration_seconds": 0.397587263,
+          "parameters": {
+            "file": "src/auth/auth.service.ts",
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 2581
+        },
+        {
+          "step_index": 13,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.225248245,
+          "parameters": {
+            "include_tests": false,
+            "query": "UsersService constructor inject usersService",
+            "repository_id": 6,
+            "top_k": 15
+          },
+          "output_length_chars": 3931
+        },
+        {
+          "step_index": 15,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.230628519,
+          "parameters": {
+            "file": "src/auth/auth.service.ts",
+            "line_end": 425,
+            "line_start": 99,
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 7622
+        },
+        {
+          "step_index": 17,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.207939853,
+          "parameters": {
+            "file": "src/users/users.controller.ts",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 1249
+        }
+      ],
+      "tool_call_count": 10,
+      "mcp_tool_call_count": 8,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 33.558
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "nestjs-boilerplate",
+    "question_id": "Q2_callees_under_the_hood",
+    "dimension": "D2_Callees",
+    "question_text": "Which internal project-defined methods does `AuthService.update` directly call, and briefly what does each do?",
+    "metrics": {
+      "conversation_id": "90179328-36d2-451d-b4b5-f7fab0617704",
+      "status": "SUCCESS",
+      "response": "`AuthService.update` (`src/auth/auth.service.ts:426-521`) directly calls five internal project-defined methods (excluding external library calls like `bcrypt.compare`, `jwtService.signAsync`, and `configService.getOrThrow`):\n\n1. **`UsersService.findById`** (`src/users/users.service.ts:147-149`)\n   - **What it does:** Delegates to `usersRepository.findById(id)` to fetch a user by ID. `AuthService.update` calls it at the start to load `currentUser` and at the end to return the updated user.\n\n2. **`SessionService.deleteByUserIdWithExclude`** (`src/session/session.service.ts:48-53`)\n   - **What it does:** Delegates to `sessionRepository.deleteByUserIdWithExclude(conditions)` to delete all sessions for `userId` except `excludeSessionId`. Called when the user changes their password (after verifying `oldPassword`) so other active sessions are invalidated while keeping the current session.\n\n3. **`UsersService.findByEmail`** (`src/users/users.service.ts:155-157`)\n   - **What it does:** Delegates to `usersRepository.findByEmail(email)` to look up a user by email. Called when `userDto.email` differs from `currentUser.email` to ensure the new email is not already taken by another user.\n\n4. **`MailService.confirmNewEmail`** (`src/mail/mail.service.ts:122-168`)\n   - **What it does:** Builds a localized email-confirmation message and frontend URL (`/confirm-new-email?hash=...`) and sends it via `mailerService.sendMail` using the `confirm-new-email.hbs` template so the user can confirm their new email address.\n\n5. **`UsersService.update`** (`src/users/users.service.ts:172-283`)\n   - **What it does:** Validates and normalizes updated user fields (hashes a new `password` with `bcrypt`, checks `email` uniqueness, verifies `photo` via `filesService.findById`, validates `role` and `status` enums) and persists the changes via `usersRepository.update`. (Note: `AuthService.update` deletes `email` and `oldPassword` from `userDto` before calling this so the email is not changed until confirmed.)\n",
+      "cli_duration_seconds": 190.410593088,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 34728,
+        "output_tokens": 1974,
+        "thinking_tokens": 1034,
+        "cache_read_tokens": 27226,
+        "total_tokens": 36702
+      },
+      "tool_calls": [
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 0.684853271,
+          "parameters": {
+            "repository_id": 6,
+            "symbol": "AuthService.update",
+            "workspace_id": 3
+          },
+          "output_length_chars": 2705
+        },
+        {
+          "step_index": 6,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 1.3076142339999999,
+          "parameters": {
+            "repository_id": 6,
+            "symbol": "UsersService.findById",
+            "workspace_id": 3
+          },
+          "output_length_chars": 248
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 1.19905545,
+          "parameters": {
+            "repository_id": 6,
+            "symbol": "SessionService.deleteByUserIdWithExclude",
+            "workspace_id": 3
+          },
+          "output_length_chars": 361
+        },
+        {
+          "step_index": 8,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 1.105903468,
+          "parameters": {
+            "repository_id": 6,
+            "symbol": "UsersService.findByEmail",
+            "workspace_id": 3
+          },
+          "output_length_chars": 266
+        },
+        {
+          "step_index": 9,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 0.924000704,
+          "parameters": {
+            "repository_id": 6,
+            "symbol": "MailService.confirmNewEmail",
+            "workspace_id": 3
+          },
+          "output_length_chars": 1521
+        },
+        {
+          "step_index": 10,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 0.863894886,
+          "parameters": {
+            "repository_id": 6,
+            "symbol": "UsersService.update",
+            "workspace_id": 3
+          },
+          "output_length_chars": 3050
+        }
+      ],
+      "tool_call_count": 6,
+      "mcp_tool_call_count": 6,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 197.406
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "nestjs-boilerplate",
+    "question_id": "Q3_semantic_behavior",
+    "dimension": "D3_Semantic",
+    "question_text": "Where is recursive resolution of nested Promises in outgoing HTTP responses implemented, and briefly how does it work?",
+    "metrics": {
+      "conversation_id": "952ff7eb-4c43-493f-9b55-d0766f3b4af4",
+      "status": "SUCCESS",
+      "response": "Recursive resolution of nested `Promise`s in outgoing HTTP responses is implemented across two files and registered globally at application startup:\n\n### Where it is implemented\n1. **Recursive resolver — `deepResolvePromises`** (`src/utils/deep-resolver.ts:1-26`)\n2. **NestJS interceptor — `ResolvePromisesInterceptor` (`intercept`)** (`src/utils/serializer.interceptor.ts:13-15`)\n3. **Global registration — `bootstrap`** (`src/main.ts:47-52`), which registers `new ResolvePromisesInterceptor()` before `new ClassSerializerInterceptor(app.get(Reflector))` via `app.useGlobalInterceptors(...)`.\n\n### How it works\n1. **Intercepting the response stream:** `ResolvePromisesInterceptor.intercept` pipes the Observable returned by `next.handle()` through RxJS `mergeMap((data) => deepResolvePromises(data))`, awaiting resolution before the response is passed to `ClassSerializerInterceptor` (noted in `src/main.ts:48` as needed because `class-transformer` cannot resolve promises).\n2. **Recursive resolution in `deepResolvePromises(input)`:**\n   - **Promises:** If `input instanceof Promise`, it awaits and returns the resolved value (`return await input`).\n   - **Arrays:** If `Array.isArray(input)`, it recursively maps each element through `deepResolvePromises` with `Promise.all(...)`.\n   - **Dates:** If `input instanceof Date`, it returns the `Date` instance as-is without recursing into object entries.\n   - **Plain objects:** If `typeof input === 'object' && input !== null`, it iterates over `Object.entries(input)`, sequentially awaits `deepResolvePromises(value)` for each key, and returns a new object with resolved values.\n   - **Primitives / `null`:** All other values are returned unchanged.\n",
+      "cli_duration_seconds": 7.655343627,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 18120,
+        "output_tokens": 751,
+        "thinking_tokens": 287,
+        "cache_read_tokens": 11890,
+        "total_tokens": 18871
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.677199044,
+          "parameters": {
+            "query": "recursive resolution of nested Promises in outgoing HTTP responses",
+            "repository_id": 6,
+            "top_k": 5
+          },
+          "output_length_chars": 3431
+        }
+      ],
+      "tool_call_count": 1,
+      "mcp_tool_call_count": 1,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 11.426
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "nestjs-boilerplate",
+    "question_id": "Q4_call_hierarchy_flow",
+    "dimension": "D4_CallHierarchy",
+    "question_text": "Trace the upstream call hierarchy reaching `SessionRepository.create` from every top-level production entrypoint (excluding tests), including intermediate layers.",
+    "metrics": {
+      "conversation_id": "a958e358-d0db-47e6-ba15-960464919a7a",
+      "status": "SUCCESS",
+      "response": "The upstream production call hierarchy reaching `SessionRepository.create` consists of four HTTP login entrypoints flowing through `AuthService` and `SessionService`:\n\n### Call Hierarchy\n\n```text\nPOST v1/auth/email/login       ──▶ AuthController.login\n                                     └─▶ AuthService.validateLogin\n                                           └─▶ SessionService.create\n                                                 └─▶ SessionRepository.create\n\nPOST v1/auth/facebook/login    ──▶ AuthFacebookController.login\n                                     └─▶ AuthService.validateSocialLogin('facebook', ...)\n                                           └─▶ SessionService.create\n                                                 └─▶ SessionRepository.create\n\nPOST v1/auth/google/login      ──▶ AuthGoogleController.login\n                                     └─▶ AuthService.validateSocialLogin('google', ...)\n                                           └─▶ SessionService.create\n                                                 └─▶ SessionRepository.create\n\nPOST v1/auth/apple/login       ──▶ AuthAppleController.login\n                                     └─▶ AuthService.validateSocialLogin('apple', ...)\n                                           └─▶ SessionService.create\n                                                 └─▶ SessionRepository.create\n```\n\n### Layer-by-Layer Details\n\n1. **Top-Level Production Entrypoints (Controllers)**\n   - **Email login**: `AuthController.login` (`src/auth/auth.controller.ts:47-49`, `@Controller({ path: 'auth', version: '1' })`, `@Post('email/login')`) → calls `this.service.validateLogin(loginDto)`.\n   - **Facebook login**: `AuthFacebookController.login` (`src/auth-facebook/auth-facebook.controller.ts:34-41`, `@Controller({ path: 'auth/facebook', version: '1' })`, `@Post('login')`) → calls `this.authService.validateSocialLogin('facebook', socialData)`.\n   - **Google login**: `AuthGoogleController.login` (`src/auth-google/auth-google.controller.ts:34-38`, `@Controller({ path: 'auth/google', version: '1' })`, `@Post('login')`) → calls `this.authService.validateSocialLogin('google', socialData)`.\n   - **Apple login**: `AuthAppleController.login` (`src/auth-apple/auth-apple.controller.ts:34-38`, `@Controller({ path: 'auth/apple', version: '1' })`, `@Post('login')`) → calls `this.authService.validateSocialLogin('apple', socialData)`.\n\n2. **Authentication Service Layer**\n   - `AuthService.validateLogin` (`src/auth/auth.service.ts:42-97`) → calls `this.sessionService.create({ user, hash })` (lines 77-80).\n   - `AuthService.validateSocialLogin` (`src/auth/auth.service.ts:99-198`) → calls `this.sessionService.create({ user, hash })` (lines 174-177).\n\n3. **Session Service Layer**\n   - `SessionService.create` (`src/session/session.service.ts:16-20`) → calls `this.sessionRepository.create(data)`.\n\n4. **Persistence Layer (`SessionRepository.create`)**\n   - Abstract port: `SessionRepository.create` (`src/session/infrastructure/persistence/session.repository.ts:8-10`).\n   - Relational implementation: `SessionRelationalRepository.create` (`src/session/infrastructure/persistence/relational/repositories/session.repository.ts:30-35`).\n   - Document implementation: `SessionDocumentRepository.create` (`src/session/infrastructure/persistence/document/repositories/session.repository.ts:23-28`).\n",
+      "cli_duration_seconds": 53.070826272,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 47573,
+        "output_tokens": 5170,
+        "thinking_tokens": 2820,
+        "cache_read_tokens": 193166,
+        "total_tokens": 52743
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.798695649,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "repository_id": 6,
+            "symbol": "SessionRepository.create",
+            "workspace_id": 3
+          },
+          "output_length_chars": 233
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.435782191,
+          "parameters": {
+            "include_tests": false,
+            "query": "SessionRepository create",
+            "repository_id": 6,
+            "top_k": 5
+          },
+          "output_length_chars": 2507
+        },
+        {
+          "step_index": 6,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 1.238543301,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "node_id": "a0648bc9-9221-461c-bc2a-992135c3bb47",
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 294
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.914677182,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "node_id": "ce20c763-5537-4745-a2eb-aa7f45fbf5b6",
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 290
+        },
+        {
+          "step_index": 8,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.652208693,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "node_id": "56eb45a2-422c-4842-a73e-36cbdf31ba3a",
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 275
+        },
+        {
+          "step_index": 10,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.026732556,
+          "parameters": {
+            "include_tests": false,
+            "query": "sessionService.create",
+            "repository_id": 6,
+            "top_k": 10
+          },
+          "output_length_chars": 10237
+        },
+        {
+          "step_index": 11,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.304967864,
+          "parameters": {
+            "include_tests": false,
+            "query": "sessionRepository.create",
+            "repository_id": 6,
+            "top_k": 10
+          },
+          "output_length_chars": 4279
+        },
+        {
+          "step_index": 13,
+          "tool_name": "mcp_source-context_get_file_structure",
+          "mcp_tool": null,
+          "duration_seconds": 0.403538632,
+          "parameters": {
+            "file": "src/auth/auth.service.ts",
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 2581
+        },
+        {
+          "step_index": 14,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.632688443,
+          "parameters": {
+            "include_tests": false,
+            "query": "SessionService constructor inject",
+            "repository_id": 6,
+            "top_k": 15
+          },
+          "output_length_chars": 3911
+        },
+        {
+          "step_index": 16,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 1.151944438,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "node_id": "9059959a-6784-4512-bd77-85145e47aaaa",
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 255
+        },
+        {
+          "step_index": 17,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.835892235,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "node_id": "55e8ac34-3bd9-4dc3-a0e5-a6a7f8bfa3a9",
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 289
+        },
+        {
+          "step_index": 18,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.653517257,
+          "parameters": {
+            "file": "src/auth/auth.service.ts",
+            "line_end": 200,
+            "line_start": 99,
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 2452
+        },
+        {
+          "step_index": 20,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.957505041,
+          "parameters": {
+            "include_tests": false,
+            "query": "validateLogin",
+            "repository_id": 6,
+            "top_k": 10
+          },
+          "output_length_chars": 7599
+        },
+        {
+          "step_index": 21,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.21997884,
+          "parameters": {
+            "include_tests": false,
+            "query": "validateSocialLogin",
+            "repository_id": 6,
+            "top_k": 10
+          },
+          "output_length_chars": 10238
+        },
+        {
+          "step_index": 23,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.93022012,
+          "parameters": {
+            "file": "src/auth/auth.controller.ts",
+            "line_end": 55,
+            "line_start": 1,
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 1829
+        },
+        {
+          "step_index": 24,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.785656855,
+          "parameters": {
+            "file": "src/auth-facebook/auth-facebook.controller.ts",
+            "line_end": 45,
+            "line_start": 1,
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 1070
+        },
+        {
+          "step_index": 25,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.631399506,
+          "parameters": {
+            "file": "src/auth-google/auth-google.controller.ts",
+            "line_end": 45,
+            "line_start": 1,
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 1033
+        },
+        {
+          "step_index": 26,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.334004348,
+          "parameters": {
+            "file": "src/auth-apple/auth-apple.controller.ts",
+            "line_end": 45,
+            "line_start": 1,
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 1022
+        },
+        {
+          "step_index": 28,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.037384531,
+          "parameters": {
+            "file": "src/auth/auth.service.ts",
+            "line_end": 425,
+            "line_start": 200,
+            "repository_id": 6,
+            "workspace_id": 3
+          },
+          "output_length_chars": 5230
+        }
+      ],
+      "tool_call_count": 19,
+      "mcp_tool_call_count": 19,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 56.782
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "nestjs-realworld-example-app",
+    "question_id": "Q1_callers_impact",
+    "dimension": "D1_Callers",
+    "question_text": "Which production controller handlers directly use the custom `User` parameter decorator (excluding tests), and what key does each pass to it?",
+    "metrics": {
+      "conversation_id": "435dfbbb-47a5-4e3f-bba3-a60ddfd0307e",
+      "status": "SUCCESS",
+      "response": "Nine production controller handlers directly use the custom `User` parameter decorator (defined in `src/user/user.decorator.ts:5-18`), passing either `'id'` or `'email'`:\n\n| Controller / Handler | Location | Route | Key Passed |\n| :--- | :--- | :--- | :--- |\n| `getFeed` | `src/article/article.controller.ts:34-36` | `GET /api/articles/feed` | `'id'` (`@User('id')`) |\n| `create` | `src/article/article.controller.ts:52-54` | `POST /api/articles` | `'id'` (`@User('id')`) |\n| `favorite` | `src/article/article.controller.ts:94-96` | `POST /api/articles/:slug/favorite` | `'id'` (`@User('id')`) |\n| `unFavorite` | `src/article/article.controller.ts:102-104` | `DELETE /api/articles/:slug/favorite` | `'id'` (`@User('id')`) |\n| `getProfile` | `src/profile/profile.controller.ts:19-21` | `GET /api/profiles/:username` | `'id'` (`@User('id')`) |\n| `follow` | `src/profile/profile.controller.ts:24-26` | `POST /api/profiles/:username/follow` | `'email'` (`@User('email')`) |\n| `unFollow` | `src/profile/profile.controller.ts:29-31` | `DELETE /api/profiles/:username/follow` | `'id'` (`@User('id')`) |\n| `findMe` | `src/user/user.controller.ts:22-24` | `GET /api/user` | `'email'` (`@User('email')`) |\n| `update` | `src/user/user.controller.ts:27-29` | `PUT /api/user` | `'id'` (`@User('id')`) |\n",
+      "cli_duration_seconds": 16.188793505,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 22910,
+        "output_tokens": 1643,
+        "thinking_tokens": 892,
+        "cache_read_tokens": 44381,
+        "total_tokens": 24553
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.96087621,
+          "parameters": {
+            "include_tests": false,
+            "query": "custom User parameter decorator createParamDecorator",
+            "repository_id": 5,
+            "top_k": 5
+          },
+          "output_length_chars": 1422
+        },
+        {
+          "step_index": 3,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.233160512,
+          "parameters": {
+            "include_tests": false,
+            "query": "@User( controller handler decorator",
+            "repository_id": 5,
+            "top_k": 10
+          },
+          "output_length_chars": 4418
+        },
+        {
+          "step_index": 5,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.270107042,
+          "parameters": {
+            "file": "src/user/user.controller.ts",
+            "line_end": 16,
+            "line_start": 1,
+            "repository_id": 5
+          },
+          "output_length_chars": 574
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 0.520791501,
+          "parameters": {
+            "file": "src/user/user.decorator.ts",
+            "include_target_code": true,
+            "include_tests": false,
+            "repository_id": 5,
+            "symbol": "User",
+            "workspace_id": 3
+          },
+          "output_length_chars": 3973
+        }
+      ],
+      "tool_call_count": 4,
+      "mcp_tool_call_count": 4,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 19.687
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "nestjs-realworld-example-app",
+    "question_id": "Q2_callees_under_the_hood",
+    "dimension": "D2_Callees",
+    "question_text": "Which internal project-defined methods and pipe does `UserController.login` directly invoke, and briefly what does each do?",
+    "metrics": {
+      "conversation_id": "30fbc16e-67cc-4c21-a142-e2ebed030c09",
+      "status": "SUCCESS",
+      "response": "`UserController.login` (`src/user/user.controller.ts:44-54`) directly invokes one internal project-defined pipe and two internal project-defined methods:\n\n1. **`ValidationPipe`** (`src/shared/pipes/validation.pipe.ts:7-41`), applied via `@UsePipes(new ValidationPipe())`\n   - Ensures request data is present (throwing `BadRequestException('No data submitted')` if falsy).\n   - For non-primitive `metatype`s (excluding `String`, `Boolean`, `Number`, `Array`, `Object`), transforms the payload into a class instance via `plainToClass` and validates it with `validate`.\n   - Throws `HttpException` (`HttpStatus.BAD_REQUEST`, `'Input data validation failed'`) with formatted constraint errors if validation fails; otherwise returns `value`.\n\n2. **`UserService.findOne`** (`src/user/user.service.ts:25-36`), called at `src/user/user.controller.ts:45`\n   - Queries `userRepository.findOne({email})` for the user.\n   - Returns `null` if no user exists, or verifies the supplied `password` against `user.password` using `argon2.verify` and returns the `UserEntity` on match (or `null` otherwise).\n\n3. **`UserService.generateJWT`** (`src/user/user.service.ts:103-114`), called at `src/user/user.controller.ts:50`\n   - Sets an expiration 60 days from the current date (`exp` in seconds) and signs a JWT containing `{ id, username, email, exp }` with `SECRET` via `jwt.sign`.\n",
+      "cli_duration_seconds": 13.477621322,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 20012,
+        "output_tokens": 1557,
+        "thinking_tokens": 988,
+        "cache_read_tokens": 25822,
+        "total_tokens": 21569
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 0.850921953,
+          "parameters": {
+            "include_target_code": true,
+            "repository_id": 5,
+            "symbol": "UserController.login",
+            "workspace_id": 3
+          },
+          "output_length_chars": 1508
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.778374649,
+          "parameters": {
+            "file": "src/user/user.controller.ts",
+            "line_end": 20,
+            "line_start": 1,
+            "repository_id": 5,
+            "workspace_id": 3
+          },
+          "output_length_chars": 666
+        },
+        {
+          "step_index": 5,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.995890938,
+          "parameters": {
+            "query": "ValidationPipe class transform",
+            "repository_id": 5,
+            "top_k": 3
+          },
+          "output_length_chars": 2343
+        }
+      ],
+      "tool_call_count": 3,
+      "mcp_tool_call_count": 3,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 16.599
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "nestjs-realworld-example-app",
+    "question_id": "Q3_semantic_behavior",
+    "dimension": "D3_Semantic",
+    "question_text": "Where is the safeguard preventing self-following and duplicate follow records implemented, and briefly how does it work?",
+    "metrics": {
+      "conversation_id": "3df56f86-a3e4-472c-9c43-07fae5a9da32",
+      "status": "SUCCESS",
+      "response": "The safeguards are implemented in [`follow`](file:///src/profile/profile.service.ts#L50-L79) in `src/profile/profile.service.ts`:\n\n- **Self-following prevention:** After looking up `followingUser` (by `username`) and `followerUser` (by `email: followerEmail`), it checks `if (followingUser.email === followerEmail)` and throws an `HttpException` with `'FollowerEmail and FollowingId cannot be equal.'` and `HttpStatus.BAD_REQUEST`.\n- **Duplicate follow prevention:** It queries `this.followsRepository.findOne({followerId: followerUser.id, followingId: followingUser.id})`. A new `FollowsEntity` is created and saved via `this.followsRepository.save(follows)` only when `!_follows`; if a record already exists, the save is skipped and the profile is returned with `following: true`.\n",
+      "cli_duration_seconds": 38.644503997,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 18329,
+        "output_tokens": 656,
+        "thinking_tokens": 403,
+        "cache_read_tokens": 11888,
+        "total_tokens": 18985
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.86426928,
+          "parameters": {
+            "query": "prevent self following duplicate follow record",
+            "repository_id": 5,
+            "top_k": 5
+          },
+          "output_length_chars": 4941
+        }
+      ],
+      "tool_call_count": 1,
+      "mcp_tool_call_count": 1,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 81.768
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "nestjs-realworld-example-app",
+    "question_id": "Q4_call_hierarchy_flow",
+    "dimension": "D4_CallHierarchy",
+    "question_text": "Trace the upstream call hierarchy reaching `UserService.generateJWT` from every top-level production entrypoint (excluding tests), including intermediate layers.",
+    "metrics": {
+      "conversation_id": "d976b689-2552-40d1-8024-ccce2ed0bcc5",
+      "status": "SUCCESS",
+      "response": "The upstream production call hierarchy reaching `UserService.generateJWT` (`src/user/user.service.ts:103`) is:\n\n- **`UserController.login`** (`src/user/user.controller.ts:44`, `POST /api/users/login`)\n  - calls `UserService.generateJWT` at line 50\n\n- **`UserService.buildUserRO`** (`src/user/user.service.ts:116`)\n  - calls `UserService.generateJWT` at line 122\n  - Upstream callers of `UserService.buildUserRO`:\n    1. **`UserController.create`** (`src/user/user.controller.ts:33`, `POST /api/users`)\n       - calls `UserService.create` (`src/user/user.service.ts:38`) at line 34\n       - `UserService.create` calls `UserService.buildUserRO` at line 69\n    2. **`AuthMiddleware.use`** (`src/user/auth.middleware.ts:13`)\n       - calls `UserService.findById` (`src/user/user.service.ts:87`) at line 18\n       - `UserService.findById` calls `UserService.buildUserRO` at line 95\n    3. **`UserController.findMe`** (`src/user/user.controller.ts:22`, `GET /api/user`)\n       - calls `UserService.findByEmail` (`src/user/user.service.ts:98`) at line 23\n       - `UserService.findByEmail` calls `UserService.buildUserRO` at line 100\n\n### Summary of Top-Level Entrypoints\n| Entrypoint | Kind / Route | File & Line | Intermediate Chain to `UserService.generateJWT` |\n| :--- | :--- | :--- | :--- |\n| `UserController.login` | `POST /api/users/login` | `src/user/user.controller.ts:44` | Direct call (`:50`) |\n| `UserController.create` | `POST /api/users` | `src/user/user.controller.ts:33` | `UserService.create` (`:38`) → `UserService.buildUserRO` (`:116`) |\n| `UserController.findMe` | `GET /api/user` | `src/user/user.controller.ts:22` | `UserService.findByEmail` (`:98`) → `UserService.buildUserRO` (`:116`) |\n| `AuthMiddleware.use` | Middleware | `src/user/auth.middleware.ts:13` | `UserService.findById` (`:87`) → `UserService.buildUserRO` (`:116`) |\n",
+      "cli_duration_seconds": 10.253001631,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 17969,
+        "output_tokens": 1591,
+        "thinking_tokens": 869,
+        "cache_read_tokens": 11885,
+        "total_tokens": 19560
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.564611127,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "repository_id": 5,
+            "symbol": "UserService.generateJWT",
+            "workspace_id": 3
+          },
+          "output_length_chars": 1613
+        }
+      ],
+      "tool_call_count": 1,
+      "mcp_tool_call_count": 1,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 15.122
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "node-express-boilerplate",
+    "question_id": "Q1_callers_impact",
+    "dimension": "D1_Callers",
+    "question_text": "Which production services or controller handlers directly call `getUserById` (excluding tests), and briefly what is each caller's role?",
+    "metrics": {
+      "conversation_id": "df58ec14-7ab5-4bd0-9091-24200be8cfc5",
+      "status": "SUCCESS",
+      "response": "Excluding tests, the following production services and controller handlers directly call `getUserById` (defined in `services/user.service.js:36-38`):\n\n### Production Services\n* **`updateUserById`** (`services/user.service.js:55-66`, line `56`): Fetches the user by `userId` (throwing `404 Not Found` if missing), checks email uniqueness if `email` is being updated, and saves the updated user fields.\n* **`deleteUserById`** (`services/user.service.js:73-80`, line `74`): Fetches the user by `userId` (throwing `404 Not Found` if missing) and removes the user record.\n* **`refreshAuth`** (`services/auth.service.js:40-52`, line `43`): Calls `userService.getUserById(refreshTokenDoc.user)` after verifying a refresh token, removes the used refresh token, and issues new auth tokens (throwing `401 Unauthorized` if the user is missing or verification fails).\n* **`resetPassword`** (`services/auth.service.js:60-72`, line `63`): Calls `userService.getUserById(resetPasswordTokenDoc.user)` after verifying a reset-password token, updates the user's password, and deletes their reset-password tokens (throwing `401 Unauthorized` on failure).\n* **`verifyEmail`** (`services/auth.service.js:79-91`, line `82`): Calls `userService.getUserById(verifyEmailTokenDoc.user)` after verifying an email-verification token, deletes their verification tokens, and sets `isEmailVerified` to `true` (throwing `401 Unauthorized` on failure).\n\n### Controller Handlers\n* **`getUser`** (`controllers/user.controller.js:18-24`, line `19`): Calls `userService.getUserById(req.params.userId)` to retrieve and return a single user by route parameter (throwing `404 Not Found` if missing).\n",
+      "cli_duration_seconds": 74.244757754,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 30502,
+        "output_tokens": 3070,
+        "thinking_tokens": 1897,
+        "cache_read_tokens": 96519,
+        "total_tokens": 33572
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 0.715900845,
+          "parameters": {
+            "include_target_code": true,
+            "include_tests": false,
+            "repository_id": 2,
+            "symbol": "getUserById",
+            "workspace_id": 2
+          },
+          "output_length_chars": 516
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.421004106,
+          "parameters": {
+            "file": "services/user.service.js",
+            "line_end": 82,
+            "line_start": 50,
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 835
+        },
+        {
+          "step_index": 5,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.696494711,
+          "parameters": {
+            "include_tests": false,
+            "query": "getUserById",
+            "repository_id": 2,
+            "top_k": 10
+          },
+          "output_length_chars": 3938
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.679310561,
+          "parameters": {
+            "file": "controllers/user.controller.js",
+            "line_end": 100,
+            "line_start": 1,
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1256
+        },
+        {
+          "step_index": 8,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.563670692,
+          "parameters": {
+            "file": "services/auth.service.js",
+            "line_end": 100,
+            "line_start": 1,
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 3022
+        },
+        {
+          "step_index": 10,
+          "tool_name": "read_file",
+          "mcp_tool": null,
+          "duration_seconds": 0.568003115,
+          "parameters": {
+            "Path": "/home/huuhieu/.gemini/antigravity-cli/mcp/source-context/list_files_in_project.json"
+          },
+          "output_length_chars": 18
+        },
+        {
+          "step_index": 12,
+          "tool_name": "call_mcp_tool",
+          "mcp_tool": null,
+          "duration_seconds": 30.4529464,
+          "parameters": {
+            "Arguments": {
+              "include_tests": false,
+              "project_id": "2"
+            },
+            "ServerName": "source-context",
+            "ToolName": "list_files_in_project"
+          },
+          "output_length_chars": 852
+        },
+        {
+          "step_index": 14,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.921661639,
+          "parameters": {
+            "file": "controllers/auth.controller.js",
+            "line_end": 100,
+            "line_start": 1,
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 2005
+        },
+        {
+          "step_index": 15,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.748929124,
+          "parameters": {
+            "file": "services/token.service.js",
+            "line_end": 150,
+            "line_start": 1,
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 3527
+        },
+        {
+          "step_index": 16,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.615048926,
+          "parameters": {
+            "file": "services/email.service.js",
+            "line_end": 100,
+            "line_start": 1,
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1954
+        }
+      ],
+      "tool_call_count": 10,
+      "mcp_tool_call_count": 9,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 78.206
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "node-express-boilerplate",
+    "question_id": "Q2_callees_under_the_hood",
+    "dimension": "D2_Callees",
+    "question_text": "Which internal project-defined functions or classes does the auth service's `resetPassword` directly call, and briefly what does each do?",
+    "metrics": {
+      "conversation_id": "c275f10c-805e-4eff-a147-f892469a648d",
+      "status": "SUCCESS",
+      "response": "`resetPassword` in `services/auth.service.js` (lines 60–72) directly calls the following internal project-defined functions and classes:\n\n1. **`tokenService.verifyToken`** (`services/token.service.js:54-61`)\n   Verifies the JWT with `jwt.verify` and queries `Token.findOne` for a matching, non-blacklisted token document for that user and token type, throwing an error if none is found.\n\n2. **`userService.getUserById`** (`services/user.service.js:36-38`)\n   Retrieves the `User` document by ID via `User.findById(id)`.\n\n3. **`userService.updateUserById`** (`services/user.service.js:55-66`)\n   Looks up the user by ID (throwing a `404 ApiError` if missing), checks email uniqueness if `email` is provided, merges `updateBody` (here `{ password: newPassword }`) onto the user document, and saves it.\n\n4. **`ApiError`** (`utils/ApiError.js:2-11`, `constructor`)\n   Custom `Error` subclass instantiated in the `catch` block (`new ApiError(httpStatus.UNAUTHORIZED, 'Password reset failed')`) to attach an HTTP status code, operational flag, and stack trace.\n\n*(Note: It also calls `Token.deleteMany(...)` on the project-defined `Token` Mongoose model from `models/token.model.js` to remove the user's reset-password tokens, where `deleteMany` is a Mongoose method.)*\n",
+      "cli_duration_seconds": 17.065630839,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 22685,
+        "output_tokens": 1543,
+        "thinking_tokens": 869,
+        "cache_read_tokens": 41240,
+        "total_tokens": 24228
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.3320002899999999,
+          "parameters": {
+            "query": "auth service resetPassword",
+            "repository_id": 2
+          },
+          "output_length_chars": 2905
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 0.521001272,
+          "parameters": {
+            "include_target_code": false,
+            "node_id": "d16bf478-3fb2-4065-84e6-4e81efd5393c",
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 479
+        },
+        {
+          "step_index": 6,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.570259822,
+          "parameters": {
+            "file": "services/auth.service.js",
+            "line_end": 15,
+            "line_start": 1,
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 534
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.689562887,
+          "parameters": {
+            "query": "verifyToken",
+            "repository_id": 2
+          },
+          "output_length_chars": 2667
+        },
+        {
+          "step_index": 8,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.905835598,
+          "parameters": {
+            "query": "getUserById updateUserById",
+            "repository_id": 2
+          },
+          "output_length_chars": 1493
+        }
+      ],
+      "tool_call_count": 5,
+      "mcp_tool_call_count": 5,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 21.596
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "node-express-boilerplate",
+    "question_id": "Q3_semantic_behavior",
+    "dimension": "D3_Semantic",
+    "question_text": "Where is reusable pagination with multi-column sorting and nested populate implemented, and briefly how does it work?",
+    "metrics": {
+      "conversation_id": "26007905-b409-4b39-a721-f8d17e3caa53",
+      "status": "SUCCESS",
+      "response": "Reusable pagination with multi-column sorting and nested populate is implemented as a Mongoose plugin in `paginate` (`models/plugins/paginate.plugin.js:3-68`), which attaches a static `schema.statics.paginate(filter, options)` method to any schema that registers it (for example, `User.paginate(filter, options)` in `queryUsers` at `services/user.service.js:26-29`).\n\n### How it works\n\n1. **Multi-column sorting (`options.sortBy`)**:\n   - Accepts a comma-separated string of `field:(asc|desc)` pairs (e.g. `name:asc,role:desc`).\n   - Splits on `,`, then splits each entry on `:`—prepending `-` when `order === 'desc'`—and joins them with spaces into a Mongoose sort string. Defaults to `'createdAt'` when `options.sortBy` is omitted.\n2. **Pagination (`options.limit`, `options.page`)**:\n   - Parses positive integers for `limit` (default `10`) and `page` (default `1`), and computes `skip = (page - 1) * limit`.\n3. **Nested populate (`options.populate`)**:\n   - Splits `options.populate` on `,` for multiple populate paths.\n   - For each path, splits on `.`, reverses the segments, and reduces them into nested `{ path: b, populate: a }` objects passed sequentially to `docsPromise.populate(...)`.\n4. **Execution & response**:\n   - Runs `this.countDocuments(filter).exec()` and `this.find(filter).sort(sort).skip(skip).limit(limit)` (with any `.populate(...)` calls) concurrently via `Promise.all([countPromise, docsPromise])`.\n   - Returns `{ results, page, limit, totalPages, totalResults }`, where `totalPages = Math.ceil(totalResults / limit)`.\n",
+      "cli_duration_seconds": 11.079500401,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 16391,
+        "output_tokens": 757,
+        "thinking_tokens": 280,
+        "cache_read_tokens": 13942,
+        "total_tokens": 17148
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.980605257,
+          "parameters": {
+            "query": "reusable pagination multi-column sorting nested populate",
+            "repository_id": 2,
+            "top_k": 5
+          },
+          "output_length_chars": 4498
+        }
+      ],
+      "tool_call_count": 1,
+      "mcp_tool_call_count": 1,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 15.712
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "node-express-boilerplate",
+    "question_id": "Q4_call_hierarchy_flow",
+    "dimension": "D4_CallHierarchy",
+    "question_text": "Trace the upstream call hierarchy reaching `generateToken` from every top-level controller handler (excluding tests), including intermediate layers.",
+    "metrics": {
+      "conversation_id": "db37a097-9e11-4cd0-bf33-12f17a1cf622",
+      "status": "SUCCESS",
+      "response": "The upstream call hierarchy reaching `generateToken` (`services/token.service.js:18`) spans five top-level handlers in `controllers/auth.controller.js` across the controller, auth service, and token service layers:\n\n### Call Hierarchy Tree (Top-Down)\n\n1. **`register`** (`controllers/auth.controller.js:5`, `POST /register` in `routes/v1/auth.route.js:8`)\n   - calls `tokenService.generateAuthTokens` (`controllers/auth.controller.js:7`)\n     - `generateAuthTokens` (`services/token.service.js:68`)\n       - calls `generateToken` (`services/token.service.js:70`, `tokenTypes.ACCESS`)\n       - calls `generateToken` (`services/token.service.js:73`, `tokenTypes.REFRESH`)\n\n2. **`login`** (`controllers/auth.controller.js:11`, `POST /login` in `routes/v1/auth.route.js:9`)\n   - calls `tokenService.generateAuthTokens` (`controllers/auth.controller.js:14`)\n     - `generateAuthTokens` (`services/token.service.js:68`)\n       - calls `generateToken` (`services/token.service.js:70`, `tokenTypes.ACCESS`)\n       - calls `generateToken` (`services/token.service.js:73`, `tokenTypes.REFRESH`)\n\n3. **`refreshTokens`** (`controllers/auth.controller.js:23`, `POST /refresh-tokens` in `routes/v1/auth.route.js:11`)\n   - calls `authService.refreshAuth` (`controllers/auth.controller.js:24`)\n     - `refreshAuth` (`services/auth.service.js:40`)\n       - calls `tokenService.generateAuthTokens` (`services/auth.service.js:48`)\n         - `generateAuthTokens` (`services/token.service.js:68`)\n           - calls `generateToken` (`services/token.service.js:70`, `tokenTypes.ACCESS`)\n           - calls `generateToken` (`services/token.service.js:73`, `tokenTypes.REFRESH`)\n\n4. **`forgotPassword`** (`controllers/auth.controller.js:28`, `POST /forgot-password` in `routes/v1/auth.route.js:12`)\n   - calls `tokenService.generateResetPasswordToken` (`controllers/auth.controller.js:29`)\n     - `generateResetPasswordToken` (`services/token.service.js:93`)\n       - calls `generateToken` (`services/token.service.js:99`, `tokenTypes.RESET_PASSWORD`)\n\n5. **`sendVerificationEmail`** (`controllers/auth.controller.js:39`, `POST /send-verification-email` in `routes/v1/auth.route.js:14`)\n   - calls `tokenService.generateVerifyEmailToken` (`controllers/auth.controller.js:40`)\n     - `generateVerifyEmailToken` (`services/token.service.js:109`)\n       - calls `generateToken` (`services/token.service.js:111`, `tokenTypes.VERIFY_EMAIL`)\n\n*(The remaining handlers in `controllers/auth.controller.js`—`logout`, `resetPassword`, and `verifyEmail`—and all handlers in `controllers/user.controller.js` do not reach `generateToken`.)*\n",
+      "cli_duration_seconds": 37.640338993,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 37301,
+        "output_tokens": 3349,
+        "thinking_tokens": 1708,
+        "cache_read_tokens": 131523,
+        "total_tokens": 40650
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.519755738,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "repository_id": 2,
+            "symbol": "generateToken",
+            "workspace_id": 2
+          },
+          "output_length_chars": 733
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 1.068472544,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "node_id": "9712f74a-0c4e-476f-ae4e-73934d983d02",
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 207
+        },
+        {
+          "step_index": 5,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.820297488,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "node_id": "ab9702d6-f49d-4f4e-8861-acf9afdf4c93",
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 224
+        },
+        {
+          "step_index": 6,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.580382827,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "node_id": "fe7e0214-5cca-486f-8418-8fd65cd8f2ed",
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 220
+        },
+        {
+          "step_index": 8,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.775772282,
+          "parameters": {
+            "include_tests": false,
+            "query": "generateAuthTokens generateResetPasswordToken generateVerifyEmailToken",
+            "repository_id": 2,
+            "top_k": 15
+          },
+          "output_length_chars": 7503
+        },
+        {
+          "step_index": 10,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.4729869820000001,
+          "parameters": {
+            "include_tests": false,
+            "query": "tokenService.generateAuthTokens tokenService.generateResetPasswordToken tokenService.generateVerifyEmailToken",
+            "repository_id": 2,
+            "top_k": 15
+          },
+          "output_length_chars": 7702
+        },
+        {
+          "step_index": 11,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.5531116040000001,
+          "parameters": {
+            "include_tests": false,
+            "query": "authController register login refreshTokens forgotPassword sendVerificationEmail",
+            "repository_id": 2,
+            "top_k": 15
+          },
+          "output_length_chars": 7903
+        },
+        {
+          "step_index": 12,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.466014337,
+          "parameters": {
+            "file": "controllers/auth.controller.js",
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 2006
+        },
+        {
+          "step_index": 16,
+          "tool_name": "call_mcp_tool",
+          "mcp_tool": null,
+          "duration_seconds": 0.549334338,
+          "parameters": {
+            "Arguments": {
+              "project_id": "2"
+            },
+            "ServerName": "source-context",
+            "ToolName": "list_files_in_project"
+          },
+          "output_length_chars": 852
+        },
+        {
+          "step_index": 18,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.763285674,
+          "parameters": {
+            "file": "controllers/user.controller.js",
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1257
+        },
+        {
+          "step_index": 19,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.659673595,
+          "parameters": {
+            "file": "routes/v1/auth.route.js",
+            "repository_id": 2,
+            "workspace_id": 2
+          },
+          "output_length_chars": 8203
+        }
+      ],
+      "tool_call_count": 11,
+      "mcp_tool_call_count": 11,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 41.122
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "uptime-kuma",
+    "question_id": "Q1_callers_impact",
+    "dimension": "D1_Callers",
+    "question_text": "Which production handlers or classes directly call `UptimeCalculator.getUptimeCalculator` (excluding tests), and briefly what does each use it for?",
+    "metrics": {
+      "conversation_id": "143b8972-8fa1-4307-b619-2e82e786c135",
+      "status": "SUCCESS",
+      "response": "The following production classes and handlers directly call `UptimeCalculator.getUptimeCalculator` (excluding tests):\n\n1. **`Monitor` (`model/monitor.js`) — `start()` / `beat()`**\n   - Calls `UptimeCalculator.getUptimeCalculator(this.id)` on each monitor heartbeat to record the new beat (`uptimeCalculator.update(bean.status, parseFloat(bean.ping))`) and set `bean.end_time` from the returned `dayjs` timestamp.\n\n2. **`routers/api-router.js`**\n   - **`ALL /api/push/:pushToken`**: Calls `UptimeCalculator.getUptimeCalculator(monitor.id)` when a push heartbeat is accepted, updating uptime stats (`uptimeCalculator.update(...)`) and setting `bean.end_time`.\n   - **`GET /api/badge/:id/uptime/:duration?`**: Calls `UptimeCalculator.getUptimeCalculator(requestedMonitorId)`, ensures history is loaded (`ensureHistoryLoaded()`), and reads `getDataByDuration(requestedDuration).uptime` to render the SVG uptime badge.\n   - **`GET /api/badge/:id/ping/:duration?`**: Calls `UptimeCalculator.getUptimeCalculator(requestedMonitorId)`, ensures history is loaded, and reads `getDataByDuration(requestedDuration).avgPing` to render the SVG ping badge.\n   - **`GET /api/badge/:id/avg-response/:duration?`**: Calls `UptimeCalculator.getUptimeCalculator(requestedMonitorId)`, ensures history is loaded, and reads `getDataByDuration(`${requestedDuration}h`).avgPing` to render the SVG average-response badge.\n\n3. **`routers/status-page-router.js`**\n   - **`GET /api/status-page/heartbeat/:slug`**: Calls `UptimeCalculator.getUptimeCalculator(monitorID)` for each public monitor on the status page, ensures history is loaded (`ensureHistoryLoaded()`), and reads `get24Hour().uptime` to populate `uptimeList[\\`${monitorID}_24\\`]`.\n\n4. **`chartSocketHandler` (`socket-handlers/chart-socket-handler.js`)**\n   - **`getMonitorChartData` socket event**: Calls `UptimeCalculator.getUptimeCalculator(monitorID)`, ensures history is loaded (`ensureHistoryLoaded()`), and calls `getDataArray(...)` (by `\"minute\"`, `\"hour\"`, or `\"day\"` depending on `period`) to return chart series data to the client.\n\n*(Note: `Database.migrateAggregateTable` in `database.js` imports `UptimeCalculator`, but instantiates `new UptimeCalculator()` directly in migration mode rather than calling `getUptimeCalculator`.)*\n",
+      "cli_duration_seconds": 90.867287674,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 76598,
+        "output_tokens": 6927,
+        "thinking_tokens": 3671,
+        "cache_read_tokens": 538431,
+        "total_tokens": 83525
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 0.632168274,
+          "parameters": {
+            "include_tests": false,
+            "repository_id": 3,
+            "symbol": "getUptimeCalculator",
+            "workspace_id": 2
+          },
+          "output_length_chars": 537
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.545057881,
+          "parameters": {
+            "include_tests": false,
+            "query": "UptimeCalculator.getUptimeCalculator",
+            "repository_id": 3,
+            "top_k": 15
+          },
+          "output_length_chars": 10239
+        },
+        {
+          "step_index": 6,
+          "tool_name": "run_command",
+          "mcp_tool": null,
+          "duration_seconds": 0.505506816,
+          "parameters": {
+            "CommandLine": "rg -n \"^[0-9]+\\.|getUptimeCalculator\" /home/huuhieu/.gemini/antigravity-cli/brain/143b8972-8fa1-4307-b619-2e82e786c135/.system_generated/steps/4/output.txt"
+          },
+          "output_length_chars": 2010
+        },
+        {
+          "step_index": 8,
+          "tool_name": "read_file",
+          "mcp_tool": null,
+          "duration_seconds": 0.454727166,
+          "parameters": {
+            "Path": "/home/huuhieu/.gemini/antigravity-cli/mcp/source-context/list_files_in_project.json"
+          },
+          "output_length_chars": 18
+        },
+        {
+          "step_index": 10,
+          "tool_name": "call_mcp_tool",
+          "mcp_tool": null,
+          "duration_seconds": 0.868641062,
+          "parameters": {
+            "Arguments": {
+              "include_tests": false,
+              "project_id": "3"
+            },
+            "ServerName": "source-context",
+            "ToolName": "list_files_in_project"
+          },
+          "output_length_chars": 7505
+        },
+        {
+          "step_index": 11,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.015293859,
+          "parameters": {
+            "include_tests": false,
+            "query": "uptimeCalculator getData getDataByDuration get24Hour",
+            "repository_id": 3,
+            "top_k": 15
+          },
+          "output_length_chars": 10239
+        },
+        {
+          "step_index": 13,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.569087902,
+          "parameters": {
+            "include_tests": false,
+            "query": "require(\"./uptime-calculator\") require(\"../uptime-calculator\") import UptimeCalculator",
+            "repository_id": 3,
+            "top_k": 15
+          },
+          "output_length_chars": 10240
+        },
+        {
+          "step_index": 15,
+          "tool_name": "run_command",
+          "mcp_tool": null,
+          "duration_seconds": 2.906216724,
+          "parameters": {
+            "CommandLine": "rg -n \"getUptimeCalculator|UptimeCalculator\" /home/huuhieu/.gemini/antigravity-cli/brain/143b8972-8fa1-4307-b619-2e82e786c135/.system_generated/steps/11/output.txt /home/huuhieu/.gemini/antigravity-cli/brain/143b8972-8fa1-4307-b619-2e82e786c135/.system_generated/steps/13/output.txt | head -n 40"
+          },
+          "output_length_chars": 3283
+        },
+        {
+          "step_index": 17,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.523387845,
+          "parameters": {
+            "file": "routers/api-router.js",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 2204
+        },
+        {
+          "step_index": 18,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.346365333,
+          "parameters": {
+            "file": "socket-handlers/chart-socket-handler.js",
+            "line_end": 100,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1253
+        },
+        {
+          "step_index": 19,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.154779666,
+          "parameters": {
+            "file": "routers/status-page-router.js",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1884
+        },
+        {
+          "step_index": 20,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.967511567,
+          "parameters": {
+            "file": "model/monitor.js",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1534
+        },
+        {
+          "step_index": 21,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.804004099,
+          "parameters": {
+            "file": "stats-refresh.ts",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1285
+        },
+        {
+          "step_index": 22,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.662883912,
+          "parameters": {
+            "file": "routers/mcp-router.ts",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1611
+        },
+        {
+          "step_index": 24,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.376168178,
+          "parameters": {
+            "file": "routers/status-page-router.js",
+            "line_end": 300,
+            "line_start": 51,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 6616
+        },
+        {
+          "step_index": 25,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.751561143,
+          "parameters": {
+            "include_tests": false,
+            "query": "getUptimeCalculator badge svg uptime api-router",
+            "repository_id": 3,
+            "top_k": 10
+          },
+          "output_length_chars": 10240
+        },
+        {
+          "step_index": 27,
+          "tool_name": "mcp_source-context_get_file_structure",
+          "mcp_tool": null,
+          "duration_seconds": 17.538649921,
+          "parameters": {
+            "file": "routers/api-router.js",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1419
+        },
+        {
+          "step_index": 29,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.817485658,
+          "parameters": {
+            "file": "routers/api-router.js",
+            "line_end": 700,
+            "line_start": 347,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 10239
+        },
+        {
+          "step_index": 30,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.693372607,
+          "parameters": {
+            "file": "routers/api-router.js",
+            "line_end": 1100,
+            "line_start": 701,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 10239
+        },
+        {
+          "step_index": 32,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.8867911830000001,
+          "parameters": {
+            "file": "routers/api-router.js",
+            "line_end": 570,
+            "line_start": 450,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 4603
+        },
+        {
+          "step_index": 33,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.7506341330000001,
+          "parameters": {
+            "file": "model/status_page.js",
+            "line_end": 40,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1217
+        },
+        {
+          "step_index": 34,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.521576509,
+          "parameters": {
+            "file": "compact-monitor.ts",
+            "line_end": 40,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1079
+        },
+        {
+          "step_index": 35,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.386449515,
+          "parameters": {
+            "file": "jobs/clear-old-data.js",
+            "line_end": 40,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1400
+        },
+        {
+          "step_index": 36,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.225395148,
+          "parameters": {
+            "file": "prometheus.js",
+            "line_end": 40,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1095
+        },
+        {
+          "step_index": 37,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.016715837,
+          "parameters": {
+            "file": "socket-handlers/general-socket-handler.js",
+            "line_end": 40,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1097
+        },
+        {
+          "step_index": 38,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.862859651,
+          "parameters": {
+            "file": "socket-handlers/status-page-socket-handler.js",
+            "line_end": 40,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1300
+        },
+        {
+          "step_index": 40,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.049565691,
+          "parameters": {
+            "file": "model/monitor.js",
+            "line_end": 100,
+            "line_start": 51,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1696
+        },
+        {
+          "step_index": 41,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.964080262,
+          "parameters": {
+            "file": "database.js",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1377
+        },
+        {
+          "step_index": 42,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.795827726,
+          "parameters": {
+            "file": "server.js",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1551
+        },
+        {
+          "step_index": 43,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.68698369,
+          "parameters": {
+            "file": "client.js",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1591
+        },
+        {
+          "step_index": 45,
+          "tool_name": "mcp_source-context_get_file_structure",
+          "mcp_tool": null,
+          "duration_seconds": 0.497090258,
+          "parameters": {
+            "file": "database.js",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 3326
+        },
+        {
+          "step_index": 46,
+          "tool_name": "mcp_source-context_get_file_structure",
+          "mcp_tool": null,
+          "duration_seconds": 0.772796357,
+          "parameters": {
+            "file": "model/monitor.js",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 6844
+        },
+        {
+          "step_index": 48,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.708539069,
+          "parameters": {
+            "file": "database.js",
+            "line_end": 1058,
+            "line_start": 931,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 5080
+        },
+        {
+          "step_index": 49,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.629125956,
+          "parameters": {
+            "file": "model/monitor.js",
+            "line_end": 1430,
+            "line_start": 1408,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 959
+        },
+        {
+          "step_index": 51,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.894910325,
+          "parameters": {
+            "file": "uptime-kuma-server.ts",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1463
+        },
+        {
+          "step_index": 52,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.75063732,
+          "parameters": {
+            "file": "jobs.js",
+            "line_end": 50,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1189
+        }
+      ],
+      "tool_call_count": 36,
+      "mcp_tool_call_count": 33,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 95.268
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "uptime-kuma",
+    "question_id": "Q2_callees_under_the_hood",
+    "dimension": "D2_Callees",
+    "question_text": "Which internal project-defined functions or methods does `createBetterAuthRouter` directly invoke, and briefly what does each do?",
+    "metrics": {
+      "conversation_id": "4e62b582-42da-461b-bcac-4db9cd597c4d",
+      "status": "SUCCESS",
+      "response": "`createBetterAuthRouter` (`routers/better-auth-router.ts:22-80`) directly invokes the following internal project-defined functions and methods:\n\n1. **`allowDevOrigin(req, res)`** (`util.ts:530-534`)\n   - Invoked in both `/api/auth/*` and `POST /api/setup`. Calls `allowOrigin(req, res)` to allow cross-origin requests only when `process.env.NODE_ENV === \"development\"`.\n\n2. **`shouldSecureCookies(req)`** (`util.ts:557-578`)\n   - Invoked in `/api/auth/*`. Checks whether the request arrived over HTTPS (via `req.secure`, `origin`, `referer`, or `x-forwarded-proto`) to decide if response cookies should be marked `Secure`.\n\n3. **`secureResponseCookies(res)`** (`util.ts:584-595`)\n   - Invoked in `/api/auth/*` when `shouldSecureCookies(req)` is true. Wraps `res.setHeader` so any `set-cookie` header lacking a `Secure` flag has `; Secure` appended.\n\n4. **`Settings.get(\"trustProxy\")`** (`settings.js:27-61`)\n   - Invoked in `/api/auth/*`. Retrieves (and caches for 60 seconds) a setting value by key from the `setting` database table, parsing JSON if applicable. Used here to overwrite `req.headers[\"x-forwarded-for\"]` with `req.socket.remoteAddress` when `trustProxy` is falsy.\n\n5. **`auth()`** (`better-auth.ts:54-61`)\n   - Invoked in `/api/auth/*` (passed to `toNodeHandler(...)`). Lazily initializes (via `createAuthInstance()`) and returns the singleton Better Auth instance.\n\n6. **`needSetup()`** (`routers/better-auth-router.ts:171-189`)\n   - Invoked in `POST /api/setup`. Starts an unref'd 10-minute setup expiration timer if one isn't running, returns `false` if setup has expired, and otherwise returns `!(await hasUser(true))` to check whether initial setup is still needed.\n\n7. **`createFirstAdmin(username, password)`** (`routers/better-auth-router.ts:136-166`)\n   - Invoked in `POST /api/setup`. Verifies no user exists yet, creates the initial `\"admin\"` user via `auth().api.createUser(...)` (cleaning up partial records with `removePartialFirstAdmin` on error), marks `_hasUser = true`, and returns the user.\n\n8. **`generalErrorResponse(res, e)`** (`util.ts:1001-1022`)\n   - Invoked in the `catch` block of `POST /api/setup`. Sends an HTTP `400` JSON response (`{ ok: false, msg }`), formatting `ZodError` issues, `Error.message`, or `\"Unknown error\"`.\n\n9. **`log.error(...)` / `log.debug(...)`** (imported from `../../src/util`)\n   - Invoked in `POST /api/setup` to log setup expiration/errors and debug output when the first admin user is created.\n",
+      "cli_duration_seconds": 26.408265318,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 25491,
+        "output_tokens": 2437,
+        "thinking_tokens": 1430,
+        "cache_read_tokens": 64191,
+        "total_tokens": 27928
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_callees",
+          "mcp_tool": null,
+          "duration_seconds": 0.59235741,
+          "parameters": {
+            "include_target_code": true,
+            "repository_id": 3,
+            "symbol": "createBetterAuthRouter",
+            "workspace_id": 2
+          },
+          "output_length_chars": 5983
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.71006848,
+          "parameters": {
+            "file": "routers/better-auth-router.ts",
+            "line_end": 25,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 894
+        },
+        {
+          "step_index": 6,
+          "tool_name": "mcp_source-context_get_file_structure",
+          "mcp_tool": null,
+          "duration_seconds": 1.297220586,
+          "parameters": {
+            "file": "settings.ts",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 6634
+        },
+        {
+          "step_index": 8,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.241952543,
+          "parameters": {
+            "file": "settings.js",
+            "line_end": 61,
+            "line_start": 27,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1107
+        }
+      ],
+      "tool_call_count": 4,
+      "mcp_tool_call_count": 4,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 33.83
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "uptime-kuma",
+    "question_id": "Q3_semantic_behavior",
+    "dimension": "D3_Semantic",
+    "question_text": "Where is sandboxed evaluation of user-supplied JSON query expressions implemented, and briefly how does it isolate execution and enforce resource guardrails?",
+    "metrics": {
+      "conversation_id": "68aca24f-f2a1-42c2-b333-c4e2750a14ea",
+      "status": "SUCCESS",
+      "response": "Sandboxed evaluation of user-supplied JSON query expressions is implemented in `jsonata-sandbox.js`:\n\n- **`jsonataSandbox(expression, data)`** (`jsonata-sandbox.js:40-53`): Core sandboxed evaluator.\n- **`getSandboxScripts()`** (`jsonata-sandbox.js:15-32`): Lazily compiles the `vm.Script` wrappers for loading `jsonata` and running evaluations.\n- **`evaluateJsonQuery(data, jsonPath, jsonPathOperator, expectedValue)`** (`jsonata-sandbox.js:64-143`): Parses input data, runs the user's `jsonPath` through `jsonataSandbox`, validates that the result is a primitive, and evaluates the comparison operator via `jsonataSandbox`. (Other callers like `checkJsonQuery` in `monitor-types/mqtt.js:77-87` also invoke `jsonataSandbox` directly.)\n\n### How It Isolates Execution\n- **Isolated `node:vm` context**: Each `jsonataSandbox` call creates a fresh null-prototype context with dynamic code generation disabled:\n  ```js\n  vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } })\n  ```\n- **In-context library loading**: The `jsonata` package source (`require.resolve(\"jsonata\")`) is compiled into a `vm.Script` and executed inside the VM context (with a local `module`/`exports` stub) so expressions cannot reach host-realm `Function` or host objects.\n- **JSON-only boundary**: Input `data` is serialized with `JSON.stringify` (defaulting `undefined` to `null`) and `JSON.parse`d inside the VM. Results and errors are serialized back with `JSON.stringify` (`{ ok: true, defined, value }` or `{ ok: false, message }`) and parsed on the host—no live objects cross the context boundary.\n\n### How It Enforces Resource Guardrails\n- `getSandboxScripts()` embeds `JSONATA_GUARDRAILS` (`jsonata-sandbox.js:6`) into the `jsonata(expression, ...)` call inside the VM:\n  ```js\n  const JSONATA_GUARDRAILS = { timeout: 1000, stack: 500, sequence: 10000 };\n  ```\n  This enforces JSONata's built-in limits on execution time (`timeout: 1000`), call/recursion depth (`stack: 500`), and sequence size (`sequence: 10000`).\n",
+      "cli_duration_seconds": 13.818183743,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 19910,
+        "output_tokens": 1645,
+        "thinking_tokens": 941,
+        "cache_read_tokens": 29376,
+        "total_tokens": 21555
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.043595748,
+          "parameters": {
+            "query": "sandboxed evaluation of user-supplied JSON query expressions isolate execution resource guardrails",
+            "repository_id": 3,
+            "top_k": 8
+          },
+          "output_length_chars": 9710
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.234379685,
+          "parameters": {
+            "file": "jsonata-sandbox.js",
+            "line_end": 40,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1827
+        }
+      ],
+      "tool_call_count": 2,
+      "mcp_tool_call_count": 2,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 16.887
+    }
+  },
+  {
+    "condition": "antigravity_mcp",
+    "model": "Gemini 4 Hydrogen (Medium)",
+    "repo_id": "uptime-kuma",
+    "question_id": "Q4_call_hierarchy_flow",
+    "dimension": "D4_CallHierarchy",
+    "question_text": "Trace the upstream call hierarchy reaching `StatusPage.getStatusPageData` from every top-level production entrypoint (excluding tests), including intermediate layers.",
+    "metrics": {
+      "conversation_id": "4d917622-898a-40ce-b439-b2f5d5d9507b",
+      "status": "SUCCESS",
+      "response": "The upstream production call hierarchy reaching `StatusPage.getStatusPageData` (`model/status_page.js:317-348`) has three branches—one direct API route and two multi-hop rendering paths (HTML and RSS):\n\n```text\nStatusPage.getStatusPageData (model/status_page.js:317-348)\n├── [Direct] GET /api/status-page/:slug (routers/status-page-router.js:39-59, line 52)\n│   └── mounted on app at / (server.js:368-369)\n│\n├── StatusPage.renderHTML (model/status_page.js:160-215, line 201)\n│   └── StatusPage.handleStatusPageResponse (model/status_page.js:57-71, line 66)\n│       ├── GET / (server.js:259-281, line 274; when hostname in StatusPage.domainMappingList)\n│       ├── GET /status/:slug (routers/status-page-router.js:16-20, line 19; mounted at server.js:368-369)\n│       ├── GET /status (routers/status-page-router.js:28-31, line 30; slug=\"default\", mounted at server.js:368-369)\n│       └── GET /status-page (routers/status-page-router.js:33-36, line 35; slug=\"default\", mounted at server.js:368-369)\n│\n└── StatusPage.getRSSPageData (model/status_page.js:280-310, line 281)\n    └── StatusPage.renderRSS (model/status_page.js:79-120, line 80)\n        └── StatusPage.handleStatusPageRSSResponse (model/status_page.js:38-48, line 44)\n            └── GET /status/:slug/rss (routers/status-page-router.js:22-26, line 25; mounted at server.js:368-369)\n```\n\n### Summary of Entrypoints and Intermediate Layers\n\n1. **JSON API Endpoint**\n   - **`GET /api/status-page/:slug`** (`routers/status-page-router.js:39-59`, cached 5 minutes): Looks up the `status_page` record by lowercase `slug` and calls `StatusPage.getStatusPageData(statusPage)` directly at line 52.\n\n2. **HTML Status Page Rendering**\n   - **Entrypoints**:\n     - **`GET /`** (`server.js:259-281`): Resolves `hostname` (honoring `x-forwarded-host` if `trustProxy` is enabled) and, if `hostname` is in `StatusPage.domainMappingList`, calls `StatusPage.handleStatusPageResponse(response, server.indexHTML, slug)` (line 274).\n     - **`GET /status/:slug`** (`routers/status-page-router.js:16-20`, cached 5 minutes): Lowercases `slug` and calls `StatusPage.handleStatusPageResponse` (line 19).\n     - **`GET /status`** (`routers/status-page-router.js:28-31`, cached 5 minutes) & **`GET /status-page`** (`routers/status-page-router.js:33-36`, cached 5 minutes): Default `slug = \"default\"` and call `StatusPage.handleStatusPageResponse` (lines 30 and 35).\n   - **Intermediate layers**:\n     - `StatusPage.handleStatusPageResponse` (`model/status_page.js:57-71`) -> maps `\"index.html\"` to `\"default\"`, fetches the `status_page` row, and calls `StatusPage.renderHTML(indexHTML, statusPage)` (line 66).\n     - `StatusPage.renderHTML` (`model/status_page.js:160-215`) -> calls `StatusPage.getStatusPageData(statusPage)` (line 201) to serialize `window.preloadData` into `<script id=\"preload-data\">`.\n\n3. **RSS Feed Rendering**\n   - **Entrypoint**: **`GET /status/:slug/rss`** (`routers/status-page-router.js:22-26`, cached 5 minutes) -> lowercases `slug` and calls `StatusPage.handleStatusPageRSSResponse(response, slug, request)` (line 25).\n   - **Intermediate layers**:\n     - `StatusPage.handleStatusPageRSSResponse` (`model/status_page.js:38-48`) -> fetches the `status_page` row, builds `feedUrl` via `StatusPage.buildRSSUrl`, and calls `StatusPage.renderRSS(statusPage, feedUrl)` (line 44).\n     - `StatusPage.renderRSS` (`model/status_page.js:79-120`) -> calls `StatusPage.getRSSPageData(statusPage)` (line 80).\n     - `StatusPage.getRSSPageData` (`model/status_page.js:280-310`) -> calls `StatusPage.getStatusPageData(statusPage)` (line 281) to obtain `incidents` and `publicGroupList`.\n",
+      "cli_duration_seconds": 53.410884613,
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 52318,
+        "output_tokens": 7103,
+        "thinking_tokens": 4098,
+        "cache_read_tokens": 282421,
+        "total_tokens": 59421
+      },
+      "tool_calls": [
+        {
+          "step_index": 2,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.578858019,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "repository_id": 3,
+            "symbol": "StatusPage.getStatusPageData",
+            "workspace_id": 2
+          },
+          "output_length_chars": 218
+        },
+        {
+          "step_index": 4,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.742071701,
+          "parameters": {
+            "include_tests": false,
+            "query": "getStatusPageData",
+            "repository_id": 3,
+            "top_k": 10
+          },
+          "output_length_chars": 10238
+        },
+        {
+          "step_index": 5,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.672686335,
+          "parameters": {
+            "file": "model/status_page.js",
+            "line_end": 360,
+            "line_start": 305,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1767
+        },
+        {
+          "step_index": 7,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 1.109853966,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "node_id": "8b0d7cc8-6507-4ace-922f-1315979f3dca",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 212
+        },
+        {
+          "step_index": 8,
+          "tool_name": "mcp_source-context_get_call_hierarchy",
+          "mcp_tool": null,
+          "duration_seconds": 0.863856458,
+          "parameters": {
+            "depth": 5,
+            "direction": "incoming",
+            "include_tests": false,
+            "max_nodes": 50,
+            "node_id": "8ffbc45f-6665-40dc-bb77-e4b2f6d1b76f",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 220
+        },
+        {
+          "step_index": 9,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.046803666,
+          "parameters": {
+            "include_tests": false,
+            "query": "StatusPage.getStatusPageData route handler endpoint",
+            "repository_id": 3,
+            "top_k": 10
+          },
+          "output_length_chars": 10238
+        },
+        {
+          "step_index": 11,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 1.101630285,
+          "parameters": {
+            "include_target_code": false,
+            "include_tests": false,
+            "node_id": "f61540ed-c5c2-4caa-ab21-bd42e45ac367",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 142
+        },
+        {
+          "step_index": 12,
+          "tool_name": "mcp_source-context_get_callers",
+          "mcp_tool": null,
+          "duration_seconds": 0.852301677,
+          "parameters": {
+            "include_target_code": false,
+            "include_tests": false,
+            "node_id": "2913f53f-428f-4aa4-8be6-33307b775fd9",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 145
+        },
+        {
+          "step_index": 13,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.925078586,
+          "parameters": {
+            "include_tests": false,
+            "query": "/api/status-page/ getStatusPageData handleStatusPageResponse",
+            "repository_id": 3,
+            "top_k": 10
+          },
+          "output_length_chars": 10238
+        },
+        {
+          "step_index": 15,
+          "tool_name": "read_file",
+          "mcp_tool": null,
+          "duration_seconds": 0.624182663,
+          "parameters": {
+            "Path": "/home/huuhieu/.gemini/antigravity-cli/mcp/source-context/list_files_in_project.json"
+          },
+          "output_length_chars": 18
+        },
+        {
+          "step_index": 16,
+          "tool_name": "read_file",
+          "mcp_tool": null,
+          "duration_seconds": 0.51070799,
+          "parameters": {
+            "Path": "/home/huuhieu/.gemini/antigravity-cli/mcp/source-context/list_api_endpoints_in_project.json"
+          },
+          "output_length_chars": 18
+        },
+        {
+          "step_index": 17,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 0.661943461,
+          "parameters": {
+            "include_tests": false,
+            "query": "express router get status page slug rss",
+            "repository_id": 3,
+            "top_k": 10
+          },
+          "output_length_chars": 10238
+        },
+        {
+          "step_index": 19,
+          "tool_name": "call_mcp_tool",
+          "mcp_tool": null,
+          "duration_seconds": 0.881171113,
+          "parameters": {
+            "Arguments": {
+              "include_tests": false,
+              "project_id": "3"
+            },
+            "ServerName": "source-context",
+            "ToolName": "list_api_endpoints_in_project"
+          },
+          "output_length_chars": 7053
+        },
+        {
+          "step_index": 20,
+          "tool_name": "call_mcp_tool",
+          "mcp_tool": null,
+          "duration_seconds": 0.791414703,
+          "parameters": {
+            "Arguments": {
+              "include_tests": false,
+              "path_prefix": "routers",
+              "project_id": "3"
+            },
+            "ServerName": "source-context",
+            "ToolName": "list_files_in_project"
+          },
+          "output_length_chars": 114
+        },
+        {
+          "step_index": 21,
+          "tool_name": "call_mcp_tool",
+          "mcp_tool": null,
+          "duration_seconds": 0.716641445,
+          "parameters": {
+            "Arguments": {
+              "include_tests": false,
+              "path_prefix": "server",
+              "project_id": "3"
+            },
+            "ServerName": "source-context",
+            "ToolName": "list_files_in_project"
+          },
+          "output_length_chars": 112
+        },
+        {
+          "step_index": 23,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.217472359,
+          "parameters": {
+            "file": "routers/status-page-router.js",
+            "line_end": 65,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 2303
+        },
+        {
+          "step_index": 24,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.375208508,
+          "parameters": {
+            "include_tests": false,
+            "query": "handleStatusPageResponse handleStatusPageRSSResponse renderHTML renderRSS",
+            "repository_id": 3,
+            "top_k": 10
+          },
+          "output_length_chars": 10233
+        },
+        {
+          "step_index": 25,
+          "tool_name": "mcp_source-context_search_in_repository",
+          "mcp_tool": null,
+          "duration_seconds": 1.54121719,
+          "parameters": {
+            "include_tests": false,
+            "query": "statusPageSocketHandler getStatusPageData socket",
+            "repository_id": 3,
+            "top_k": 10
+          },
+          "output_length_chars": 7967
+        },
+        {
+          "step_index": 27,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.037662745,
+          "parameters": {
+            "file": "server.js",
+            "line_end": 380,
+            "line_start": 250,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 4124
+        },
+        {
+          "step_index": 28,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.841215019,
+          "parameters": {
+            "file": "routers/status-page-router.js",
+            "line_end": 220,
+            "line_start": 65,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 4710
+        },
+        {
+          "step_index": 30,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 1.27377405,
+          "parameters": {
+            "file": "server.js",
+            "line_end": 415,
+            "line_start": 375,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1434
+        },
+        {
+          "step_index": 31,
+          "tool_name": "mcp_source-context_get_file_structure",
+          "mcp_tool": null,
+          "duration_seconds": 1.25496532,
+          "parameters": {
+            "file": "routers/mcp-router.ts",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 354
+        },
+        {
+          "step_index": 32,
+          "tool_name": "mcp_source-context_get_file_structure",
+          "mcp_tool": null,
+          "duration_seconds": 1.101946531,
+          "parameters": {
+            "file": "socket-handlers/status-page-socket-handler.js",
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 289
+        },
+        {
+          "step_index": 34,
+          "tool_name": "mcp_source-context_get_file_content",
+          "mcp_tool": null,
+          "duration_seconds": 0.645568835,
+          "parameters": {
+            "file": "model/status_page.js",
+            "line_end": 38,
+            "line_start": 1,
+            "repository_id": 3,
+            "workspace_id": 2
+          },
+          "output_length_chars": 1137
+        }
+      ],
+      "tool_call_count": 24,
+      "mcp_tool_call_count": 22,
+      "has_mcp_in_init": true,
+      "wall_clock_seconds": 56.641
     }
   }
 ]

@@ -10,16 +10,14 @@ from source_context_mcp.server.formatting import to_compact_json
 def register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(
-        description="List, in ONE call, everything the current user can access as a tree: workspaces -> "
-        "repositories (git_url + branch_name) -> projects (root directory + language), with IDs. "
-        "Each repository is ONE tracked branch of a GitHub repository, so the same git_url appears once per "
-        "tracked branch. Call it at the start to resolve the workspace_id, repository_id and project_id you need: "
-        "match the local checkout (`git remote get-url origin`, `git branch --show-current`) against git_url and "
-        "branch_name, or use the names the user gives. If several repositories match, ask the user. "
-        "Call it once and reuse the IDs; pass workspace_id to shrink the result.",
+        description=(
+            "List, in ONE call, all accessible workspaces -> repositories (git_url + branch_name) -> "
+            "projects (root directory + language) with their IDs. Call once at the start to resolve "
+            "workspace_id, repository_id, and project_id, then reuse them; pass workspace_id to narrow the result."
+        ),
         structured_output=False,
     )
-    async def list_resources(
+    async def list_workspaces(
         client: ApiClientDep,
         workspace_id: Annotated[
             int | None,

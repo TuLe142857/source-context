@@ -105,12 +105,11 @@ def build_prompt(question_text: str, condition: dict[str, Any], repo: dict[str, 
 
     if condition.get("use_mcp") and "mcp_context" in repo:
         ctx = repo["mcp_context"]
-        repo_path = repo.get("path", "")
         parts.append(
-            f"\n[MCP Context: repository_id={ctx.get('repository_id')}, "
-            f"branch='{ctx.get('branch')}', "
-            f"workspace_id={ctx.get('workspace_id')}, "
-            f"repo_path='{repo_path}']"
+            f"\n[MCP Context: workspace_id={ctx.get('workspace_id')}, "
+            f"repository_id={ctx.get('repository_id')}, "
+            f"project_id={ctx.get('project_id')}, "
+            f"branch='{ctx.get('branch')}']"
         )
     return "\n".join(parts)
 

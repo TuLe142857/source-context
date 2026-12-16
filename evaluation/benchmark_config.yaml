@@ -1,6 +1,6 @@
 settings:
   agy_binary: "agy"
-  model: "Gemini 4 Carbon (Medium)"
+  model: "Gemini 4 Hydrogen (Medium)"
   mcp_server_name: "source-context"
   output_dir: "./eval_results"
   timeout_seconds: 300
@@ -20,26 +20,24 @@ conditions:
     system_hint: >-
       Use source-context MCP tools directly and minimize redundant calls:
       1. Concept/behavior discovery: start with `search_in_repository` (or `search_in_workspace`).
-      2. Direct callers/callees: use `get_callers` / `get_callees` (pass `include_target_code=False` if target code is already known).
-      3. Multi-level call chains: use `get_call_hierarchy` (already excludes tests and includes `call=[...]` lines and `api=...` routes); trust its tree without re-calling `get_callers` on every hop.
-      4. Use `get_file_content` with `line_start`/`line_end` only for missing module-level definitions.
+      2. Direct callers/callees: use `get_callers` / `get_callees` (they already include decorators, 1-based lines, and route tags; pass `include_target_code=False` if target code is already known).
+      3. Multi-level call chains: use `get_call_hierarchy` (already excludes tests and includes `call=[...]` lines and `api=...` routes); trust its tree without re-calling `get_callers` on every hop or hunting global router mount prefixes unless asked.
+      4. Use `get_file_content` with `line_start`/`line_end` only when specific unreturned lines are genuinely required.
 
 repositories:
   - id: full-stack-fastapi-template
     path: /home/huuhieu/projects/eval_repo_set/full-stack-fastapi-template/backend
     mcp_context:
       workspace_id: 1
-      project_id: 2
+      project_id: 1
       repository_id: 1
       branch: master
     questions:
       - q_id: Q1_callers_impact
         dimension: D1_Callers
         text: >-
-          If we change the signature or return type of `get_user_by_email` in `app/crud.py`,
-          which functions and API endpoints across the codebase will be directly affected
-          (excluding test files)? List all direct callers, their exact file paths, how each
-          caller uses `get_user_by_email`, and the HTTP route for any API endpoint callers.
+          Which production functions or API handlers directly call `get_user_by_email` (excluding
+          tests), and briefly what is each caller's purpose?
         ground_truth:
           target_symbols:
             - get_user_by_email
@@ -59,46 +57,44 @@ repositories:
             - id: fact_caller_crud_authenticate
               weight: 15
               description: >-
-                Identifies `authenticate` in `app/crud.py`, which directly calls
-                `get_user_by_email` to look up the user record by email before verifying the
-                password (or verifying against `DUMMY_HASH` if not found).
+                Identifies `authenticate` in `app/crud.py`, which directly calls `get_user_by_email`
+                to look up the user record by email before verifying the password (or verifying
+                against `DUMMY_HASH` if not found).
             - id: fact_callers_login_recovery
               weight: 25
               description: >-
                 Identifies `recover_password` (`POST /api/v1/password-recovery/{email}`) and
-                `recover_password_html_content`
-                (`POST /api/v1/password-recovery-html-content/{email}`) in
-                `app/api/routes/login.py`, both directly calling `crud.get_user_by_email` to
-                find the target user for password recovery.
+                `recover_password_html_content` (`POST
+                /api/v1/password-recovery-html-content/{email}`) in `app/api/routes/login.py`, both
+                directly calling `crud.get_user_by_email` to find the target user for password
+                recovery.
             - id: fact_caller_login_reset
               weight: 15
               description: >-
                 Identifies `reset_password` (`POST /api/v1/reset-password/`) in
-                `app/api/routes/login.py`, which directly calls `crud.get_user_by_email` with
-                the email extracted from the password reset token to locate the user whose
-                password is being reset.
+                `app/api/routes/login.py`, which directly calls `crud.get_user_by_email` with the
+                email extracted from the password reset token to locate the user whose password is
+                being reset.
             - id: fact_callers_users_creation
               weight: 20
               description: >-
-                Identifies `create_user` (`POST /api/v1/users/`) and `register_user`
-                (`POST /api/v1/users/signup`) in `app/api/routes/users.py`, both directly
-                calling `crud.get_user_by_email` to verify that no user with the requested
-                email already exists before creating a new account.
+                Identifies `create_user` (`POST /api/v1/users/`) and `register_user` (`POST
+                /api/v1/users/signup`) in `app/api/routes/users.py`, both directly calling
+                `crud.get_user_by_email` to verify that no user with the requested email already
+                exists before creating a new account.
             - id: fact_callers_users_update
               weight: 25
               description: >-
-                Identifies `update_user_me` (`PATCH /api/v1/users/me`) and `update_user`
-                (`PATCH /api/v1/users/{user_id}`) in `app/api/routes/users.py`, both directly
-                calling `crud.get_user_by_email` when `user_in.email` is supplied to check
-                for conflicting email addresses owned by another user (raising HTTP 409).
+                Identifies `update_user_me` (`PATCH /api/v1/users/me`) and `update_user` (`PATCH
+                /api/v1/users/{user_id}`) in `app/api/routes/users.py`, both directly calling
+                `crud.get_user_by_email` when `user_in.email` is supplied to check for conflicting
+                email addresses owned by another user (raising HTTP 409).
 
       - q_id: Q2_callees_under_the_hood
         dimension: D2_Callees
         text: >-
-          When the `recover_password` endpoint (`POST /api/v1/password-recovery/{email}`) in
-          `app/api/routes/login.py` executes, which internal project-defined functions does it
-          directly invoke inside its body, where is each callee defined, and what does each
-          callee actually do under the hood?
+          Which internal project-defined functions does `recover_password` directly call, and
+          briefly what does each do?
         ground_truth:
           target_symbols:
             - recover_password
@@ -114,17 +110,17 @@ repositories:
             - id: fact_callee_get_user_by_email
               weight: 25
               description: >-
-                Identifies `get_user_by_email` defined in `app/crud.py`, which builds a
-                SQLModel `select(User).where(User.email == email)` query and executes
+                Identifies `get_user_by_email` defined in `app/crud.py`, which builds a SQLModel
+                `select(User).where(User.email == email)` query and executes
                 `session.exec(statement).first()` to return the matching `User` or `None`.
             - id: fact_callee_generate_password_reset_token
               weight: 25
               description: >-
-                Identifies `generate_password_reset_token` defined in `app/utils.py`, which
-                computes a UTC expiration timestamp
-                (`datetime.now(UTC) + timedelta(hours=settings.EMAIL_RESET_TOKEN_EXPIRE_HOURS)`)
-                and encodes a JWT containing `exp`, `nbf`, and `sub` (the email) signed with
-                `settings.SECRET_KEY` and `security.ALGORITHM` (`HS256`).
+                Identifies `generate_password_reset_token` defined in `app/utils.py`, which computes
+                a UTC expiration timestamp (`datetime.now(UTC) +
+                timedelta(hours=settings.EMAIL_RESET_TOKEN_EXPIRE_HOURS)`) and encodes a JWT
+                containing `exp`, `nbf`, and `sub` (the email) signed with `settings.SECRET_KEY` and
+                `security.ALGORITHM` (`HS256`).
             - id: fact_callee_generate_reset_password_email
               weight: 25
               description: >-
@@ -139,19 +135,15 @@ repositories:
               description: >-
                 Identifies `send_email` defined in `app/utils.py`, which asserts
                 `settings.emails_enabled` and `settings.EMAILS_FROM_EMAIL`, constructs an
-                `emails.message.Message` with subject, HTML content, and `mail_from`,
-                configures SMTP options (host, port, TLS/SSL, and optional credentials) from
-                `settings`, sends the email to `email_to`, and logs the result.
+                `emails.message.Message` with subject, HTML content, and `mail_from`, configures
+                SMTP options (host, port, TLS/SSL, and optional credentials) from `settings`, sends
+                the email to `email_to`, and logs the result.
 
       - q_id: Q3_semantic_behavior
         dimension: D3_Semantic
         text: >-
-          Where in the codebase is the security safeguard implemented that prevents
-          response-time side-channel attacks from revealing whether an email address exists
-          during credential sign-in, while also transparently upgrading legacy stored password
-          hashes upon successful verification? Identify the responsible symbols and files,
-          explain how both parts of the mechanism work internally, and specify which API
-          endpoint invokes it.
+          Where is the login timing-attack safeguard and automatic legacy password-hash upgrade
+          implemented? Identify the responsible symbols/files and briefly summarize how it works.
         ground_truth:
           target_symbols:
             - authenticate
@@ -165,38 +157,24 @@ repositories:
             - app/api/routes/login.py
           atomic_facts:
             - id: fact_semantic_symbols_and_files
-              weight: 30
-              description: >-
-                Identifies `authenticate` and the `DUMMY_HASH` constant in `app/crud.py`,
-                together with `verify_password` and `password_hash`
-                (`PasswordHash((Argon2Hasher(), BcryptHasher()))`) in `app/core/security.py`.
-            - id: fact_semantic_mechanism
               weight: 40
               description: >-
-                Explains both internal mechanisms: (1) when `get_user_by_email` returns `None`,
-                `authenticate` still calls `verify_password(password, DUMMY_HASH)` against a
-                precomputed Argon2id hash before returning `None` so response timing remains
-                consistent; (2) when the user exists, `verify_password` delegates to
-                `password_hash.verify_and_update`, and if verification succeeds and returns an
-                `updated_password_hash` (e.g., migrating a legacy Bcrypt hash to Argon2),
-                `authenticate` updates `db_user.hashed_password` and persists it via
-                `session.add`, `session.commit`, and `session.refresh`.
-            - id: fact_semantic_entrypoint
-              weight: 30
+                Identifies `authenticate` and `DUMMY_HASH` in `app/crud.py`, together with
+                `verify_password` and `password_hash` (`Argon2Hasher` + `BcryptHasher`) in
+                `app/core/security.py`.
+            - id: fact_semantic_mechanism
+              weight: 60
               description: >-
-                Identifies `login_access_token` (`POST /api/v1/login/access-token`) in
-                `app/api/routes/login.py` as the API endpoint that calls
-                `crud.authenticate(session=session, email=form_data.username, password=form_data.password)`
-                during OAuth2 token login.
+                Explains both parts: (1) when `get_user_by_email` returns `None`, `authenticate`
+                still runs `verify_password(password, DUMMY_HASH)` to equalize timing; (2) when the
+                user exists, `verify_password` uses `password_hash.verify_and_update` and persists
+                any returned `updated_password_hash` to `db_user.hashed_password`.
 
       - q_id: Q4_call_hierarchy_flow
         dimension: D4_CallHierarchy
         text: >-
-          Trace the complete upstream call hierarchy from every top-level production
-          entrypoint (both HTTP API routes and CLI/startup scripts) down to
-          `get_password_hash` in `app/core/security.py` (excluding test files). Include all
-          direct callers as well as every multi-hop intermediate layer and exact relative file
-          paths.
+          Trace the upstream call hierarchy reaching `get_password_hash` from every top-level
+          production entrypoint (excluding tests), including intermediate layers.
         ground_truth:
           target_symbols:
             - get_password_hash
@@ -226,23 +204,21 @@ repositories:
               weight: 20
               description: >-
                 Identifies the two direct API-route callers of `get_password_hash`
-                (`app/core/security.py`): `update_password_me`
-                (`PATCH /api/v1/users/me/password`) in `app/api/routes/users.py` and
-                `create_user` (`POST /api/v1/private/users/`, development-only route) in
-                `app/api/routes/private.py`.
+                (`app/core/security.py`): `update_password_me` (`PATCH /api/v1/users/me/password`)
+                in `app/api/routes/users.py` and `create_user` (`POST /api/v1/private/users/`,
+                development-only route) in `app/api/routes/private.py`.
             - id: fact_hierarchy_via_crud_create_user_routes
               weight: 20
               description: >-
-                Identifies the 2-hop API endpoint chains through `crud.create_user`
-                (`app/crud.py`): `create_user` (`POST /api/v1/users/`) and `register_user`
-                (`POST /api/v1/users/signup`), both in `app/api/routes/users.py`.
+                Identifies the 2-hop API endpoint chains through `crud.create_user` (`app/crud.py`):
+                `create_user` (`POST /api/v1/users/`) and `register_user` (`POST
+                /api/v1/users/signup`), both in `app/api/routes/users.py`.
             - id: fact_hierarchy_via_crud_update_user_routes
               weight: 20
               description: >-
-                Identifies the 2-hop API endpoint chains through `crud.update_user`
-                (`app/crud.py`): `reset_password` (`POST /api/v1/reset-password/`) in
-                `app/api/routes/login.py` and `update_user`
-                (`PATCH /api/v1/users/{user_id}`) in `app/api/routes/users.py`.
+                Identifies the 2-hop API endpoint chains through `crud.update_user` (`app/crud.py`):
+                `reset_password` (`POST /api/v1/reset-password/`) in `app/api/routes/login.py` and
+                `update_user` (`PATCH /api/v1/users/{user_id}`) in `app/api/routes/users.py`.
             - id: fact_hierarchy_cli_bootstrap_chain
               weight: 20
               description: >-
@@ -250,3 +226,1329 @@ repositories:
                 (`app/core/security.py`): `main` (`app/initial_data.py`) -> `init`
                 (`app/initial_data.py`) -> `init_db` (`app/core/db.py`) -> `crud.create_user`
                 (`app/crud.py`) -> `get_password_hash` (`app/core/security.py`).
+
+  - id: dispatch
+    path: /home/huuhieu/projects/eval_repo_set/dispatch/src/dispatch
+    mcp_context:
+      workspace_id: 1
+      project_id: 7
+      repository_id: 8
+      branch: main
+    questions:
+      - q_id: Q1_callers_impact
+        dimension: D1_Callers
+        text: >-
+          Which production functions, CLI commands, or handlers directly call the auth service's
+          `get_by_email` (excluding tests), and briefly what is each caller's role?
+        ground_truth:
+          target_symbols:
+            - get_by_email
+            - get_or_create
+            - create_user
+            - login_user
+            - register_user
+            - update_user
+            - reset_user_password
+            - filter_participants_for_bridge
+            - log_case_event
+            - handle_timeline_added_event
+          target_files:
+            - auth/service.py
+            - auth/views.py
+            - cli.py
+            - incident/flows.py
+            - event/flows.py
+            - plugins/dispatch_slack/incident/interactive.py
+          atomic_facts:
+            - id: fact_q1_auth_service_get_or_create
+              weight: 15
+              description: >-
+                `get_or_create` in `auth/service.py` directly calls `get_by_email` to look up an
+                existing `DispatchUser` before falling back to creating a new user when none is
+                found.
+            - id: fact_q1_auth_views_endpoints
+              weight: 25
+              description: >-
+                Three API endpoint handlers in `auth/views.py` directly call `get_by_email`:
+                `create_user` (checks for duplicate email before creating a user), `login_user`
+                (fetches the user to verify credentials and return token/projects), and
+                `register_user` (handles user registration and checks for duplicate email).
+            - id: fact_q1_cli_commands
+              weight: 20
+              description: >-
+                Three CLI user-management functions in `cli.py` directly call `get_by_email`:
+                `register_user` (registers a new user), `update_user` (updates a user's roles),
+                and `reset_user_password` (resets a user's password).
+            - id: fact_q1_incident_flows
+              weight: 15
+              description: >-
+                `filter_participants_for_bridge` in `incident/flows.py` directly calls
+                `get_by_email` for each participant email to check user bridge opt-in settings.
+            - id: fact_q1_event_flows
+              weight: 12
+              description: >-
+                `log_case_event` in `event/flows.py` directly calls `get_by_email` to resolve
+                `dispatch_user_id` when logging a custom case timeline event.
+            - id: fact_q1_slack_interactive
+              weight: 13
+              description: >-
+                `handle_timeline_added_event` in `plugins/dispatch_slack/incident/interactive.py`
+                directly calls `get_by_email` when handling a timeline reaction event.
+
+      - q_id: Q2_callees_under_the_hood
+        dimension: D2_Callees
+        text: >-
+          Which internal project-defined functions does `create_tactical_report` directly call, and
+          briefly what does each do?
+        ground_truth:
+          target_symbols:
+            - create_tactical_report
+            - get
+            - create
+            - get_by_incident_id_and_email
+            - log_incident_event
+            - send_tactical_report_to_conversation
+            - send_tactical_report_to_tactical_group
+          target_files:
+            - report/flows.py
+            - incident/service.py
+            - report/service.py
+            - participant/service.py
+            - event/service.py
+            - report/messaging.py
+          atomic_facts:
+            - id: fact_q2_incident_service_get
+              weight: 10
+              description: >-
+                Calls `incident_service.get` defined in `incident/service.py` (decorated with
+                `@timer`), which queries the `Incident` table filtering by `Incident.id ==
+                incident_id` and returns the first matching `Incident` or `None`.
+            - id: fact_q2_report_service_create
+              weight: 15
+              description: >-
+                Calls `create` defined in `report/service.py`, which instantiates a `Report` model
+                from `report_in.dict()`, adds it to `db_session`, commits the transaction, and
+                returns the persisted `Report`.
+            - id: fact_q2_participant_get_by_incident_and_email
+              weight: 15
+              description: >-
+                Calls `participant_service.get_by_incident_id_and_email` defined in
+                `participant/service.py`, which queries `Participant` joined with
+                `IndividualContact`, filtering by `Participant.incident_id == incident_id` and
+                `IndividualContact.email == email`, and returns `one_or_none()`.
+            - id: fact_q2_event_service_log_incident_event
+              weight: 20
+              description: >-
+                Calls `event_service.log_incident_event` defined in `event/service.py`, which
+                generates a `uuid4()`, defaults `started_at` to `datetime.utcnow()` and `ended_at`
+                to `started_at`, persists an `Event` via `event/service.py::create`, appends it to
+                `incident.events` (loaded via `incident_service.get`), optionally appends it to
+                `individual.events` when `individual_id` is provided (loaded via
+                `individual_service.get`), commits, and returns the `Event`.
+            - id: fact_q2_send_tactical_report_to_conversation
+              weight: 20
+              description: >-
+                Calls `send_tactical_report_to_conversation` defined in `report/messaging.py`, which
+                loads the incident via `incident_service.get`, fetches the active `"conversation"`
+                plugin for the incident's project via `plugin_service.get_active_instance` (logging
+                a warning and returning early if none is enabled), and calls
+                `plugin.instance.send(...)` to post the `INCIDENT_TACTICAL_REPORT` template
+                (`MessageType.incident_tactical_report`, `persist=True`) to
+                `incident.conversation.channel_id`.
+            - id: fact_q2_send_tactical_report_to_tactical_group
+              weight: 20
+              description: >-
+                Calls `send_tactical_report_to_tactical_group` defined in `report/messaging.py`,
+                which loads the incident via `incident_service.get`, fetches the active `"email"`
+                plugin for the incident's project via `plugin_service.get_active_instance` (logging
+                a warning and returning early if none is enabled), and calls
+                `plugin.instance.send(...)` inside a `try/except` block to email
+                `incident.tactical_group.email` using `INCIDENT_TACTICAL_REPORT` with incident
+                details, report conditions/actions/needs, and incident commander contact info.
+
+      - q_id: Q3_semantic_behavior
+        dimension: D3_Semantic
+        text: >-
+          Where is overlapping responder work-interval deduplication implemented for response cost
+          tracking, and how does it handle overlapping same-event vs different-event intervals?
+        ground_truth:
+          target_symbols:
+            - create_or_update
+            - get_participant_activity_from_last_update
+            - create
+            - calculate_incident_response_cost_with_cost_model
+            - update_case_participant_activities
+          target_files:
+            - participant_activity/service.py
+            - incident_cost/service.py
+            - case_cost/service.py
+          atomic_facts:
+            - id: fact_q3_responsible_symbols
+              weight: 30
+              description: >-
+                Implemented in `create_or_update` (with `get_participant_activity_from_last_update`
+                and `create`) in `participant_activity/service.py`.
+            - id: fact_q3_same_event_continuation
+              weight: 35
+              description: >-
+                When a new interval overlaps the latest `ParticipantActivity` (`started_at <
+                prev_activity.ended_at`) for the same `plugin_event.id`, it extends
+                `prev_activity.ended_at` in place without creating a new row and returns only the
+                incremental delta.
+            - id: fact_q3_different_event_truncation
+              weight: 35
+              description: >-
+                When a new interval overlaps for a different `plugin_event.id`, it truncates
+                `prev_activity.ended_at = activity_in.started_at`, subtracts the overlapped time
+                from `delta`, creates a new `ParticipantActivity` row, and adds the new interval's
+                duration to `delta`.
+
+      - q_id: Q4_call_hierarchy_flow
+        dimension: D4_CallHierarchy
+        text: >-
+          Trace the upstream call hierarchy reaching `resolve_oncall` from every top-level
+          production entrypoint (excluding tests), including intermediate layers.
+        ground_truth:
+          target_symbols:
+            - resolve_oncall
+            - handle_report_case_type_select_action
+            - get_user_id_from_oncall_service
+            - post_snooze_message
+            - handle_snooze_submission_event
+            - create
+            - create_case
+            - handle_report_submission_event
+            - signal_instance_create_flow
+            - process_signals
+            - process_signal_batch
+            - process_organization_signals
+            - main_processing_loop
+          target_files:
+            - service/flows.py
+            - plugins/dispatch_slack/case/interactive.py
+            - case/service.py
+            - case/views.py
+            - signal/flows.py
+            - cli.py
+          atomic_facts:
+            - id: fact_q4_direct_slack_action
+              weight: 15
+              description: >-
+                Direct depth-1 Slack entrypoint: `handle_report_case_type_select_action` in
+                `plugins/dispatch_slack/case/interactive.py` directly calls `resolve_oncall` in
+                `service/flows.py`.
+            - id: fact_q4_slack_snooze_chain
+              weight: 20
+              description: >-
+                Multi-hop Slack snooze chain (depth 3): `handle_snooze_submission_event` ->
+                `post_snooze_message` -> `get_user_id_from_oncall_service` (all in
+                `plugins/dispatch_slack/case/interactive.py`) -> `resolve_oncall` in
+                `service/flows.py`.
+            - id: fact_q4_case_create_entrypoints
+              weight: 25
+              description: >-
+                Case creation layer (depth 2): `create` in `case/service.py` directly calls
+                `resolve_oncall` in `service/flows.py`, and is invoked by the API handler
+                `create_case` in `case/views.py` and the Slack handler
+                `handle_report_submission_event` in `plugins/dispatch_slack/case/interactive.py`.
+            - id: fact_q4_signal_flow_cli_chain
+              weight: 20
+              description: >-
+                CLI signal-processing chain: `process_signals` in `cli.py` calls
+                `signal_instance_create_flow` in `signal/flows.py`, which reaches `resolve_oncall`
+                both directly and transitively via `create` in `case/service.py`.
+            - id: fact_q4_signal_flow_loop_chain
+              weight: 20
+              description: >-
+                Standalone signal-processing loop chain: `main_processing_loop` ->
+                `process_organization_signals` -> `process_signal_batch` ->
+                `signal_instance_create_flow` (all in `signal/flows.py`), reaching
+                `resolve_oncall` in `service/flows.py` both directly and transitively via `create`
+                in `case/service.py`.
+
+  - id: FastAPI-boilerplate
+    path: /home/huuhieu/projects/eval_repo_set/FastAPI-boilerplate/backend
+    mcp_context:
+      workspace_id: 1
+      project_id: 6
+      repository_id: 7
+      branch: main
+    questions:
+      - q_id: Q1_callers_impact
+        dimension: D1_Callers
+        text: >-
+          Which production functions or API handlers directly call `UserService.get_by_username`
+          (excluding tests), and briefly what does each caller do with the result?
+        ground_truth:
+          target_symbols:
+            - UserService.get_by_username
+            - get_user_by_username
+            - update_user_profile
+            - delete_user_account
+            - get_user_tier
+            - update_user_tier
+            - get_user_rate_limits
+          target_files:
+            - src/modules/user/service.py
+            - src/modules/user/routes.py
+            - src/modules/tier/routes.py
+            - src/modules/rate_limit/routes.py
+          atomic_facts:
+            - id: fact_caller_get_user_by_username
+              weight: 17
+              description: >-
+                `get_user_by_username` (`GET /{username}` or `GET /api/v1/users/{username}`) in
+                `src/modules/user/routes.py` directly calls `user_service.get_by_username(username,
+                db)` and returns the resulting user dictionary (serialized through
+                `UserProfileRead`).
+            - id: fact_caller_update_user_profile
+              weight: 18
+              description: >-
+                `update_user_profile` (`PATCH /{username}` or `PATCH /api/v1/users/{username}`) in
+                `src/modules/user/routes.py` directly calls `user_service.get_by_username(username,
+                db)`, uses `user["username"]` and `user["id"]` for permission/privilege-escalation
+                checks, and passes `user["id"]` to `user_service.update`.
+            - id: fact_caller_delete_user_account
+              weight: 17
+              description: >-
+                `delete_user_account` (`DELETE /{username}` or `DELETE /api/v1/users/{username}`)
+                in `src/modules/user/routes.py` directly calls
+                `user_service.get_by_username(username, db)` and passes `user["id"]` to
+                `user_service.delete`.
+            - id: fact_caller_get_user_tier
+              weight: 16
+              description: >-
+                `get_user_tier` (`GET /{username}/tier` or `GET /api/v1/users/{username}/tier`) in
+                `src/modules/tier/routes.py` directly calls `user_service.get_by_username(username,
+                db)` and passes `user["id"]` to `tier_service.get_for_user`.
+            - id: fact_caller_update_user_tier
+              weight: 16
+              description: >-
+                `update_user_tier` (`PATCH /{username}/tier` or `PATCH
+                /api/v1/users/{username}/tier`) in `src/modules/tier/routes.py` directly calls
+                `user_service.get_by_username(username, db)` and passes `user["id"]` to
+                `tier_service.update_user_tier`.
+            - id: fact_caller_get_user_rate_limits
+              weight: 16
+              description: >-
+                `get_user_rate_limits` (`GET /{username}/rate-limits` or `GET
+                /api/v1/users/{username}/rate-limits`) in `src/modules/rate_limit/routes.py`
+                directly calls `user_service.get_by_username(username, db)` and passes `user["id"]`
+                to `rate_limit_service.get_for_user`.
+
+      - q_id: Q2_callees_under_the_hood
+        dimension: D2_Callees
+        text: >-
+          Which internal project-defined functions or classes does `create_admin_interface`
+          directly call, and briefly what does each do?
+        ground_truth:
+          target_symbols:
+            - create_admin_interface
+            - get_settings
+            - admin_base_url
+            - AdminAuth
+            - get_engine
+            - sign_out_on_a_post_only
+          target_files:
+            - src/interfaces/admin/initialize.py
+            - src/infrastructure/config/settings.py
+            - src/interfaces/admin/auth.py
+            - src/infrastructure/database/session.py
+            - src/interfaces/admin/logout.py
+          atomic_facts:
+            - id: fact_callee_get_settings
+              weight: 10
+              description: >-
+                Calls `get_settings` defined in `src/infrastructure/config/settings.py`, which
+                returns the composed application `Settings` singleton used to check `ADMIN_ENABLED`,
+                `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and `SECRET_KEY`.
+            - id: fact_callee_admin_base_url
+              weight: 20
+              description: >-
+                Calls `admin_base_url` defined in `src/interfaces/admin/auth.py`, which strips
+                whitespace and leading/trailing slashes from `get_settings().ADMIN_BASE_URL`, raises
+                `ValueError` if the result is empty, and returns the mount path prefixed with a
+                single leading slash (`f"/{configured}"`).
+            - id: fact_callee_admin_auth
+              weight: 30
+              description: >-
+                Instantiates `AdminAuth` (`AdminAuth.__init__`) defined in
+                `src/interfaces/admin/auth.py`, which initializes SQLAdmin's
+                `AuthenticationBackend`, eagerly pre-computes `credentials_fingerprint()` (an
+                `lru_cache`-backed scrypt derivation via `_derived` salted with `SECRET_KEY`) when
+                admin credentials are set, and configures `self.middlewares` with `SameOriginOnly`
+                and `RootPathSessionMiddleware` using `session_cookie="admin_session"`,
+                `max_age=SESSION_MAX_AGE_SECONDS` (8 hours), `same_site="strict"`, and `https_only`
+                enabled outside `LOCAL`/`DEVELOPMENT`.
+            - id: fact_callee_get_engine
+              weight: 15
+              description: >-
+                Calls `get_engine` defined in `src/infrastructure/database/session.py`, which lazily
+                creates the shared SQLAlchemy `AsyncEngine` via `build_engine()` on first use and
+                caches it in the module-level `_engine` singleton before returning it.
+            - id: fact_callee_sign_out_on_a_post_only
+              weight: 25
+              description: >-
+                Calls `sign_out_on_a_post_only` defined in `src/interfaces/admin/logout.py`, which
+                searches `admin.admin.router.routes` for the route named `"logout"`
+                (`LOGOUT_ROUTE_NAME`), replaces it with a `GET`/`POST` route that serves an HTML
+                confirmation form (`SIGN_OUT_PAGE`) on `GET` and calls `await admin.logout(request)`
+                only on `POST`, and raises `RuntimeError` if no `"logout"` route is found.
+
+      - q_id: Q3_semantic_behavior
+        dimension: D3_Semantic
+        text: >-
+          Where is transparent legacy API-key hash migration (from slow salted key derivation to
+          fast digests) implemented, and briefly how does it work safely?
+        ground_truth:
+          target_symbols:
+            - APIKeyService._row_for
+            - APIKeyService._rehashed
+            - APIKeyService._write_the_digest
+            - APIKeyService._verify_api_key
+            - APIKeyService.validate_api_key
+            - APIKeyTransport.authenticate
+          target_files:
+            - src/modules/api_keys/service.py
+            - src/modules/api_keys/transport.py
+            - src/infrastructure/database/session.py
+          atomic_facts:
+            - id: fact_responsible_symbols
+              weight: 30
+              description: >-
+                Identifies `APIKeyService._row_for`, `APIKeyService._rehashed`, and
+                `APIKeyService._write_the_digest` (along with `_verify_api_key`) in
+                `src/modules/api_keys/service.py`.
+            - id: fact_lookup_and_active_filter
+              weight: 35
+              description: >-
+                `_row_for` first looks up the fast `sha256$` digest and falls back to `_rehashed`
+                on a miss; `_rehashed` restricts scrypt verification to active, non-expired
+                `scrypt$` rows matching `key_prefix` (in a worker thread).
+            - id: fact_isolated_cas_rewrite
+              weight: 35
+              description: >-
+                `_write_the_digest` writes the new digest in a separate `local_session()` using a
+                conditional compare-and-swap `UPDATE` (matching key ID and verified legacy hash)
+                and catches DB errors without failing authentication.
+
+      - q_id: Q4_call_hierarchy_flow
+        dimension: D4_CallHierarchy
+        text: >-
+          Trace the upstream call hierarchy reaching `refused_constraint` from every top-level
+          production entrypoint (excluding tests), including intermediate layers.
+        ground_truth:
+          target_symbols:
+            - refused_constraint
+            - UserService._refuse_taken_credentials
+            - UserService.create
+            - create_user
+            - _seed_superuser
+            - create_first_superuser
+            - main
+            - UserService.anonymize_user
+            - gdpr_delete_user
+            - UserAdmin.delete_model
+            - RateLimitService._refuse_a_row_that_landed_first
+            - RateLimitService.update
+            - RateLimitService.create
+            - update_rate_limit
+          target_files:
+            - src/modules/common/collisions.py
+            - src/modules/user/service.py
+            - src/modules/user/routes.py
+            - src/modules/user/admin.py
+            - scripts/create_first_superuser.py
+            - src/modules/rate_limit/service.py
+            - src/modules/rate_limit/routes.py
+          atomic_facts:
+            - id: fact_direct_callers_layer
+              weight: 20
+              description: >-
+                Identifies all 3 direct production callers of `refused_constraint`
+                (`src/modules/common/collisions.py`): `UserService._refuse_taken_credentials`
+                (`src/modules/user/service.py`), `UserService.anonymize_user`
+                (`src/modules/user/service.py`), and
+                `RateLimitService._refuse_a_row_that_landed_first`
+                (`src/modules/rate_limit/service.py`).
+            - id: fact_user_signup_api_chain
+              weight: 20
+              description: >-
+                Traces the user signup API chain: `create_user` (`src/modules/user/routes.py`) ->
+                `UserService.create` (`src/modules/user/service.py`) ->
+                `UserService._refuse_taken_credentials` -> `refused_constraint`.
+            - id: fact_superuser_cli_chains
+              weight: 20
+              description: >-
+                Traces the CLI superuser seeding chain reaching `UserService.create` ->
+                `UserService._refuse_taken_credentials` -> `refused_constraint`: `main` ->
+                `create_first_superuser` -> `_seed_superuser` in
+                `scripts/create_first_superuser.py`.
+            - id: fact_user_anonymization_chains
+              weight: 20
+              description: >-
+                Traces both production entrypoints reaching `UserService.anonymize_user`
+                (`src/modules/user/service.py`) -> `refused_constraint`: (1) HTTP handler
+                `gdpr_delete_user` (`src/modules/user/routes.py`), and (2) admin delete handler
+                `UserAdmin.delete_model` (`src/modules/user/admin.py`).
+            - id: fact_rate_limit_chains
+              weight: 20
+              description: >-
+                Traces the rate limit update API chain: `update_rate_limit`
+                (`src/modules/rate_limit/routes.py`) -> `RateLimitService.update`
+                (`src/modules/rate_limit/service.py`) ->
+                `RateLimitService._refuse_a_row_that_landed_first` -> `refused_constraint`, and
+                notes that `RateLimitService.create` (`src/modules/rate_limit/service.py`) also
+                calls `RateLimitService._refuse_a_row_that_landed_first`.
+
+  - id: nestjs-boilerplate
+    path: /home/huuhieu/projects/eval_repo_set/nestjs-boilerplate
+    mcp_context:
+      workspace_id: 3
+      project_id: 5
+      repository_id: 6
+      branch: main
+    questions:
+      - q_id: Q1_callers_impact
+        dimension: D1_Callers
+        text: >-
+          Which production services or controller handlers directly call `UsersService.update`
+          (excluding tests), and briefly what is each caller's role?
+        ground_truth:
+          target_symbols:
+            - UsersService.update
+            - UsersController.update
+            - AuthService.validateSocialLogin
+            - AuthService.confirmEmail
+            - AuthService.confirmNewEmail
+            - AuthService.resetPassword
+            - AuthService.update
+          target_files:
+            - src/users/users.service.ts
+            - src/users/users.controller.ts
+            - src/auth/auth.service.ts
+          atomic_facts:
+            - id: fact_users_controller_update
+              weight: 20
+              description: >-
+                `UsersController.update` in `src/users/users.controller.ts` (PATCH endpoint handler
+                for updating a user by ID) directly calls `this.usersService.update(id,
+                updateProfileDto)`.
+            - id: fact_auth_validate_social_login
+              weight: 20
+              description: >-
+                AuthService.validateSocialLogin in src/auth/auth.service.ts directly calls
+                this.usersService.update(user.id, user) in two branches: updating an existing social
+                user (attaching socialEmail when not already owned by another account) and linking
+                provider and socialId onto an inactive user matched by email.
+            - id: fact_auth_confirm_email
+              weight: 15
+              description: >-
+                AuthService.confirmEmail in src/auth/auth.service.ts directly calls
+                this.usersService.update(user.id, user) after setting user.status to
+                StatusEnum.active to activate a newly registered inactive user.
+            - id: fact_auth_confirm_new_email
+              weight: 15
+              description: >-
+                AuthService.confirmNewEmail in src/auth/auth.service.ts directly calls
+                this.usersService.update(user.id, user) after setting user.email to newEmail and
+                user.status to StatusEnum.active to finalize a confirmed email address change.
+            - id: fact_auth_reset_password
+              weight: 15
+              description: >-
+                AuthService.resetPassword in src/auth/auth.service.ts directly calls
+                this.usersService.update(user.id, user) after assigning the new password and
+                deleting existing user sessions to persist the reset password.
+            - id: fact_auth_update
+              weight: 15
+              description: >-
+                AuthService.update in src/auth/auth.service.ts directly calls
+                this.usersService.update(userJwtPayload.id, userDto) after deleting userDto.email
+                and userDto.oldPassword to persist the authenticated user's profile or password
+                updates.
+
+      - q_id: Q2_callees_under_the_hood
+        dimension: D2_Callees
+        text: >-
+          Which internal project-defined methods does `AuthService.update` directly call, and
+          briefly what does each do?
+        ground_truth:
+          target_symbols:
+            - AuthService.update
+            - UsersService.findById
+            - SessionService.deleteByUserIdWithExclude
+            - UsersService.findByEmail
+            - MailService.confirmNewEmail
+            - UsersService.update
+          target_files:
+            - src/auth/auth.service.ts
+            - src/auth/auth.controller.ts
+            - src/users/users.service.ts
+            - src/session/session.service.ts
+            - src/mail/mail.service.ts
+            - src/mailer/mailer.service.ts
+          atomic_facts:
+            - id: fact_callee_users_find_by_id
+              weight: 20
+              description: >-
+                AuthService.update directly calls UsersService.findById in
+                src/users/users.service.ts (twice: first to load currentUser and again at the end to
+                return the refreshed user). Internally it delegates to UserRepository.findById,
+                which fetches the user by ID from the relational (TypeORM) or document (Mongoose)
+                database and maps it to a User domain object via UserMapper.toDomain (or returns
+                null if not found).
+            - id: fact_callee_session_delete_exclude
+              weight: 20
+              description: >-
+                AuthService.update directly calls SessionService.deleteByUserIdWithExclude in
+                src/session/session.service.ts when a valid password change occurs, passing userId
+                and excludeSessionId. Internally it delegates to
+                SessionRepository.deleteByUserIdWithExclude, which soft-deletes (TypeORM using
+                Not(Number(excludeSessionId))) or deletes (Mongoose using $not/$eq) all other
+                sessions belonging to that user while keeping the current session active.
+            - id: fact_callee_users_find_by_email
+              weight: 20
+              description: >-
+                AuthService.update directly calls UsersService.findByEmail in
+                src/users/users.service.ts when userDto.email differs from currentUser.email to
+                check for email conflicts. Internally it delegates to UserRepository.findByEmail,
+                which returns null for falsy emails or queries the database by email and maps the
+                entity via UserMapper.toDomain.
+            - id: fact_callee_mail_confirm_new_email
+              weight: 20
+              description: >-
+                AuthService.update directly calls MailService.confirmNewEmail in
+                src/mail/mail.service.ts when a new email is requested, passing the recipient and
+                signed confirmation JWT hash. Internally it loads localized strings via
+                I18nContext.current(), builds the frontend URL
+                <app.frontendDomain>/confirm-new-email?hash=<hash>, and invokes
+                MailerService.sendMail in src/mailer/mailer.service.ts to compile and send the
+                Handlebars template src/mail/mail-templates/confirm-new-email.hbs.
+            - id: fact_callee_users_update
+              weight: 20
+              description: >-
+                AuthService.update directly calls UsersService.update in src/users/users.service.ts
+                after removing email and oldPassword from userDto. Internally it re-hashes a changed
+                password with bcryptjs, checks email uniqueness if present, validates photo via
+                FilesService.findById and role/status against RoleEnum and StatusEnum, and persists
+                the update via UserRepository.update.
+
+      - q_id: Q3_semantic_behavior
+        dimension: D3_Semantic
+        text: >-
+          Where is recursive resolution of nested Promises in outgoing HTTP responses implemented,
+          and briefly how does it work?
+        ground_truth:
+          target_symbols:
+            - ResolvePromisesInterceptor
+            - ResolvePromisesInterceptor.intercept
+            - deepResolvePromises
+            - bootstrap
+            - FileType
+          target_files:
+            - src/utils/serializer.interceptor.ts
+            - src/utils/deep-resolver.ts
+            - src/main.ts
+            - src/files/domain/file.ts
+          atomic_facts:
+            - id: fact_d3_implementation_symbols
+              weight: 40
+              description: >-
+                Implemented by `ResolvePromisesInterceptor` (`src/utils/serializer.interceptor.ts`)
+                together with the recursive helper `deepResolvePromises`
+                (`src/utils/deep-resolver.ts`).
+            - id: fact_d3_internal_logic
+              weight: 60
+              description: >-
+                `ResolvePromisesInterceptor.intercept` pipes `next.handle()` through
+                `mergeMap((data) => deepResolvePromises(data))`. `deepResolvePromises` awaits
+                Promises, resolves arrays concurrently with `Promise.all`, leaves `Date` and
+                primitives/null unchanged, and recursively awaits entries of plain objects.
+
+      - q_id: Q4_call_hierarchy_flow
+        dimension: D4_CallHierarchy
+        text: >-
+          Trace the upstream call hierarchy reaching `SessionRepository.create` from every
+          top-level production entrypoint (excluding tests), including intermediate layers.
+        ground_truth:
+          target_symbols:
+            - SessionRepository.create
+            - SessionService.create
+            - AuthService.validateLogin
+            - AuthService.validateSocialLogin
+            - AuthController.login
+            - AuthAppleController.login
+            - AuthFacebookController.login
+            - AuthGoogleController.login
+          target_files:
+            - src/session/infrastructure/persistence/session.repository.ts
+            - src/session/session.service.ts
+            - src/auth/auth.service.ts
+            - src/auth/auth.controller.ts
+            - src/auth-apple/auth-apple.controller.ts
+            - src/auth-facebook/auth-facebook.controller.ts
+            - src/auth-google/auth-google.controller.ts
+          atomic_facts:
+            - id: fact_direct_session_service_create
+              weight: 20
+              description: >-
+                `SessionService.create` in `src/session/session.service.ts` is the sole direct
+                caller of `SessionRepository.create` in
+                `src/session/infrastructure/persistence/session.repository.ts`.
+            - id: fact_auth_service_intermediate_layer
+              weight: 20
+              description: >-
+                `AuthService.validateLogin` and `AuthService.validateSocialLogin` in
+                `src/auth/auth.service.ts` are the two intermediate callers of
+                `SessionService.create`.
+            - id: fact_email_login_chain
+              weight: 15
+              description: >-
+                Email login chain: `AuthController.login` (`src/auth/auth.controller.ts`) ->
+                `AuthService.validateLogin` (`src/auth/auth.service.ts`) -> `SessionService.create`
+                (`src/session/session.service.ts`) -> `SessionRepository.create`.
+            - id: fact_apple_login_chain
+              weight: 15
+              description: >-
+                Apple social login chain: `AuthAppleController.login`
+                (`src/auth-apple/auth-apple.controller.ts`) -> `AuthService.validateSocialLogin`
+                (`src/auth/auth.service.ts`) -> `SessionService.create`
+                (`src/session/session.service.ts`) -> `SessionRepository.create`.
+            - id: fact_facebook_login_chain
+              weight: 15
+              description: >-
+                Facebook social login chain: `AuthFacebookController.login`
+                (`src/auth-facebook/auth-facebook.controller.ts`) ->
+                `AuthService.validateSocialLogin` (`src/auth/auth.service.ts`) ->
+                `SessionService.create` (`src/session/session.service.ts`) ->
+                `SessionRepository.create`.
+            - id: fact_google_login_chain
+              weight: 15
+              description: >-
+                Google social login chain: `AuthGoogleController.login`
+                (`src/auth-google/auth-google.controller.ts`) -> `AuthService.validateSocialLogin`
+                (`src/auth/auth.service.ts`) -> `SessionService.create`
+                (`src/session/session.service.ts`) -> `SessionRepository.create`.
+
+  - id: nestjs-realworld-example-app
+    path: /home/huuhieu/projects/eval_repo_set/nestjs-realworld-example-app
+    mcp_context:
+      workspace_id: 3
+      project_id: 4
+      repository_id: 5
+      branch: master
+    questions:
+      - q_id: Q1_callers_impact
+        dimension: D1_Callers
+        text: >-
+          Which production controller handlers directly use the custom `User` parameter decorator
+          (excluding tests), and what key does each pass to it?
+        ground_truth:
+          target_symbols:
+            - User
+            - UserController.findMe
+            - UserController.update
+            - ArticleController.getFeed
+            - ArticleController.create
+            - ArticleController.favorite
+            - ArticleController.unFavorite
+            - ProfileController.getProfile
+            - ProfileController.follow
+            - ProfileController.unFollow
+          target_files:
+            - src/user/user.decorator.ts
+            - src/user/user.controller.ts
+            - src/article/article.controller.ts
+            - src/profile/profile.controller.ts
+          atomic_facts:
+            - id: fact_user_controller_callers
+              weight: 20
+              description: >-
+                Identifies both direct callers in `src/user/user.controller.ts`:
+                `UserController.findMe` (uses `@User('email')` and passes it to
+                `UserService.findByEmail`) and `UserController.update` (uses `@User('id')` and
+                passes it to `UserService.update`).
+            - id: fact_article_controller_feed_and_create
+              weight: 20
+              description: >-
+                Identifies `ArticleController.getFeed` and `ArticleController.create` in
+                `src/article/article.controller.ts`, both using `@User('id')` to extract `userId`
+                for `ArticleService.findFeed` and `ArticleService.create`.
+            - id: fact_article_controller_favorite_endpoints
+              weight: 20
+              description: >-
+                Identifies `ArticleController.favorite` and `ArticleController.unFavorite` in
+                `src/article/article.controller.ts`, both using `@User('id')` to extract `userId`
+                for `ArticleService.favorite` and `ArticleService.unFavorite`.
+            - id: fact_profile_controller_callers
+              weight: 25
+              description: >-
+                Identifies all three direct callers in `src/profile/profile.controller.ts`:
+                `ProfileController.getProfile` (`@User('id')` -> `ProfileService.findProfile`),
+                `ProfileController.follow` (`@User('email')` -> `ProfileService.follow`), and
+                `ProfileController.unFollow` (`@User('id')` -> `ProfileService.unFollow`).
+            - id: fact_key_usage_pattern
+              weight: 15
+              description: >-
+                Correctly summarizes the argument pattern across all 9 direct callers: 7 handlers
+                extract `'id'` while `UserController.findMe` and `ProfileController.follow` extract
+                `'email'`.
+
+      - q_id: Q2_callees_under_the_hood
+        dimension: D2_Callees
+        text: >-
+          Which internal project-defined methods and pipe does `UserController.login` directly
+          invoke, and briefly what does each do?
+        ground_truth:
+          target_symbols:
+            - UserController.login
+            - ValidationPipe
+            - ValidationPipe.transform
+            - ValidationPipe.toValidate
+            - ValidationPipe.buildError
+            - LoginUserDto
+            - UserService.findOne
+            - UserService.generateJWT
+          target_files:
+            - src/user/user.controller.ts
+            - src/shared/pipes/validation.pipe.ts
+            - src/user/dto/login-user.dto.ts
+            - src/user/user.service.ts
+          atomic_facts:
+            - id: fact_validation_pipe_callee
+              weight: 35
+              description: >-
+                Identifies `ValidationPipe` (`ValidationPipe.transform`, with helpers
+                `ValidationPipe.toValidate` and `ValidationPipe.buildError`) in
+                `src/shared/pipes/validation.pipe.ts`, attached via `@UsePipes(new
+                ValidationPipe())` on `UserController.login` to validate `LoginUserDto`
+                (`src/user/dto/login-user.dto.ts`, enforcing `@IsNotEmpty()` on `email` and
+                `password`): throws `BadRequestException('No data submitted')` on falsy input, skips
+                primitive metatypes via `toValidate`, transforms input with `plainToClass`,
+                validates with `class-validator`'s `validate`, and on failure formats constraint
+                errors via `buildError` and throws a 400 `HttpException` (`Input data validation
+                failed`).
+            - id: fact_user_service_find_one_callee
+              weight: 35
+              description: >-
+                Identifies `UserService.findOne` in `src/user/user.service.ts` (called as
+                `this.userService.findOne(loginUserDto)`): queries
+                `userRepository.findOne({email})`, returns `null` if no user matches, otherwise
+                verifies the submitted plaintext password against `user.password` using
+                `argon2.verify(user.password, password)` and returns the `UserEntity` on match or
+                `null` on mismatch (causing `UserController.login` to throw a 401 `HttpException`).
+            - id: fact_user_service_generate_jwt_callee
+              weight: 30
+              description: >-
+                Identifies `UserService.generateJWT` in `src/user/user.service.ts` (called as
+                `this.userService.generateJWT(_user)`): computes a 60-day expiration date
+                (`today.getDate() + 60`) and signs a JWT containing `{ id, username, email, exp:
+                exp.getTime() / 1000 }` via `jwt.sign` using `SECRET` from `src/config`
+                (`src/config.ts.example`).
+
+      - q_id: Q3_semantic_behavior
+        dimension: D3_Semantic
+        text: >-
+          Where is the safeguard preventing self-following and duplicate follow records implemented,
+          and briefly how does it work?
+        ground_truth:
+          target_symbols:
+            - ProfileService.follow
+            - ProfileService.unFollow
+            - FollowsEntity
+            - ProfileController.follow
+            - ProfileController.unFollow
+          target_files:
+            - src/profile/profile.service.ts
+            - src/profile/follows.entity.ts
+            - src/profile/profile.controller.ts
+          atomic_facts:
+            - id: fact_identify_profile_service_safeguard
+              weight: 40
+              description: >-
+                Identifies `ProfileService.follow` and `ProfileService.unFollow` in
+                `src/profile/profile.service.ts` (persisting via `FollowsEntity` in
+                `src/profile/follows.entity.ts`).
+            - id: fact_internal_safeguard_and_deduplication_logic
+              weight: 60
+              description: >-
+                Both methods validate missing caller/target inputs (400 `HttpException`), block
+                self-follow (`followingUser.email === followerEmail`) and self-unfollow
+                (`followingUser.id === followerId`), and in `follow` query `followsRepository.findOne`
+                before saving so duplicate follow rows are not inserted.
+
+      - q_id: Q4_call_hierarchy_flow
+        dimension: D4_CallHierarchy
+        text: >-
+          Trace the upstream call hierarchy reaching `UserService.generateJWT` from every top-level
+          production entrypoint (excluding tests), including intermediate layers.
+        ground_truth:
+          target_symbols:
+            - UserService.generateJWT
+            - UserService.buildUserRO
+            - UserService.create
+            - UserService.findByEmail
+            - UserService.findById
+            - UserController.login
+            - UserController.create
+            - UserController.findMe
+            - AuthMiddleware.use
+          target_files:
+            - src/user/user.service.ts
+            - src/user/user.controller.ts
+            - src/user/auth.middleware.ts
+          atomic_facts:
+            - id: fact_direct_login_caller
+              weight: 20
+              description: >-
+                Identifies the direct 1-hop caller `UserController.login`
+                (`src/user/user.controller.ts`) -> `UserService.generateJWT`
+                (`src/user/user.service.ts`).
+            - id: fact_build_user_ro_and_create_chain
+              weight: 25
+              description: >-
+                Identifies `UserService.buildUserRO` (`src/user/user.service.ts`) as the direct
+                internal caller of `UserService.generateJWT`, reached through the registration
+                chain `UserController.create` (`src/user/user.controller.ts`) ->
+                `UserService.create` (`src/user/user.service.ts`) -> `UserService.buildUserRO` ->
+                `UserService.generateJWT`.
+            - id: fact_find_me_chain
+              weight: 25
+              description: >-
+                Identifies the multi-hop chain `UserController.findMe`
+                (`src/user/user.controller.ts`) -> `UserService.findByEmail`
+                (`src/user/user.service.ts`) -> `UserService.buildUserRO` ->
+                `UserService.generateJWT`.
+            - id: fact_auth_middleware_find_by_id_chain
+              weight: 30
+              description: >-
+                Identifies the multi-hop authentication middleware chain `AuthMiddleware.use`
+                (`src/user/auth.middleware.ts`) -> `UserService.findById`
+                (`src/user/user.service.ts`) -> `UserService.buildUserRO` ->
+                `UserService.generateJWT`.
+
+  - id: node-express-boilerplate
+    path: /home/huuhieu/projects/eval_repo_set/node-express-boilerplate/src
+    mcp_context:
+      workspace_id: 2
+      project_id: 2
+      repository_id: 2
+      branch: master
+    questions:
+      - q_id: Q1_callers_impact
+        dimension: D1_Callers
+        text: >-
+          Which production services or controller handlers directly call `getUserById` (excluding
+          tests), and briefly what is each caller's role?
+        ground_truth:
+          target_symbols:
+            - getUserById
+            - getUser
+            - updateUserById
+            - deleteUserById
+            - refreshAuth
+            - resetPassword
+            - verifyEmail
+          target_files:
+            - services/user.service.js
+            - controllers/user.controller.js
+            - services/auth.service.js
+          atomic_facts:
+            - id: fact_caller_user_controller_get_user
+              weight: 20
+              description: >-
+                `getUser` in `controllers/user.controller.js` directly calls
+                `userService.getUserById(req.params.userId)`, throws a 404 `ApiError` when no user
+                is returned, and otherwise sends the user document in the response.
+            - id: fact_caller_user_service_update
+              weight: 16
+              description: >-
+                updateUserById in services/user.service.js directly calls getUserById(userId),
+                throws an ApiError with 404 Not Found ("User not found") if missing, checks email
+                uniqueness when updateBody.email is provided, merges updateBody into the user with
+                Object.assign, saves, and returns the updated user.
+            - id: fact_caller_user_service_delete
+              weight: 16
+              description: >-
+                deleteUserById in services/user.service.js directly calls getUserById(userId),
+                throws an ApiError with 404 Not Found ("User not found") if missing, removes the
+                user document via user.remove(), and returns the deleted user.
+            - id: fact_caller_auth_service_refresh
+              weight: 16
+              description: >-
+                refreshAuth in services/auth.service.js directly calls
+                userService.getUserById(refreshTokenDoc.user), throws an Error if no user is found
+                (caught and rethrown as a 401 ApiError "Please authenticate"), deletes
+                refreshTokenDoc, and passes the user to tokenService.generateAuthTokens(user).
+            - id: fact_caller_auth_service_reset_password
+              weight: 16
+              description: >-
+                resetPassword in services/auth.service.js directly calls
+                userService.getUserById(resetPasswordTokenDoc.user), throws an Error if no user is
+                found (caught and rethrown as a 401 ApiError "Password reset failed"), updates the
+                password via userService.updateUserById(user.id, { password: newPassword }), and
+                deletes the user reset-password tokens.
+            - id: fact_caller_auth_service_verify_email
+              weight: 16
+              description: >-
+                verifyEmail in services/auth.service.js directly calls
+                userService.getUserById(verifyEmailTokenDoc.user), throws an Error if no user is
+                found (caught and rethrown as a 401 ApiError "Email verification failed"), deletes
+                the user verify-email tokens, and updates the user via
+                userService.updateUserById(user.id, { isEmailVerified: true }).
+
+      - q_id: Q2_callees_under_the_hood
+        dimension: D2_Callees
+        text: >-
+          Which internal project-defined functions or classes does the auth service's
+          `resetPassword` directly call, and briefly what does each do?
+        ground_truth:
+          target_symbols:
+            - resetPassword
+            - verifyToken
+            - getUserById
+            - updateUserById
+            - ApiError
+          target_files:
+            - services/auth.service.js
+            - services/token.service.js
+            - services/user.service.js
+            - utils/ApiError.js
+            - models/user.model.js
+          atomic_facts:
+            - id: fact_callee_verify_token
+              weight: 30
+              description: >-
+                tokenService.verifyToken, defined in services/token.service.js, verifies the JWT
+                with jwt.verify(token, config.jwt.secret), queries MongoDB via Token.findOne({
+                token, type, user: payload.sub, blacklisted: false }) (with
+                tokenTypes.RESET_PASSWORD here), throws new Error("Token not found") if no matching
+                non-blacklisted token document exists, and returns tokenDoc otherwise.
+            - id: fact_callee_get_user_by_id
+              weight: 20
+              description: >-
+                userService.getUserById, defined in services/user.service.js, fetches and returns
+                the user document by MongoDB ID via User.findById(id).
+            - id: fact_callee_update_user_by_id
+              weight: 35
+              description: >-
+                userService.updateUserById, defined in services/user.service.js, calls
+                getUserById(userId) (throwing 404 ApiError if missing), checks
+                User.isEmailTaken(updateBody.email, userId) if email is being updated (throwing 400
+                ApiError if taken), merges updateBody with Object.assign(user, updateBody), calls
+                user.save() (triggering the userSchema.pre("save") hook in models/user.model.js to
+                bcrypt-hash a modified password with 8 salt rounds), and returns the saved user.
+            - id: fact_callee_api_error
+              weight: 15
+              description: >-
+                ApiError, defined in utils/ApiError.js, is an Error subclass constructor accepting
+                (statusCode, message, isOperational = true, stack = "") that sets statusCode and
+                isOperational and assigns or captures the stack trace; resetPassword instantiates it
+                in its catch block to throw a 401 Unauthorized error with message "Password reset
+                failed".
+
+      - q_id: Q3_semantic_behavior
+        dimension: D3_Semantic
+        text: >-
+          Where is reusable pagination with multi-column sorting and nested populate implemented,
+          and briefly how does it work?
+        ground_truth:
+          target_symbols:
+            - paginate
+            - User
+            - queryUsers
+            - getUsers
+          target_files:
+            - models/plugins/paginate.plugin.js
+            - models/user.model.js
+            - services/user.service.js
+            - controllers/user.controller.js
+          atomic_facts:
+            - id: fact_semantic_location
+              weight: 40
+              description: >-
+                Implemented by the `paginate` Mongoose plugin (`schema.statics.paginate`) in
+                `models/plugins/paginate.plugin.js`.
+            - id: fact_semantic_logic
+              weight: 60
+              description: >-
+                Parses comma-separated `sortBy` (`key:order`, defaulting to `"createdAt"`), computes
+                `limit` (default 10), `page` (default 1), and `skip`, runs `countDocuments` and
+                `find` concurrently via `Promise.all`, turns dot-delimited `populate` paths into
+                nested `{ path, populate }` objects, and returns `{ results, page, limit,
+                totalPages, totalResults }`.
+
+      - q_id: Q4_call_hierarchy_flow
+        dimension: D4_CallHierarchy
+        text: >-
+          Trace the upstream call hierarchy reaching `generateToken` from every top-level
+          controller handler (excluding tests), including intermediate layers.
+        ground_truth:
+          target_symbols:
+            - generateToken
+            - generateAuthTokens
+            - generateResetPasswordToken
+            - generateVerifyEmailToken
+            - refreshAuth
+            - register
+            - login
+            - refreshTokens
+            - forgotPassword
+            - sendVerificationEmail
+          target_files:
+            - services/token.service.js
+            - services/auth.service.js
+            - controllers/auth.controller.js
+          atomic_facts:
+            - id: fact_hierarchy_direct_callers
+              weight: 20
+              description: >-
+                `generateToken` in `services/token.service.js` has three direct production callers
+                within `services/token.service.js`: `generateAuthTokens`,
+                `generateResetPasswordToken`, and `generateVerifyEmailToken`.
+            - id: fact_hierarchy_register_and_login
+              weight: 20
+              description: >-
+                Two controller handlers in `controllers/auth.controller.js` reach `generateToken`
+                via `generateAuthTokens` (`services/token.service.js`): `register` ->
+                `generateAuthTokens` -> `generateToken`, and `login` -> `generateAuthTokens` ->
+                `generateToken`.
+            - id: fact_hierarchy_refresh_tokens
+              weight: 20
+              description: >-
+                A deeper multi-hop chain reaches `generateToken` through `services/auth.service.js`:
+                `refreshTokens` (`controllers/auth.controller.js`) -> `refreshAuth`
+                (`services/auth.service.js`) -> `generateAuthTokens` (`services/token.service.js`)
+                -> `generateToken`.
+            - id: fact_hierarchy_forgot_password
+              weight: 20
+              description: >-
+                The password-reset flow reaches `generateToken` via: `forgotPassword`
+                (`controllers/auth.controller.js`) -> `generateResetPasswordToken`
+                (`services/token.service.js`) -> `generateToken`.
+            - id: fact_hierarchy_send_verification_email
+              weight: 20
+              description: >-
+                The email-verification flow reaches `generateToken` via: `sendVerificationEmail`
+                (`controllers/auth.controller.js`) -> `generateVerifyEmailToken`
+                (`services/token.service.js`) -> `generateToken`.
+
+  - id: uptime-kuma
+    path: /home/huuhieu/projects/eval_repo_set/uptime-kuma/server
+    mcp_context:
+      workspace_id: 2
+      project_id: 3
+      repository_id: 3
+      branch: master
+    questions:
+      - q_id: Q1_callers_impact
+        dimension: D1_Callers
+        text: >-
+          Which production handlers or classes directly call `UptimeCalculator.getUptimeCalculator`
+          (excluding tests), and briefly what does each use it for?
+        ground_truth:
+          target_symbols:
+            - UptimeCalculator.getUptimeCalculator
+            - Monitor.start
+            - chartSocketHandler
+            - UptimeCalculator.update
+            - UptimeCalculator.ensureHistoryLoaded
+            - UptimeCalculator.getDataByDuration
+            - UptimeCalculator.get24Hour
+            - UptimeCalculator.getDataArray
+          target_files:
+            - uptime-calculator.js
+            - model/monitor.js
+            - routers/api-router.js
+            - routers/status-page-router.js
+            - socket-handlers/chart-socket-handler.js
+          atomic_facts:
+            - id: fact_monitor_beat_caller
+              weight: 20
+              description: >-
+                `Monitor.start` (specifically its nested `beat` async function) in
+                `model/monitor.js` directly calls `UptimeCalculator.getUptimeCalculator(this.id)`
+                and invokes `uptimeCalculator.update(bean.status, parseFloat(bean.ping))` to update
+                uptime statistics and compute `bean.end_time`.
+            - id: fact_api_push_caller
+              weight: 20
+              description: >-
+                The `ALL /api/push/:pushToken` route handler in `routers/api-router.js` directly
+                calls `UptimeCalculator.getUptimeCalculator(monitor.id)` and invokes
+                `uptimeCalculator.update(bean.status, parseFloat(bean.ping))` to update uptime
+                statistics and set `bean.end_time` for incoming push heartbeats.
+            - id: fact_api_badge_callers
+              weight: 25
+              description: >-
+                Three SVG badge endpoints in `routers/api-router.js` — `GET
+                /api/badge/:id/uptime/:duration?`, `GET /api/badge/:id/ping/:duration?`, and `GET
+                /api/badge/:id/avg-response/:duration?` — each directly call
+                `UptimeCalculator.getUptimeCalculator(requestedMonitorId)`, load historical buckets
+                via `uptimeCalculator.ensureHistoryLoaded()`, and query
+                `uptimeCalculator.getDataByDuration(...)` for `uptime` or `avgPing` to render the
+                badge.
+            - id: fact_status_page_heartbeat_caller
+              weight: 20
+              description: >-
+                The `GET /api/status-page/heartbeat/:slug` route handler in
+                `routers/status-page-router.js` directly calls
+                `UptimeCalculator.getUptimeCalculator(monitorID)` for each public monitor on the
+                status page, calls `uptimeCalculator.ensureHistoryLoaded()`, and reads
+                `uptimeCalculator.get24Hour().uptime` to populate `uptimeList`.
+            - id: fact_chart_socket_caller
+              weight: 15
+              description: >-
+                The `getMonitorChartData` socket event handler registered inside
+                `chartSocketHandler` in `socket-handlers/chart-socket-handler.js` directly calls
+                `UptimeCalculator.getUptimeCalculator(monitorID)`, calls
+                `uptimeCalculator.ensureHistoryLoaded()`, and fetches chart series data via
+                `uptimeCalculator.getDataArray(...)` using minute, hour, or day buckets depending on
+                `period`.
+
+      - q_id: Q2_callees_under_the_hood
+        dimension: D2_Callees
+        text: >-
+          Which internal project-defined functions or methods does `createBetterAuthRouter`
+          directly invoke, and briefly what does each do?
+        ground_truth:
+          target_symbols:
+            - createBetterAuthRouter
+            - allowDevOrigin
+            - allowOrigin
+            - shouldSecureCookies
+            - secureResponseCookies
+            - Settings.get
+            - auth
+            - createAuthInstance
+          target_files:
+            - routers/better-auth-router.ts
+            - util.ts
+            - settings.js
+            - better-auth.ts
+          atomic_facts:
+            - id: fact_callee_allow_dev_origin
+              weight: 20
+              description: >-
+                Directly invokes `allowDevOrigin` defined in `util.ts`, which checks whether
+                `process.env.NODE_ENV === "development"` and, if so, calls `allowOrigin(req, res)`
+                to set CORS headers (`Access-Control-Allow-Origin` echoed from `req.get("origin")`,
+                `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers`, and
+                `Access-Control-Allow-Credentials: true`).
+            - id: fact_callee_should_secure_cookies
+              weight: 20
+              description: >-
+                Directly invokes `shouldSecureCookies` defined in `util.ts`, which returns `true` if
+                `req.secure` is true, if the `origin` header starts with `https://`, if the
+                `referer` header starts with `https://`, or if the first comma-separated entry of
+                `x-forwarded-proto` equals `"https"` (returning `false` otherwise).
+            - id: fact_callee_secure_response_cookies
+              weight: 20
+              description: >-
+                Directly invokes `secureResponseCookies` defined in `util.ts`, which wraps
+                `res.setHeader` so that whenever the `Set-Cookie` header (case-insensitive) is set,
+                any cookie entry not already containing a `; Secure` attribute (matched by
+                `/;\s*secure\b/i`) has `; Secure` appended before delegating to the original
+                `setHeader`.
+            - id: fact_callee_settings_get
+              weight: 20
+              description: >-
+                Directly invokes `Settings.get` (called with `"trustProxy"`) defined in
+                `settings.js`, which lazily starts a 60-second `setInterval` cache-eviction timer,
+                returns the cached value from `Settings.cacheList` if present, and otherwise queries
+                the `setting` table via `R.getCell`, `JSON.parse`s the value, caches it with a
+                timestamp, and falls back to the raw value if JSON parsing fails.
+            - id: fact_callee_auth
+              weight: 20
+              description: >-
+                Directly invokes `auth` defined in `better-auth.ts`, which returns the cached
+                singleton Better Auth instance (`authInstance`) or initializes it via
+                `createAuthInstance()` (verifying `Database.dataDir`, creating the auth database
+                with `Database.createAuthDatabase`, configuring plugins including `username`,
+                `admin`, `haveIBeenPwned`, `leakCheckFailOpen`, `twoFactor`, and `apiKey`, and
+                registering the `before` hook that migrates legacy users on `/sign-in/`).
+
+      - q_id: Q3_semantic_behavior
+        dimension: D3_Semantic
+        text: >-
+          Where is sandboxed evaluation of user-supplied JSON query expressions implemented, and
+          briefly how does it isolate execution and enforce resource guardrails?
+        ground_truth:
+          target_symbols:
+            - jsonataSandbox
+            - getSandboxScripts
+            - JSONATA_GUARDRAILS
+            - evaluateJsonQuery
+            - MongodbMonitorType.check
+            - MqttMonitorType.checkJsonQuery
+            - MqttMonitorType.checkConditions
+          target_files:
+            - jsonata-sandbox.js
+            - monitor-types/mongodb.js
+            - monitor-types/mqtt.js
+          atomic_facts:
+            - id: fact_sandbox_location
+              weight: 40
+              description: >-
+                Implemented by `jsonataSandbox` and `getSandboxScripts` (with `JSONATA_GUARDRAILS`)
+                in `jsonata-sandbox.js`.
+            - id: fact_sandbox_mechanics
+              weight: 60
+              description: >-
+                Compiles and caches `node:vm` `vm.Script` instances, runs each evaluation in a fresh
+                null-prototype `vm.createContext(Object.create(null), { codeGeneration: { strings:
+                false, wasm: false } })` with `JSONATA_GUARDRAILS` (timeout/stack/sequence limits),
+                and passes inputs/outputs strictly across the boundary via JSON serialization.
+
+      - q_id: Q4_call_hierarchy_flow
+        dimension: D4_CallHierarchy
+        text: >-
+          Trace the upstream call hierarchy reaching `StatusPage.getStatusPageData` from every
+          top-level production entrypoint (excluding tests), including intermediate layers.
+        ground_truth:
+          target_symbols:
+            - StatusPage.getStatusPageData
+            - StatusPage.renderHTML
+            - StatusPage.handleStatusPageResponse
+            - StatusPage.getRSSPageData
+            - StatusPage.renderRSS
+            - StatusPage.handleStatusPageRSSResponse
+          target_files:
+            - model/status_page.js
+            - routers/status-page-router.js
+            - server.js
+          atomic_facts:
+            - id: fact_direct_api_status_page
+              weight: 20
+              description: >-
+                Depth-1 direct route entrypoint: `GET /api/status-page/:slug` in
+                `routers/status-page-router.js` directly calls
+                `StatusPage.getStatusPageData(statusPage)` in `model/status_page.js` to return the
+                status page JSON payload.
+            - id: fact_html_ssr_intermediate_chain
+              weight: 20
+              description: >-
+                HTML SSR intermediate layers in `model/status_page.js`:
+                `StatusPage.handleStatusPageResponse` calls `StatusPage.renderHTML`, which directly
+                calls `StatusPage.getStatusPageData(statusPage)` to inject escaped
+                `window.preloadData` into the rendered HTML.
+            - id: fact_html_ssr_router_entrypoints
+              weight: 20
+              description: >-
+                Three 3-hop route entrypoints in `routers/status-page-router.js` — `GET
+                /status/:slug`, `GET /status`, and `GET /status-page` — invoke
+                `StatusPage.handleStatusPageResponse` -> `StatusPage.renderHTML` ->
+                `StatusPage.getStatusPageData` in `model/status_page.js`.
+            - id: fact_html_ssr_root_domain_entrypoint
+              weight: 15
+              description: >-
+                A fourth 3-hop route entrypoint in `server.js`: `GET /` checks if the request
+                hostname (or `x-forwarded-host` when `trustProxy` is enabled) is in
+                `StatusPage.domainMappingList` and invokes `StatusPage.handleStatusPageResponse` ->
+                `StatusPage.renderHTML` -> `StatusPage.getStatusPageData` in `model/status_page.js`.
+            - id: fact_rss_multihop_chain
+              weight: 25
+              description: >-
+                Complete 4-hop RSS chain: `GET /status/:slug/rss` in `routers/status-page-router.js`
+                calls `StatusPage.handleStatusPageRSSResponse` (`model/status_page.js`) ->
+                `StatusPage.renderRSS` (`model/status_page.js`) -> `StatusPage.getRSSPageData`
+                (`model/status_page.js`) -> `StatusPage.getStatusPageData` (`model/status_page.js`).

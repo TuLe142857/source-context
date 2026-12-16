@@ -48,8 +48,8 @@
                 "list_files_in_project": {
                     "eager": false
                 },
-                "list_resources": {
-                    "eager": false
+                "list_workspaces": {
+                    "eager": true
                 },
                 "search_in_repository": {
                     "eager": true

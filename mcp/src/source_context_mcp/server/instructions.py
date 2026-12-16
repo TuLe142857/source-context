@@ -5,7 +5,7 @@ SERVER_DESCRIPTION = (
 
 SERVER_INSTRUCTIONS = (
     "Use SourceContextMCP tools directly and avoid redundant file reads:\n"
-    "1. Resolve scope once via `list_resources` if workspace_id/repository_id are unknown; reuse them afterward.\n"
+    "1. Resolve scope once via `list_workspaces` if workspace_id/repository_id are unknown; reuse them afterward.\n"
     "2. Concept/behavior lookup: `search_in_repository` or `search_in_workspace` "
     "(returns deduplicated raw code directly; excludes tests by default).\n"
     "3. Direct 1-level impact/dependencies: `get_callers` (includes `api=...` routes and raw code for API handlers "

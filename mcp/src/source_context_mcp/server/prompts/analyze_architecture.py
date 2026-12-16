@@ -13,7 +13,7 @@ def register_prompts(mcp: MCPServer) -> None:
 Analyze the software architecture of the project: '{project}'.
 
 Step 1:Identify the Project:
- - If the exact project location or repository is unclear, call `list_resources` once to locate \
+ - If the exact project location or repository is unclear, call `list_workspaces` once to locate \
  and confirm the target repository and project.
 
 Step 2: Analyze Project Structure (Token-Efficient Approach):

@@ -12,7 +12,7 @@ from app.core import (
     AppException,
 )
 from app.engine.graph.model import FileNodeModel, UASTNodeModel
-from app.engine.graph.service import GraphService
+from app.engine.graph.service import GraphService, _line
 from app.integrations.embedding import EmbeddingError
 from app.retrieval.retriever import CodeRetriever
 from app.services.access_control import (
@@ -234,6 +234,35 @@ def _to_hierarchy_node(
     )
 
 
+def _file_matches_query(file_node: FileNodeModel | None, file_query: str) -> bool:
+    """Check whether a FileNodeModel matches a user-supplied file name or path query.
+
+    Args:
+        file_node (FileNodeModel | None): Candidate file node.
+        file_query (str): File name, relative path, or file UID.
+
+    Returns:
+        bool: True if ``file_node`` matches ``file_query``, False otherwise.
+    """
+    if file_node is None:
+        return False
+    clean_query = file_query.strip().lstrip("/")
+    if not clean_query:
+        return True
+    rel_path = file_node.relative_path or ""
+    name = file_node.name or ""
+    lower_q = clean_query.lower()
+    lower_rel = rel_path.lower()
+    lower_name = name.lower()
+    return (
+        file_node.uid == clean_query
+        or lower_rel == lower_q
+        or lower_name == lower_q
+        or lower_rel.endswith("/" + lower_q)
+        or lower_q.endswith("/" + lower_rel)
+    )
+
+
 async def _resolve_target_symbol(
     db: DBSession,
     user: CurrentAgent,
@@ -277,10 +306,11 @@ async def _resolve_target_symbol(
         return defs[0][0], defs[0][1]
 
     # 2. Fallback to vector search, filtered by workspace_id and verified against project_ids
+    #    (and strictly honoring ``file`` when the caller supplied one)
     try:
         hits = code_retriever.retrieve(
-            query=symbol,
-            top_k=5,
+            query=f"{symbol} {file}" if file else symbol,
+            top_k=15 if file else 5,
             workspace_id=workspace_id,
         )
     except (EmbeddingError, ConnectionError, RuntimeError, ValueError) as exc:
@@ -304,13 +334,20 @@ async def _resolve_target_symbol(
                     file_node = graph_service.get_file_node(target_node.file_node_uid)
                 except AppException:
                     pass
+            if file and not _file_matches_query(file_node, file):
+                continue
             return target_node, file_node
         except AppException:
             continue
 
+    detail = (
+        f"Symbol '{symbol}' could not be resolved in file '{file}'."
+        if file
+        else f"Symbol '{symbol}' could not be resolved."
+    )
     raise AppException(
         ErrorCode.RESOURCE_NOT_FOUND,
-        message=f"Symbol '{symbol}' could not be resolved.",
+        message=detail,
     )
 
 
@@ -348,11 +385,23 @@ async def get_files(
     graph_service: GraphServiceDep,
     db: DBSession,
     user: CurrentAgent,
+    include_tests: bool = Query(
+        default=False,
+        description="Include test files when True (default False).",
+    ),
+    path_prefix: str | None = Query(
+        default=None,
+        description="Optional path prefix or substring filter.",
+    ),
 ) -> APIResponse:
     await assert_project_access(db, user, project_id)
     res = [
         FileInfo(path=_[0], id=_[1])
-        for _ in graph_service.list_files_in_projects(project_id)
+        for _ in graph_service.list_files_in_projects(
+            project_id,
+            include_tests=include_tests,
+            path_prefix=path_prefix,
+        )
     ]
     return APIResponse.ok(res)
 
@@ -735,8 +784,8 @@ async def get_symbol_callers(
         repository_id=target_repo_id,
         file_path=file_node.relative_path if file_node else None,
         name=target_node.name,
-        start_row=target_node.start_row,
-        end_row=target_node.end_row,
+        start_row=_line(target_node.start_row),
+        end_row=_line(target_node.end_row),
         api_endpoints=target_api_endpoints,
         raw_code=target_raw_code or None,
     )
@@ -868,8 +917,8 @@ async def get_symbol_callees(
         repository_id=target_repo_id,
         file_path=file_node.relative_path if file_node else None,
         name=target_node.name,
-        start_row=target_node.start_row,
-        end_row=target_node.end_row,
+        start_row=_line(target_node.start_row),
+        end_row=_line(target_node.end_row),
         api_endpoints=target_api_endpoints,
         raw_code=target_raw_code or None,
     )
@@ -1021,7 +1070,7 @@ async def get_symbol_call_hierarchy(
         repository_id=target_repo_id,
         file=_format_file_loc(
             file_node.relative_path if file_node else None,
-            target_node.start_row,
+            _line(target_node.start_row),
         ),
         api_endpoints=raw_hierarchy.get("target_api_endpoints") or None,
         summary=raw_hierarchy["target_summary"],

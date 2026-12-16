@@ -8,6 +8,7 @@ from source_context_mcp.server.formatting import (
     format_call_hierarchy_response,
     format_callees_response,
     format_callers_response,
+    format_file_list,
     format_file_structure,
     to_compact_json,
 )
@@ -15,13 +16,27 @@ from source_context_mcp.server.formatting import (
 
 def register_tools(mcp: MCPServer) -> None:
 
-    @mcp.tool(description="List all files in a project.", structured_output=False)
+    @mcp.tool(
+        description=(
+            "List files in a project as a compact path list (excludes test files by default). "
+            "Use `path_prefix` to filter to a directory or substring."
+        ),
+        structured_output=False,
+    )
     async def list_files_in_project(
         client: ApiClientDep,
         project_id: Annotated[str, Field(description="Project ID.")],
+        include_tests: Annotated[bool, Field(default=False, description="Include test files (default False).")] = False,
+        path_prefix: Annotated[
+            str | None,
+            Field(default=None, description="Optional directory prefix or path substring filter."),
+        ] = None,
     ) -> str:
-        res = await client.get(f"/graph/projects/{project_id}/files")
-        return to_compact_json(res.result())
+        params: dict[str, Any] = {"include_tests": include_tests}
+        if path_prefix:
+            params["path_prefix"] = path_prefix
+        res = await client.get(f"/graph/projects/{project_id}/files", params=params)
+        return format_file_list(res.result())
 
     @mcp.tool(
         description=(
