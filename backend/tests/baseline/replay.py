@@ -24,8 +24,8 @@ from app.engine.parser.uast import ContainerNode, UASTNode
 from app.engine.scip.proto import scip_pb2 as scip
 from app.engine.scip.reader.index_reader import read_index
 from app.engine.scip.reader.position import LineIndex
+from app.indexing import pipeline, stages
 from app.infra.qdrant import QdrantVectorStore
-from app.tasks import indexing as task
 
 from .sample import checkout
 
@@ -109,14 +109,14 @@ def _snapshot(project: Path, roots: list[UASTNode], index: scip.Index) -> dict[s
 
 
 async def _offline(root: Path) -> None:
-    task.ProjectNodeModel = Mock()  # type: ignore[misc]
-    task.save_file_node = Mock()
+    stages.ProjectNodeModel = Mock()  # type: ignore[misc]
+    stages.save_file_node = Mock()
     for changed in (False, True):
         checkout(root, changed)
         for project in PROJECTS:
             if changed and project.path == "web":
                 continue
-            roots = await task.parse_tree_sitter_ast_stage(project.id, project.path, root)
+            roots = await stages.parse_tree_sitter_ast_stage(project.id, project.path, root)
             snapshot = _snapshot(root / project.path, roots, _index(project.path, changed, 1))
             name = "changed" if changed else project.path
             expected = FIXTURES / f"{name}.json"
@@ -148,6 +148,20 @@ def _counts(store: QdrantVectorStore) -> list[int]:
 
 
 def _verify_clean(store: QdrantVectorStore) -> None:
+    from app.api.mcp.api_map import ApiCallResponse, ApiEndpointResponse
+    from app.engine.graph.service import GraphService
+
+    graph = GraphService(Mock())
+    endpoints = [ApiEndpointResponse.model_validate(row) for row in graph.list_api_endpoints_in_project(1)]
+    assert [(endpoint.signature, endpoint.caller_count) for endpoint in endpoints] == [
+        ("GET /api/old", 0),
+        ("GET /api/users", 2),
+    ]
+    calls = [ApiCallResponse.model_validate(row) for row in graph.list_api_calls_in_project(2)]
+    assert [(call.file_path, call.start_line) for call in calls] == [("view.tsx", 2), ("view.tsx", 3)]
+    for call in calls:
+        assert [target["endpoint_id"] for target in call.targets] == [endpoints[1].id]
+
     snapshots = [json.loads((FIXTURES / f"{project.path}.json").read_text()) for project in PROJECTS]
     rows, _ = db.cypher_query("""
         MATCH (f:File)-[:DECLARE|PARENT_OF*1..]->(n:Node)-[r:HANDLES_API|MAKES_API_CALL]->(a:Api)
@@ -172,12 +186,17 @@ def _verify_clean(store: QdrantVectorStore) -> None:
 
 
 async def _pipeline(root: Path, scale: int) -> None:
+    from app.services import indexing_service
+
     sha = checkout(root, False, scale)
     repo = SimpleNamespace(id=1, workspace_id=1)
     job = SimpleNamespace(id=101, repo_id=1, commit_sha=sha)
     session = AsyncMock()
-    session.get.side_effect = lambda model, uid: job if model is task.IndexingJob else repo
-    task._index_new_head_if_needed = AsyncMock()
+    progress: list[int] = []
+    session.commit.side_effect = lambda: progress.append(job.progress_pct)
+    session.get.side_effect = lambda model, uid, **kwargs: job if model is pipeline.IndexingJob else repo
+    enqueue = AsyncMock(return_value=SimpleNamespace(id=103, commit_sha="next"))
+    indexing_service.enqueue_repository_index = enqueue
     counters = {"queries": 0, "uploads": 0, "batches": 0}
 
     def counted(name: str, function: Any) -> Any:
@@ -189,7 +208,7 @@ async def _pipeline(root: Path, scale: int) -> None:
 
     db.cypher_query = counted("queries", db.cypher_query)  # type: ignore[method-assign]
     s3 = SimpleNamespace(upload_fileobj=counted("uploads", lambda **kwargs: None))
-    link = task.link_workspace_api_map_stage
+    link = stages.link_workspace_api_map_stage
 
     def timed_link(project_ids: list[int]) -> int:
         start = time.perf_counter()
@@ -197,30 +216,35 @@ async def _pipeline(root: Path, scale: int) -> None:
         _measure("link", start)
         return result
 
-    task.link_workspace_api_map_stage = timed_link
+    stages.link_workspace_api_map_stage = timed_link
     save_node.get_s3_client = Mock(return_value=s3)
     store = QdrantVectorStore(client=QdrantClient(":memory:"), collection_name="fixture")
     store.upsert_batch = counted("batches", store.upsert_batch)  # type: ignore[method-assign]
-    task.QdrantVectorStore = Mock(return_value=store)  # type: ignore[misc]
-    task.get_code_enricher = Mock(return_value=StaticCodeEnricher())
-    task.get_vector_cache = Mock(return_value=None)
-    task.get_embeder = Mock(
+    stages.QdrantVectorStore = Mock(return_value=store)  # type: ignore[misc]
+    stages.get_code_enricher = Mock(return_value=StaticCodeEnricher())
+    stages.get_vector_cache = Mock(return_value=None)
+    stages.get_embeder = Mock(
         return_value=SimpleNamespace(
             provider="fixture", model="fixed", dimensions=2, embed_documents=lambda texts: [[1.0, 0.0] for _ in texts]
         )
     )
     registry = Mock()
-    task.get_scip_sandbox_registry = Mock(return_value=registry)
+    stages.get_scip_sandbox_registry = Mock(return_value=registry)
     for name in ("parse_tree_sitter_ast_stage", "run_scip_and_build_graph_stage", "build_vector_embeddings_stage"):
-        setattr(task, name, _timed(getattr(task, name)))
+        setattr(stages, name, _timed(getattr(stages, name)))
     for case in ["clean", "force", "partial", "changed"] if scale == 1 else ["clean"]:
         changed = case == "changed"
         if changed:
             job.commit_sha = checkout(root, True)
             job.id = 102
         job.status = "PROCESSING"
+        repo.auto_index = not changed
+        repo.head_commit_sha = "next" if case in ("force", "changed") else job.commit_sha
+        enqueue.reset_mock()
+        progress.clear()
+        session.rollback.reset_mock()
         session.scalars.side_effect = [PROJECTS, [1, 2]]
-        task.download_repository_source_stage = AsyncMock(return_value=(root, job.commit_sha))
+        stages.download_repository_source_stage = AsyncMock(return_value=(root, job.commit_sha))
         registry.get_sandbox.return_value.index.side_effect = [
             _index(project.path, changed, scale).SerializeToString() for project in PROJECTS
         ]
@@ -229,11 +253,22 @@ async def _pipeline(root: Path, scale: int) -> None:
         for key in counters:
             counters[key] = 0
         start = time.perf_counter()
-        await task.execute_repository_indexing_pipeline(job.id, session)
+        await pipeline.execute_repository_indexing_pipeline(job.id, session)
         _measure(case, start)
+        session.get.assert_awaited_with(pipeline.Repository, repo.id, populate_existing=True)
+        if case == "force":
+            enqueue.assert_awaited_once_with(session, repo)
+        else:
+            enqueue.assert_not_awaited()
         assert job.status == ("FAILED" if case == "partial" else "SUCCESS"), job.error_message
         if case == "partial":
             assert job.error_message == "fixture scip failure"
+            assert progress == [20, 40, 70, 70]
+            session.rollback.assert_awaited_once()
+        else:
+            assert progress == [20, 40, 70, 90, 100]
+            session.rollback.assert_not_awaited()
+            assert all(project.indexed_commit_sha == job.commit_sha for project in PROJECTS)
         print(case, counters)
         counts = _counts(store)
         print(case, counts)
@@ -264,10 +299,10 @@ async def _pipeline(root: Path, scale: int) -> None:
 
 
 if __name__ == "__main__":
-    if os.getenv("ENVIRONMENT") != "fixture" or task.settings.neo4j.host != "127.0.0.1":
+    if os.getenv("ENVIRONMENT") != "fixture" or stages.settings.neo4j.host != "127.0.0.1":
         raise SystemExit("Run via pytest with the isolated fixture environment")
     root_path = Path(sys.argv[1])
-    if task.settings.neo4j.port:
+    if stages.settings.neo4j.port:
         asyncio.run(_pipeline(root_path, int(sys.argv[2])))
     else:
         asyncio.run(_offline(root_path))
