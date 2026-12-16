@@ -1,5 +1,6 @@
 """Repositories: one tracked branch of a GitHub repository in a workspace."""
 
+import asyncio
 import logging
 from collections.abc import Sequence
 
@@ -8,9 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import AppException, ErrorCode
 from app.enums import RepositoryIndexStatus
+from app.indexing.publish import retire_projects
 from app.model.project import Project
 from app.model.repository import Repository
 from app.model.user import User
+from app.model.workspace import Workspace
 from app.repository_manager import RepositoryManager
 from app.repository_manager.github_url import (
     GitHubUrlParser,
@@ -241,10 +244,15 @@ class RepositoryService:
     async def delete_repository(self, repo_id: int) -> None:
         """Delete a repository with its projects, jobs and profile."""
         repo = await assert_repository_access(self.session, self.current_user, repo_id)
-        await assert_not_indexing(self.session, repo.id)
         workspace_id = repo.workspace_id
+        # Same parent-before-child lock order as a workspace cascade.
+        await self.session.scalar(select(Workspace.id).where(Workspace.id == workspace_id).with_for_update())
+        await assert_not_indexing(self.session, repo.id)
+        project_ids = list(await self.session.scalars(select(Project.id).where(Project.repo_id == repo_id)))
         await self.session.delete(repo)
         await touch_workspace(self.session, workspace_id)
+        await self.session.flush()
+        await asyncio.to_thread(retire_projects, workspace_id, {repo_id: project_ids})
         await self.session.commit()
 
     async def sync_head(self, repo_id: int) -> RepositoryResponse:

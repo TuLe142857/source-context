@@ -3,7 +3,7 @@
 import asyncio
 import logging
 
-from celery import shared_task  # type: ignore[import-untyped]
+from celery import current_task, shared_task  # type: ignore[import-untyped]
 
 from app.indexing.pipeline import execute_repository_indexing_pipeline
 from app.infra.postgres import database
@@ -20,11 +20,13 @@ def index_repository_task(job_id: int) -> None:
     """
     logger.info("Celery worker received index_repository_task(job_id=%d)", job_id)
 
+    task_id = current_task.request.id or "local"
+
     async def _runner() -> None:
         try:
             await database.engine.dispose()
             async with database.async_session_factory() as session:
-                await execute_repository_indexing_pipeline(job_id, session)
+                await execute_repository_indexing_pipeline(job_id, session, task_id=task_id)
         finally:
             await database.engine.dispose()
 

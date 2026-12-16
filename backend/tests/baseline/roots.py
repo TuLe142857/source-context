@@ -1,7 +1,6 @@
 """Check build isolation and MCP visibility in the disposable baseline stores."""
 
 import json
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
@@ -15,8 +14,9 @@ from app.engine.graph import files as graph_files
 from app.engine.graph.files import iter_build_files
 from app.engine.graph.model import ProjectNodeModel
 from app.engine.graph.service import GraphService
-from app.indexing.stages import new_root_uid, require_published
+from app.indexing.stages import new_root_uid
 from app.infra.qdrant import QdrantVectorStore
+from app.model import IndexingJob
 from app.retrieval.retriever import CodeRetriever
 from app.services import access_control
 from app.services.vector_service import VectorService
@@ -26,27 +26,22 @@ def _points(uid: int) -> Filter:
     return Filter(must=[FieldCondition(key="project_id", match=MatchValue(value=uid))])
 
 
-def simulate_activation(
-    store: QdrantVectorStore, roots: dict[int, ProjectNodeModel], job: SimpleNamespace, case: str
-) -> None:
-    """Seed the next ACTIVE fixture only after checking isolation, without production publish."""
-    with pytest.raises(RuntimeError, match="has not been published"):
-        require_published(roots)
+def check_staged(store: QdrantVectorStore, roots: dict[int, ProjectNodeModel], job: IndexingJob, case: str) -> None:
+    """Check the previous graph while every replacement is still isolated."""
     graph = GraphService(Mock())
     assert len({root.uid for root in roots.values()}) == 2
     if case != "clean":
-        assert [row["signature"] for row in graph.list_api_endpoints_in_project(1)] == [
+        assert {row["signature"] for row in graph.list_api_endpoints_in_project(1)} == {
             "GET /api/old",
             "GET /api/users",
-        ]
-        assert len(graph.list_files_in_projects(1)) == 2
+        }
     for project_id, root in roots.items():
         assert root.uid < 0 and root.status == "BUILDING" and root.started_at
         assert root.indexing_job_id == job.id and root.commit_hash == job.commit_sha
         assert not graph.list_files_in_projects(root.uid)
         if case == "force":
             files = list(iter_build_files(root.uid, page_size=1))
-            assert len(files) == (2 if project_id == 1 else 3)
+            assert len(files) == len(graph.list_files_in_projects(project_id))
             assert all(file.root_uid == root.uid for file in files)
             assert set(graph.list_files_in_projects(project_id)).isdisjoint((f.path, f.uid) for f in files)
         assert db.cypher_query(
@@ -59,23 +54,6 @@ def simulate_activation(
         points, _ = store.client.scroll(store.collection_name, scroll_filter=_points(root.uid))
         assert points and all(point.payload and point.payload["indexing_job_id"] == job.id for point in points)
         assert not graph.get_nodes_source_metadata([p.payload["node_id"] for p in points if p.payload])
-        if case != "clean":
-            retired = -job.id * 10 - project_id
-            store.client.set_payload(store.collection_name, {"project_id": retired}, points=_points(project_id))
-            db.cypher_query(
-                """
-                MATCH (p:Project {uid: $id}) SET p.uid = $retired, p.status = 'RETIRED'
-                """,
-                {"id": project_id, "retired": retired},
-            )
-        store.client.set_payload(store.collection_name, {"project_id": project_id}, points=_points(root.uid))
-        db.cypher_query(
-            """
-            MATCH (p:Project {uid: $uid}) SET p.uid = $id, p.status = 'ACTIVE'
-            """,
-            {"uid": root.uid, "id": project_id},
-        )
-    require_published(roots)
 
 
 async def verify_scope(store: QdrantVectorStore) -> None:

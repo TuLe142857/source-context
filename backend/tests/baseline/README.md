@@ -129,3 +129,55 @@ Fixture tạo container tạm với cổng ngẫu nhiên trên loopback, không 
 - Kiểm tra truy cập trực tiếp file và node, giới hạn project, trạng thái thiếu hoặc sai, cạnh gọi khác graph, point âm xếp hạng cao, point dương sai chủ sở hữu, tìm kiếm vector và hai đường dự phòng symbol/file. Tập quyền rỗng bỏ qua embedding. Dữ liệu bị từ chối không tạo lượt đọc S3.
 - Hai lỗi chủ động trong log là `fixture scip failure` và `has not been published`. Ca cuối chạy lại pipeline không mô phỏng kích hoạt và xác nhận job thất bại, graph đang đọc giữ nguyên. Mốc 5 chưa có publish thật. Cần mốc 6 trước khi chạy worker với dữ liệu sử dụng thực tế.
 - Chưa đo khóa ghi, swap nhiều project, thời gian lệch giữa hai kho, khôi phục khi worker bị ngắt hoặc GC. Lỗi UTF-16 sau emoji giữ nguyên xfail.
+
+## Mốc 6 · Publish toàn repo
+
+Từ mốc này, test Docker chạy cả PostgreSQL 17 và Neo4j Community tạm, không dùng session SQL giả và không mô phỏng swap. Thêm `BASELINE_QDRANT=1` để chạy Qdrant server tạm. Cả ba dùng cổng loopback ngẫu nhiên, không gắn volume của stack. Checkout Git được tạo cục bộ. SCIP dùng protobuf đã lưu, embedding dùng vector hai chiều cố định, cache tắt và S3 dùng file trong thư mục pytest.
+
+```sh
+uv run pytest -q
+BASELINE_DOCKER=1 uv run pytest -m integration -qs
+BASELINE_DOCKER=1 BASELINE_QDRANT=1 BASELINE_MOVE_POINTS=10000 uv run pytest -qs --tb=short
+BASELINE_DOCKER=1 BASELINE_QDRANT=1 BASELINE_SCALE=20 BASELINE_PADDING=500000 uv run pytest -m integration -qs
+```
+
+### Số đo
+
+Mỗi cỡ chạy một lần, một pipeline tuần tự, ba container mới. Cột cửa sổ đo từ đầu lượt chuyển vector cũ đến khi Neo4j đã commit, gồm cả kiểm tra khóa và số point. Đây là khoảng có thể thiếu kết quả tìm kiếm, không phải phép đo thời gian mất dịch vụ. Tổng thời gian pipeline có cả kiểm tra fixture. RSS là đỉnh tích lũy của process replay tại cuối từng lượt.
+
+| Lượt | Point cũ / mới | Chuyển cũ (ms) | Chuyển mới (ms) | Cửa sổ (ms) | Tổng (s) | Đỉnh RSS KiB |
+|---|---:|---:|---:|---:|---:|---:|
+| 5 file, lần đầu | 0 / 5 | — | 27,9 | 41,9 | 6,658 | 257160 |
+| Force cùng SHA, job 101 | 5 / 5 | 31,0 | 27,9 | 76,4 | 0,820 | 275276 |
+| Lỗi SCIP ở project thứ hai | — | — | — | — | 0,399 | 275532 |
+| Đổi tên và xóa route, job 102 | 5 / 4 | 27,0 | 24,4 | 64,0 | 0,866 | 276044 |
+| 100 file, khoảng 50 MB, lần đầu | 0 / 100 | — | 31,3 | 42,2 | 12,544 | 260492 |
+| 100 file, force | 100 / 100 | 32,7 | 30,9 | 75,1 | 5,524 | 262356 |
+
+Đo riêng hai nhóm 10.000 point tổng hợp trong collection khác trên Qdrant server. Lượt chuyển ID dương sang âm mất 98,4 ms và lượt chuyển ID âm sang dương mất 95,8 ms. Mỗi lượt gồm kiểm tra số lượng và chờ xác nhận, chưa gồm dựng hoặc swap graph.
+
+### Kiểm tra hồi quy
+
+- [replay.py](replay.py) và [roots.py](roots.py) so sánh file, API, node, cạnh, neo và embedding. Sau force, graph cũ còn nguyên đến lúc publish. Lỗi SCIP xảy ra sau khi project đầu đã ghi 3 vector. Hai root mới chuyển FAILED, cả 5 point đang phục vụ và hai root ACTIVE vẫn còn. Sau lần đổi SHA, tổng cộng 20 file, 159 node, 4 REF, 19 API và 17 point ở mọi trạng thái. Còn 4 point đang phục vụ.
+- [publication.py](publication.py) thử khóa trùng repo, giao lại message, lỗi broker, đổi SHA hoặc cấu hình khi dựng, qua hai lượt chuyển payload, lỗi ở root cuối của transaction, hoàn tất SQL sau swap, project rỗng, thay đổi project và các đường xóa. Các traceback do chủ động gây lỗi được kiểm tra qua trạng thái của cả ba kho.
+- Chưa chạy broker và worker Celery thật, GitHub từ xa, S3 hoặc embedder thật trong lượt đo này. Dùng ngoại lệ tại ranh giới các bước, chưa thử kill process, mất mạng giữa một lệnh ghi hoặc hỏng ổ đĩa. UTF-16 sau emoji vẫn xfail. Chưa triển khai GC.
+
+### Đối soát sau gián đoạn
+
+Job chỉ được nhận khi PROCESSING và tiến độ 0. Khi tiến độ khác 0, worker nhận lại message sẽ bỏ qua. Xác nhận worker đã ngừng ghi trước khi xử lý. Nếu đang dựng, đối chiếu log `Build` với UID âm và trạng thái BUILDING của từng root. Không dùng riêng job hoặc SHA làm định danh lần chạy.
+
+Tiến độ 95 được commit trước khi bắt đầu publish. Nếu bị ngắt, job có thể vẫn PROCESSING ở 95 để chặn lần ghi kế tiếp. Tập hợp phần JSON sau `publish_plan` của **cùng lần chạy** vào `publish.jsonl`, một dòng cho mỗi project. Dùng môi trường backend trỏ đúng ba kho và chạy từ root.
+
+```sh
+uv run python -m app.indexing.reconcile publish.jsonl
+```
+
+Mặc định công cụ chỉ đọc, báo trạng thái root, số point và phân nhóm theo UID root thật của node. Khi còn PUBLISHING, không chạy lại lệnh chuyển toàn bộ ID dương sang âm. Cần kiểm tra từng nhóm, khôi phục hoặc hoàn tất chuyển đổi có kiểm soát trước khi tiếp tục. Nếu thiếu log do ngắt trước khi cấp đủ UID, kiểm kê trực tiếp theo log Build, trạng thái và thời gian.
+
+Chỉ khi Neo4j đã swap đủ repo và Qdrant khớp, có thể hoàn tất phần SQL còn thiếu bằng lệnh bên dưới. Lệnh lấy khóa, kiểm tra tập project, đúng lần chạy, SHA, graph và point trước khi ghi. Sau đó áp dụng quy tắc auto-index khi HEAD đổi.
+
+```sh
+uv run python -m app.indexing.reconcile publish.jsonl --finish-sql
+```
+
+Không có transaction chung giữa ba kho. Khi sửa hoặc xóa project, repo, workspace, nếu bị ngắt giữa retire và commit SQL, đối chiếu log retire và các ID đã ghi nhận trước cascade với trạng thái SQL trước khi thử lại. Công cụ hoàn tất SQL ở trên chỉ áp dụng cho job index.

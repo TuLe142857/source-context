@@ -2,12 +2,13 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import AppException, ErrorCode
 from app.enums import IndexingJobStatus, RepositoryIndexStatus
+from app.indexing.locks import try_mutation_lock
 from app.model.indexing_job import IndexingJob
 from app.model.project import Project
 from app.model.repository import Repository
@@ -59,6 +60,11 @@ async def enqueue_repository_index(db: AsyncSession, repo: Repository, *, force:
             job, ``NO_PROJECTS`` if it has no project, ``UP_TO_DATE`` if the head is
             already indexed and ``force`` is False.
     """
+    repo_id = repo.id
+    current = await db.get(Repository, repo_id, populate_existing=True, with_for_update=True)
+    if current is None:
+        raise IndexingRejectedError("NOT_FOUND", ErrorCode.RESOURCE_NOT_FOUND, "Repository no longer exists.")
+    repo = current
     running = await db.scalar(
         select(IndexingJob).where(
             IndexingJob.repo_id == repo.id,
@@ -67,8 +73,13 @@ async def enqueue_repository_index(db: AsyncSession, repo: Repository, *, force:
     )
     if running is not None:
         raise _already_running(repo, running.commit_sha)
+    # Never briefly take a queued worker's key just to reject a second enqueue.
+    if not await try_mutation_lock(db, repo_id):
+        raise _already_running(repo, repo.head_commit_sha)
 
-    projects = list(await db.scalars(select(Project).where(Project.repo_id == repo.id)))
+    projects = list(
+        await db.scalars(select(Project).where(Project.repo_id == repo.id).execution_options(populate_existing=True))
+    )
     if not projects:
         raise IndexingRejectedError(
             "NO_PROJECTS",
@@ -77,7 +88,11 @@ async def enqueue_repository_index(db: AsyncSession, repo: Repository, *, force:
         )
 
     head_sha = repo.head_commit_sha
-    job = await db.scalar(select(IndexingJob).where(IndexingJob.repo_id == repo.id, IndexingJob.commit_sha == head_sha))
+    job = await db.scalar(
+        select(IndexingJob)
+        .where(IndexingJob.repo_id == repo.id, IndexingJob.commit_sha == head_sha)
+        .execution_options(populate_existing=True)
+    )
     if job is None:
         job = IndexingJob(
             repo_id=repo.id,
@@ -103,9 +118,29 @@ async def enqueue_repository_index(db: AsyncSession, repo: Repository, *, force:
     except IntegrityError:
         # Another request started a job for this repository in the meantime.
         await db.rollback()
-        raise _already_running(repo, head_sha) from None
+        raise IndexingRejectedError(
+            "PROCESSING", ErrorCode.ACTION_CONFLICT, f"Repository {repo_id} already indexing."
+        ) from None
 
-    index_repository_task.delay(job.id)
+    try:
+        index_repository_task.delay(job.id)
+    except Exception as exc:
+        # The broker may have accepted a message despite a timeout. Only fail
+        # this specific enqueue if no worker has claimed it in the meantime.
+        await db.execute(
+            update(IndexingJob)
+            .where(
+                IndexingJob.id == job.id,
+                IndexingJob.updated_at == job.updated_at,
+                IndexingJob.status == IndexingJobStatus.PROCESSING,
+                IndexingJob.progress_pct == 0,
+            )
+            .values(status=IndexingJobStatus.FAILED, error_message="Could not dispatch indexing job.")
+        )
+        await db.commit()
+        raise IndexingRejectedError(
+            "DISPATCH_FAILED", ErrorCode.SYSTEM_ERROR, "Could not dispatch indexing job."
+        ) from exc
     return job
 
 

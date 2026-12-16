@@ -662,7 +662,7 @@ class RepositoryManager:
             except Exception as exc:
                 logger.warning("Error during git fetch/reset for %s: %s", destination, exc)
 
-        head_sha = self._run_git(["-C", str(destination), "rev-parse", "HEAD"]).stdout.strip()
+        head_sha = self.checkout_sha(destination)
 
         if commit_sha and head_sha != commit_sha:
             # GitHub serves any reachable commit by SHA, so a shallow fetch is enough.
@@ -679,7 +679,7 @@ class RepositoryManager:
                 ]
             )
             self._run_git(["-C", str(destination), "reset", "--hard", "FETCH_HEAD"])
-            head_sha = self._run_git(["-C", str(destination), "rev-parse", "HEAD"]).stdout.strip()
+            head_sha = self.checkout_sha(destination)
 
         return GitRepositoryMetadata(
             repository_root=destination,
@@ -687,6 +687,10 @@ class RepositoryManager:
             commit_sha=head_sha,
             remote_url=clean_remote_url,
         )
+
+    def checkout_sha(self, destination: Path) -> str:
+        """Read the actual HEAD of a local checkout."""
+        return self._run_git(["-C", str(destination), "rev-parse", "HEAD"]).stdout.strip()
 
     def _run_git(
         self,

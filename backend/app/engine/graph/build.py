@@ -49,7 +49,7 @@ def build_call_graph_for_project(
     root_uid: int,
     symbols: SymbolTable,
     files: dict[str, StoredFile],
-) -> None:
+) -> int:
     """Resolve references only among files just written for this project.
 
     Declarations can follow their callers. Buffer compact unresolved pairs on disk
@@ -83,6 +83,7 @@ def build_call_graph_for_project(
                 raise RuntimeError(f"Incomplete reference batch for root {root_uid}")
             connected += len(batch)
     logger.info("Call graph for root %d: %d definitions, %d links", root_uid, len(definitions), connected)
+    return connected
 
 
 def file_references(

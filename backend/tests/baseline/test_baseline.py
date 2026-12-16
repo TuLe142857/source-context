@@ -13,7 +13,7 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def _run(tmp_path: Path, port: int = 0, qdrant_port: int = 0) -> None:
+def _run(tmp_path: Path, port: int = 0, pg_port: int = 0, qdrant_port: int = 0) -> None:
     env = {
         key: value
         for key, value in dotenv_values(ROOT / ".env.example", interpolate=False).items()
@@ -22,9 +22,15 @@ def _run(tmp_path: Path, port: int = 0, qdrant_port: int = 0) -> None:
     env.update(
         ENVIRONMENT="fixture",
         BASELINE_QDRANT_PORT=str(qdrant_port),
+        BASELINE_MOVE_POINTS=os.environ.get("BASELINE_MOVE_POINTS", "0"),
         BASELINE_PADDING=os.environ.get("BASELINE_PADDING", "0"),
         SOURCE_CONTEXT_GITHUB_APP_ID="1",
         SOURCE_CONTEXT_GITHUB_APP_NAME="fixture",
+        SOURCE_CONTEXT_POSTGRES_HOST="127.0.0.1",
+        SOURCE_CONTEXT_POSTGRES_PORT=str(pg_port),
+        SOURCE_CONTEXT_POSTGRES_DB="fixture",
+        SOURCE_CONTEXT_POSTGRES_USER="fixture",
+        SOURCE_CONTEXT_POSTGRES_PASSWORD="fixture-only",
         SOURCE_CONTEXT_NEO4J_HOST="127.0.0.1",
         SOURCE_CONTEXT_NEO4J_PORT=str(port),
         SOURCE_CONTEXT_NEO4J_USER="neo4j",
@@ -70,20 +76,31 @@ def test_pipeline(tmp_path: Path) -> None:
             pytest.fail(str(container.logs()[-1000:]))
         container.reload()
         port = int(container.ports["7687/tcp"][0]["HostPort"])
-        if os.environ.get("BASELINE_QDRANT") != "1":
-            _run(tmp_path, port)
-            return
-        qdrant = client.containers.run(
-            "qdrant/qdrant:latest",
+        postgres = client.containers.run(
+            "postgres:17",
             detach=True,
-            ports={"6333/tcp": ("127.0.0.1", None)},
-            environment={"QDRANT__TELEMETRY_DISABLED": "true"},
+            ports={"5432/tcp": ("127.0.0.1", None)},
+            environment={"POSTGRES_USER": "fixture", "POSTGRES_PASSWORD": "fixture-only"},
         )
         try:
-            qdrant.reload()
-            _run(tmp_path, port, int(qdrant.ports["6333/tcp"][0]["HostPort"]))
+            postgres.reload()
+            pg_port = int(postgres.ports["5432/tcp"][0]["HostPort"])
+            if os.environ.get("BASELINE_QDRANT") != "1":
+                _run(tmp_path, port, pg_port)
+                return
+            qdrant = client.containers.run(
+                "qdrant/qdrant:latest",
+                detach=True,
+                ports={"6333/tcp": ("127.0.0.1", None)},
+                environment={"QDRANT__TELEMETRY_DISABLED": "true"},
+            )
+            try:
+                qdrant.reload()
+                _run(tmp_path, port, pg_port, int(qdrant.ports["6333/tcp"][0]["HostPort"]))
+            finally:
+                qdrant.remove(force=True, v=True)
         finally:
-            qdrant.remove(force=True, v=True)
+            postgres.remove(force=True, v=True)
     finally:
         container.remove(force=True, v=True)
         client.close()

@@ -16,6 +16,7 @@ from uuid import UUID
 from neomodel import db
 from qdrant_client import QdrantClient
 
+from app.domain.source_file import SourceLanguage
 from app.embedding.code_enricher import StaticCodeEnricher
 from app.embedding.graph_nodes import graph_candidates
 from app.engine.api_map import ApiMapContext, detect_apis
@@ -28,10 +29,15 @@ from app.engine.registry import ParserSpec
 from app.engine.scip.indexer.sandbox import SCIPSandbox
 from app.engine.scip.proto import scip_pb2 as scip
 from app.engine.scip.reader.index_reader import read_index
+from app.enums import IndexingJobStatus
 from app.indexing import pipeline, stages
+from app.indexing.publish import Publication
+from app.infra.postgres import database
 from app.infra.qdrant import QdrantVectorStore
+from app.model import IndexingJob, Project, Repository, User, Workspace
+from app.model.base import init_db
 
-from .roots import simulate_activation, verify_scope
+from .roots import check_staged, verify_scope
 from .sample import checkout
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -259,17 +265,40 @@ async def _verify_clean(store: QdrantVectorStore) -> None:
     assert sorted(candidates) == sorted([item for view in snapshots for item in view["candidates"]])
 
 
+def _observed_begin(store: QdrantVectorStore, job: IndexingJob, case: str) -> Any:
+    begin = Publication.begin
+
+    def observe(plan: Publication, barrier: str) -> None:
+        roots = {c.project: stages.ProjectNodeModel.nodes.get(uid=c.incoming.uid) for c in plan.changes if c.incoming}
+        check_staged(store, roots, job, case)
+        begin(plan, barrier)
+
+    return observe
+
+
 async def _pipeline(root: Path, scale: int) -> None:
     from app.services import indexing_service
 
     sha = checkout(root, False, scale, padding=int(os.environ.get("BASELINE_PADDING", "0")))
-    repo = SimpleNamespace(id=1, workspace_id=1)
-    job = SimpleNamespace(id=101, repo_id=1, commit_sha=sha)
-    session = AsyncMock()
-    progress: list[int] = []
-    session.commit.side_effect = lambda: progress.append(job.progress_pct)
-    session.get.side_effect = lambda model, uid, **kwargs: job if model is pipeline.IndexingJob else repo
+    assert stages.settings.postgres.host == "127.0.0.1" and stages.settings.postgres.db == "fixture"
+    await init_db(database.engine)
+    session = database.async_session_factory()
+    owner = User(username="test", email="test@example.org", hashed_password="fixture")
+    workspace = Workspace(owner=owner, workspace_name="fixture")
+    repo = Repository(
+        workspace=workspace,
+        name="fixture",
+        git_url="https://github.com/test/repo",
+        branch_name="main",
+        head_commit_sha=sha,
+    )
+    projects = [Project(repository=repo, path=p.path, language=SourceLanguage(p.language)) for p in PROJECTS]
+    job = IndexingJob(id=101, repository=repo, commit_sha=sha)
+    session.add(job)
+    await session.commit()
+    assert [p.id for p in projects] == [1, 2]
     enqueue = AsyncMock(return_value=SimpleNamespace(id=103, commit_sha="next"))
+    real_enqueue = indexing_service.enqueue_repository_index
     indexing_service.enqueue_repository_index = enqueue
     counters = {"reads": 0, "queries": 0, "uploads": 0, "downloads": 0, "batches": 0}
 
@@ -296,7 +325,16 @@ async def _pipeline(root: Path, scale: int) -> None:
     client = QdrantClient(host="127.0.0.1", port=port) if port else QdrantClient(":memory:")
     store = QdrantVectorStore(client=client, collection_name="fixture")
     store.upsert_batch = counted("batches", store.upsert_batch)  # type: ignore[method-assign]
-    stages.QdrantVectorStore = Mock(return_value=store)  # type: ignore[misc]
+    pipeline.QdrantVectorStore = Mock(return_value=store)  # type: ignore[misc]
+    import logging
+
+    import app.indexing.publish as publish
+
+    logging.basicConfig(level=logging.WARNING)
+    publish.logger.setLevel(logging.INFO)
+    pipeline.logger.setLevel(logging.INFO)
+
+    publish.QdrantVectorStore = Mock(return_value=store)  # type: ignore[misc]
     stages.get_code_enricher = Mock(return_value=StaticCodeEnricher())
     stages.get_vector_cache = Mock(return_value=None)
     stages.get_embeder = Mock(
@@ -310,38 +348,39 @@ async def _pipeline(root: Path, scale: int) -> None:
     for name in ("parse_tree_sitter_ast_stage", "run_scip_and_build_graph_stage", "build_vector_embeddings_stage"):
         setattr(stages, name, _timed(getattr(stages, name)))
     previous_api_ids: set[str] = set()
-    for case in ["clean", "force", "partial", "changed"] if scale == 1 else ["clean"]:
+    for case in ["clean", "force", "partial", "changed"] if scale == 1 else ["clean", "force"]:
         changed = case == "changed"
         if changed:
-            job.commit_sha = checkout(root, True)
-            job.id = 102
-        job.status = "PROCESSING"
+            job = IndexingJob(id=102, repository=repo, commit_sha=checkout(root, True))
+            session.add(job)
+        job.status = IndexingJobStatus.PROCESSING
+        job.progress_pct = 0
+        job.error_message = None
         repo.auto_index = not changed
         repo.head_commit_sha = "next" if case in ("force", "changed") else job.commit_sha
         enqueue.reset_mock()
-        progress.clear()
-        session.rollback.reset_mock()
-        session.scalars.return_value = PROJECTS
+        await session.commit()
         stages.download_repository_source_stage = AsyncMock(return_value=(root, job.commit_sha))
         index.side_effect = [_index(project.path, changed, scale).SerializeToString() for project in PROJECTS]
         if case == "partial":
-            index.side_effect = RuntimeError("fixture scip failure")
+            index.side_effect = [
+                _index("server", False, scale).SerializeToString(),
+                RuntimeError("fixture scip failure"),
+            ]
         for key in counters:
             counters[key] = 0
         start = time.perf_counter()
-        with patch.object(
-            stages, "require_published", lambda roots, scenario=case: simulate_activation(store, roots, job, scenario)
-        ):
-            await pipeline.execute_repository_indexing_pipeline(job.id, session)
+        with patch.object(Publication, "begin", _observed_begin(store, job, case)):
+            await pipeline.execute_repository_indexing_pipeline(job.id, session, task_id=case)
         _measure(case, start)
-        session.get.assert_awaited_with(pipeline.Repository, repo.id, populate_existing=True)
+        await session.refresh(job)
         if case == "force":
             enqueue.assert_awaited_once_with(session, repo)
         else:
             enqueue.assert_not_awaited()
         assert job.status == ("FAILED" if case == "partial" else "SUCCESS"), job.error_message
         if case == "partial":
-            assert job.error_message == "fixture scip failure"
+            assert str(job.error_message) == "fixture scip failure"
             assert db.cypher_query("""
                 MATCH (p:Project {indexing_job_id: 101, status: 'FAILED'})
                 WHERE p.uid < 0 AND p.failed_at IS NOT NULL
@@ -350,13 +389,14 @@ async def _pipeline(root: Path, scale: int) -> None:
             assert db.cypher_query("""
                 MATCH (p:Project {indexing_job_id: 101, status: 'ACTIVE'}) RETURN count(p)
             """)[0] == [[2]]
-            assert progress == [20, 40, 70, 70]
-            session.rollback.assert_awaited_once()
+            assert job.progress_pct == 65
         else:
-            assert progress == [20, 40, 70, 90, 100]
-            session.rollback.assert_not_awaited()
-            assert all(project.indexed_commit_sha == job.commit_sha for project in PROJECTS)
-        assert counters["reads"] == (0 if case == "partial" else len(PROJECTS))
+            assert job.progress_pct == 100
+            for project in projects:
+                await session.refresh(project)
+                assert project.indexed_commit_sha == job.commit_sha
+        await session.commit()
+        assert counters["reads"] == (1 if case == "partial" else len(PROJECTS))
         print(case, counters)
         counts = _counts(store)
         print(case, counts)
@@ -365,10 +405,7 @@ async def _pipeline(root: Path, scale: int) -> None:
         ids = {uid for (uid,) in api_rows}
         assert len(ids) == counts[3]
         assert all(UUID(uid).version == 4 for uid in ids)
-        if case == "partial":
-            assert ids == previous_api_ids
-        else:
-            assert previous_api_ids < ids
+        assert previous_api_ids < ids
         previous_api_ids = ids
         if case == "clean":
             assert counts[0] == 5 * scale and counts[-1] == 5 * scale
@@ -381,16 +418,18 @@ async def _pipeline(root: Path, scale: int) -> None:
                     RETURN f.relative_path,n.name,n.start_byte,target.name,target.start_byte
                 """)
                 assert rows == [["routes.py", "greeting", 159, "greeting", 53]], rows
+        if case == "force":
+            assert counts[-1] == 10 * scale and counts[0] == 10 * scale
         if scale == 1:
             # Only the caller and definition in the very same routes.py (or handlers.py) may link.
-            assert counts[2] == {"clean": 1, "force": 2, "partial": 2, "changed": 3}[case]
+            assert counts[2] == {"clean": 1, "force": 2, "partial": 3, "changed": 4}[case]
             assert db.cypher_query("""
                 MATCH (a:Node)-[:REFERENCE_TO]->(b:Node)
                 WHERE a.file_node_uid <> b.file_node_uid RETURN count(a)
             """)[0] == [[0]]
             assert counts[0] == {"clean": 5, "force": 10, "partial": 15, "changed": 20}[case]
-            assert counts[-1] == {"clean": 5, "force": 10, "partial": 10, "changed": 14}[case]
-            assert counts[3:5] == [{"clean": 6, "force": 12, "partial": 12, "changed": 17}[case]] * 2
+            assert counts[-1] == {"clean": 5, "force": 10, "partial": 13, "changed": 17}[case]
+            assert counts[3:5] == [{"clean": 6, "force": 12, "partial": 14, "changed": 19}[case]] * 2
             assert counts[1] == {"clean": 40, "force": 80, "partial": 120, "changed": 159}[case]
             if changed:
                 rows, _ = db.cypher_query("""
@@ -404,37 +443,34 @@ async def _pipeline(root: Path, scale: int) -> None:
                 )[0] == [[0]]
     if scale == 1:
         await verify_scope(store)
-        # No activation fixture. A completed build must never imply SQL success.
-        job.status = "PROCESSING"
-        index.side_effect = [_index(project.path, True, scale).SerializeToString() for project in PROJECTS]
-        before = db.cypher_query("""
-            MATCH (:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File) RETURN f.uid ORDER BY f.uid
-        """)[0]
-        await pipeline.execute_repository_indexing_pipeline(job.id, session)
-        assert job.status == "FAILED" and "has not been published" in job.error_message
-        assert (
-            db.cypher_query("""
-            MATCH (:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File) RETURN f.uid ORDER BY f.uid
-        """)[0]
-            == before
-        )
-        await _verify_large_file(root)
-        await _verify_api_storage(root)
+        await _verify_large_file(root, store)
+        await _verify_api_storage(root, store)
     if port:
         from qdrant_client.models import PayloadSchemaType
 
         schema = client.get_collection(store.collection_name).payload_schema
         assert schema["project_id"].data_type == PayloadSchemaType.INTEGER
+    indexing_service.enqueue_repository_index = real_enqueue
+    if scale == 1:
+        from .publication import check_publication
+
+        await check_publication(root, store, owner, job.commit_sha, index)
+    if port and (count := int(os.environ.get("BASELINE_MOVE_POINTS", "0"))) > 0:
+        from .publication import measure_moves
+
+        measure_moves(store, count)
+    await session.close()
+    await database.engine.dispose()
     store.client.close()
 
 
-async def _verify_large_file(root: Path) -> None:
+async def _verify_large_file(root: Path, store: QdrantVectorStore) -> None:
     """Cross a write batch boundary inside one function and verify declaration order."""
     directory = root / "large"
     directory.mkdir()
     content = "def run():\n" + "".join(f"    value{i} = {i}\n" for i in range(515))
     (directory / "large.py").write_text(content)
-    build_root = stages.start_build(3, 103, "large", "large")
+    build_root = stages.start_build(103, "large", "large", store)
     files = await stages.parse_tree_sitter_ast_stage(build_root.uid, "large", root)
     graph = files["large.py"].read_nodes()
     assert [node.name for node in graph.nodes] == ["run", *(f"value{i}" for i in range(515))]
@@ -442,7 +478,7 @@ async def _verify_large_file(root: Path) -> None:
     assert all(parent.uid == graph.nodes[0].uid for parent in graph.parents.values())
 
 
-async def _verify_api_storage(root: Path) -> None:
+async def _verify_api_storage(root: Path, store: QdrantVectorStore) -> None:
     """Exercise retries, empty maps and failure through the saved-file API pipeline."""
     import pytest
 
@@ -451,7 +487,7 @@ async def _verify_api_storage(root: Path) -> None:
 
     directory = root / "api"
     directory.mkdir()
-    build_root = stages.start_build(4, 104, "api", "api")
+    build_root = stages.start_build(104, "api", "api", store)
     file = directory / "local.py"
     file.write_text("import httpx\nhttpx.get('/items')\n")
     files = await stages.parse_tree_sitter_ast_stage(build_root.uid, "api", root)
@@ -467,7 +503,7 @@ async def _verify_api_storage(root: Path) -> None:
     assert db.cypher_query("""
         MATCH (:Project {uid: 1})-[:EXPOSES_API]->(a:Api) RETURN a.signature
     """)[0] == [["GET /api/users"]]
-    wrong_root = stages.start_build(4, 104, "api", "api")
+    wrong_root = stages.start_build(104, "api", "api", store)
     with pytest.raises(ValueError, match="target graph"):
         save_detections(ctx, [], wrong_root.uid)
     with pytest.raises(ValueError, match="outside build"):

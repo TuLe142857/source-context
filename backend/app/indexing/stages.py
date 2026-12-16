@@ -55,6 +55,7 @@ async def download_repository_source_stage(
     from app.repository_manager.resolver import resolve_repository_installation_id
 
     installation_id = await resolve_repository_installation_id(db=db, repo=repo)
+    await db.commit()
     destination = repository_source_path(repo.id)
 
     logger.info(
@@ -97,9 +98,8 @@ def new_root_uid(store: QdrantVectorStore, reserved: set[int]) -> int:
             return uid
 
 
-def start_build(project_id: int, job_id: int, commit_sha: str, path: str) -> ProjectNodeModel:
+def start_build(job_id: int, commit_sha: str, path: str, store: QdrantVectorStore) -> ProjectNodeModel:
     """Create a fresh graph even when a force run reuses the SQL job."""
-    store = QdrantVectorStore()
     reserved: set[int] = set()
     while True:
         root = ProjectNodeModel(
@@ -115,7 +115,6 @@ def start_build(project_id: int, job_id: int, commit_sha: str, path: str) -> Pro
         except UniqueProperty:
             # Another worker claimed the same UID after our lookup.
             continue
-        logger.info("Created graph for project=%d root=%d job=%d commit=%s", project_id, root.uid, job_id, commit_sha)
         return root
 
 
@@ -131,14 +130,6 @@ def fail_builds(roots: dict[int, ProjectNodeModel]) -> None:
             """,
             {"uids": [root.uid for root in roots.values()], "failed_at": datetime.now(UTC).timestamp()},
         )
-
-
-def require_published(roots: dict[int, ProjectNodeModel]) -> None:
-    """Never advance SQL for a build that has not become the active graph."""
-    for project_id, root in roots.items():
-        active = ProjectNodeModel.nodes.get_or_none(uid=project_id, status="ACTIVE")
-        if active is None or active.element_id != root.element_id:
-            raise RuntimeError(f"Graph {root.uid} for project {project_id} has not been published")
 
 
 def _parse_file(
@@ -218,6 +209,7 @@ async def run_scip_and_build_graph_stage(
         raise ValueError("Files must belong to the target graph")
     sandbox = get_language_registry().get_sandbox(language)
     symbols = None
+    references = 0
     if sandbox is None:
         logger.warning("No SCIP sandbox for %s, running API map without SCIP", language)
     else:
@@ -225,19 +217,20 @@ async def run_scip_and_build_graph_stage(
         index = scip_pb2.Index.FromString(sandbox.index(str(relative)))
         symbols = read_index(index, paths=files.keys())
         del index
-        build_call_graph_for_project(root_uid, symbols, files)
+        references = build_call_graph_for_project(root_uid, symbols, files)
 
     api_map = build_api_map_for_project(project_id, files, symbols, language=language, root_uid=root_uid)
     return {
         "status": "scip_graph_built",
         "language": language,
-        "neo4j_nodes": 0,
+        "references": references,
         "api_map": api_map,
     }
 
 
 async def build_vector_embeddings_stage(
     root: ProjectNodeModel,
+    store: QdrantVectorStore,
     repo_id: int,
     workspace_id: int,
 ) -> dict[str, Any]:
@@ -255,7 +248,7 @@ async def build_vector_embeddings_stage(
             inputs,
             embedder=embedder,
             enricher=get_code_enricher(),
-            vector_store=QdrantVectorStore(),
+            vector_store=store,
             root=root,
             vector_cache=get_vector_cache(embedder),
         )

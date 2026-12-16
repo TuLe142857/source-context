@@ -1,10 +1,13 @@
 """Projects: a root directory and language inside a repository branch."""
 
+import asyncio
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import AppException, ErrorCode
 from app.domain.source_file import SourceLanguage
+from app.indexing.publish import retire_projects
 from app.model.project import Project
 from app.model.repository import Repository
 from app.model.user import User
@@ -50,6 +53,7 @@ class ProjectService:
         repo = await self._get_repo(project)
         await assert_not_indexing(self.session, repo.id)
 
+        await self.session.refresh(project)
         path = payload.path if payload.path is not None else project.path
         language = payload.language if payload.language is not None else project.language
         if (path, language) != (project.path, project.language):
@@ -57,6 +61,8 @@ class ProjectService:
             project.path = path
             project.language = language
             project.indexed_commit_sha = None
+            await self.session.flush()
+            await asyncio.to_thread(retire_projects, repo.workspace_id, {repo.id: [project_id]})
             await self.session.commit()
 
         return build_project_response(project, repo)
@@ -65,7 +71,10 @@ class ProjectService:
         """Delete a project."""
         project = await assert_project_access(self.session, self.current_user, project_id)
         await assert_not_indexing(self.session, project.repo_id)
+        repo = await self._get_repo(project)
         await self.session.delete(project)
+        await self.session.flush()
+        await asyncio.to_thread(retire_projects, repo.workspace_id, {repo.id: [project_id]})
         await self.session.commit()
 
     async def _get_repo(self, project: Project) -> Repository:

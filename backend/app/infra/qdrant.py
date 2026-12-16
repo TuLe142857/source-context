@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from collections.abc import Iterator
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
@@ -82,18 +83,76 @@ class QdrantVectorStore:
 
         self._ready = False
 
-    def has_root(self, uid: int) -> bool:
-        """Check the entire collection, including points orphaned by interrupted builds."""
-        if not self.client.collection_exists(self.collection_name):
-            return False
-        return (
-            self.client.count(
-                self.collection_name,
-                count_filter=Filter(must=[FieldCondition(key="project_id", match=MatchValue(value=uid))]),
-                exact=True,
-            ).count
-            > 0
+    @staticmethod
+    def _scope(uid: int, workspace_id: int | None, repo_id: int | None) -> Filter:
+        fields = {"project_id": uid, "workspace_id": workspace_id, "repo_id": repo_id}
+        return Filter(
+            must=[
+                FieldCondition(key=key, match=MatchValue(value=value))
+                for key, value in fields.items()
+                if value is not None
+            ]
         )
+
+    def count_points(self, uid: int, workspace_id: int | None = None, repo_id: int | None = None) -> int:
+        """Count points exactly, including before the first nonempty project."""
+        if not self.client.collection_exists(self.collection_name):
+            return 0
+        return self.client.count(
+            self.collection_name,
+            count_filter=self._scope(uid, workspace_id, repo_id),
+            exact=True,
+        ).count
+
+    def has_root(self, uid: int) -> bool:
+        """Check the entire collection, including orphaned points."""
+        return self.count_points(uid) > 0
+
+    def move_points(self, workspace_id: int, repo_id: int, source: int, target: int, expected: int) -> None:
+        """Relabel a complete payload group in place, refusing mixed or reused destinations."""
+        if source * target >= 0 or self.has_root(target):
+            raise ValueError(f"Invalid or occupied vector destination {target}")
+        if self.count_points(source, workspace_id, repo_id) != expected or self.count_points(source) != expected:
+            raise RuntimeError(f"Unexpected source point count for graph {source}")
+        if expected:
+            result = self.client.set_payload(
+                self.collection_name,
+                payload={"project_id": target},
+                points=self._scope(source, workspace_id, repo_id),
+                wait=True,
+            )
+            if result.status != UpdateStatus.COMPLETED:
+                raise RuntimeError(f"Unconfirmed vector move {source} -> {target}")
+        if self.has_root(source) or self.count_points(target, workspace_id, repo_id) != expected:
+            raise RuntimeError(f"Incomplete vector move {source} -> {target}")
+
+    def point_nodes(self, uid: int, workspace_id: int, repo_id: int) -> Iterator[tuple[str, int]]:
+        """Stream node and job IDs for cross-store reconciliation."""
+        if not self.client.collection_exists(self.collection_name):
+            return
+        offset = None
+        while True:
+            points, offset = self.client.scroll(
+                self.collection_name,
+                scroll_filter=self._scope(uid, workspace_id, repo_id),
+                limit=512,
+                offset=offset,
+                with_payload=["node_id", "indexing_job_id"],
+                with_vectors=False,
+            )
+            for point in points:
+                payload = point.payload or {}
+                node = payload.get("node_id")
+                job = payload.get("indexing_job_id")
+                if (
+                    not isinstance(node, str)
+                    or type(job) is not int
+                    or str(point.id) != str(uuid.uuid5(uuid.NAMESPACE_DNS, node))
+                ):
+                    raise ValueError(f"Invalid point identity for graph {uid}")
+                yield node, job
+            if offset is None:
+                return
 
     def ensure_collection(self, vector_size: int = 1024) -> None:
         """Create the collection and ensure the signed project filter is indexed."""
