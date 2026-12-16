@@ -108,6 +108,16 @@ class QdrantVectorStore:
         """Check the entire collection, including orphaned points."""
         return self.count_points(uid) > 0
 
+    def delete_root_points(self, uid: int) -> None:
+        """Remove a nonempty negative graph's points and confirm deletion before graph cleanup."""
+        if type(uid) is not int or uid >= 0:
+            raise ValueError("Garbage collection requires a negative graph UID")
+        result = self.client.delete(
+            self.collection_name, points_selector=self._scope(uid, None, None), wait=True, timeout=60
+        )
+        if result.status != UpdateStatus.COMPLETED or self.has_root(uid):
+            raise RuntimeError(f"Incomplete vector deletion for root {uid}")
+
     def move_points(self, workspace_id: int, repo_id: int, source: int, target: int, expected: int) -> None:
         """Relabel a complete payload group in place, refusing mixed or reused destinations."""
         if source * target >= 0 or self.has_root(target):

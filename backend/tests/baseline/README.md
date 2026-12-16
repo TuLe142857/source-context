@@ -181,3 +181,31 @@ uv run python -m app.indexing.reconcile publish.jsonl --finish-sql
 ```
 
 Không có transaction chung giữa ba kho. Khi sửa hoặc xóa project, repo, workspace, nếu bị ngắt giữa retire và commit SQL, đối chiếu log retire và các ID đã ghi nhận trước cascade với trạng thái SQL trước khi thử lại. Công cụ hoàn tất SQL ở trên chỉ áp dụng cho job index.
+
+## Mốc 7 · Thu gom Neo4j và Qdrant
+
+Beat gửi `collect_garbage_task` lúc **00:00 UTC hằng ngày** (07:00 Việt Nam). `crontab(hour=0, minute=0)` chốt cả giờ và phút. Nếu bỏ `minute`, lịch sẽ khớp mỗi phút trong giờ 00. Message hết hạn nhận sau một giờ. Worker hiện có xóa ngay khi chạy task, không có dry-run hay thời gian giữ tối thiểu.
+
+GC chọn từng UID âm của root `FAILED` hoặc `RETIRED` với `failed_at` hoặc `retired_at` hợp lệ. Nếu có bất kỳ job `PROCESSING` ở 95%, GC hoãn **tất cả** root `RETIRED` để giữ dữ liệu cho đối soát mốc 6. Vẫn xử lý `FAILED`. PostgreSQL chỉ được đọc. GC không đụng đến S3 và thư mục checkout.
+
+GC lấy khóa Redis không chờ, gia hạn trước khi ghi và dừng khi mất khóa. Sau khi kiểm tra quyền sở hữu, GC xóa point theo UID âm và xác nhận còn 0 point trước khi xóa UAST, API, file theo lô 500 rồi xóa root. Lỗi ở một root được ghi vào log kèm pha và số lượng đã xác nhận. Task báo lỗi sau khi thử các root độc lập. Lượt chạy sau tiếp tục từ dữ liệu còn lại.
+
+### Tái hiện từ root
+
+```sh
+uv run pytest backend/tests/baseline -q -k gc_schedule
+BASELINE_DOCKER=1 uv run pytest backend/tests/baseline -qs -k garbage_collection
+BASELINE_DOCKER=1 BASELINE_QDRANT=1 uv run pytest -qs --tb=short
+```
+
+[Fixture GC](garbage_collection.py) dùng container riêng cho Neo4j Community, PostgreSQL 17, Qdrant và Redis 8.6, với cổng loopback ngẫu nhiên. Các traceback do chủ động gây lỗi được kiểm tra bằng truy vấn lại từng kho. Lượt chạy toàn bộ ngày 16/12/2026 mất 59,93 giây, 21 test đạt và 1 xfail UTF-16 đã biết.
+
+| Ca kiểm tra | Kết quả quan sát |
+|---|---|
+| Beat, Redis và worker Celery | Với đồng hồ giả lập, Beat gửi task lúc 00:00, không gửi lúc 00:01. Worker chạy trong 0,160 giây, xóa 1 point, 507 node, 2 API (một API thiếu neo), 1 file và 1 root. |
+| Cùng SHA, job và khóa source | Graph, API và vector ACTIVE giữ nguyên. Bỏ qua UID không âm, trạng thái khác, root thiếu timestamp. Khi job 95% còn tồn tại, chỉ dọn FAILED. Sau SQL cascade, dọn được RETIRED. |
+| Gián đoạn sau mỗi pha | Chạy lại hai lần sau mỗi lỗi. Hết dữ liệu thuộc root cũ, kể cả khi file đã xóa. Collection chưa tạo cũng dọn được graph rỗng. |
+| Qdrant lỗi hoặc xác nhận sai | Khi lệnh lỗi, chỉ được nhận hoặc báo hoàn tất nhưng còn point, giữ nguyên graph. |
+| Khóa và quyền sở hữu | Lượt trùng bỏ qua. Mất khóa sau 500/501 node thì còn 1 node cho lượt sau và khóa của chủ mới vẫn còn. File hoặc API chung hai root và timestamp đổi sau khi chọn đều chặn xóa root liên quan, kể cả point. |
+
+Chưa chạy daemon Beat qua nửa đêm thực, kill tiến trình giữa một lệnh ghi hoặc đo trên kho production. Khi cần rollback, tạm dừng Beat và chờ lượt GC đang chạy kết thúc trước khi sửa dữ liệu.
