@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * DESIGN.md §6 Table: `--surface`, 1px border, radius 8; header row on `--bg` in 12px muted;
+ * DESIGN.md §6 Table: `--surface`, 1px border, radius 8; header row on `--surface-header` in 12px muted;
  * cells 12×16; row hover `--subtle`. Give the action column a visually hidden header.
  */
 function Table({ className, ...props }: React.ComponentProps<'table'>) {
@@ -21,7 +21,9 @@ function Table({ className, ...props }: React.ComponentProps<'table'>) {
 }
 
 function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
-  return <thead data-slot="table-header" className={cn('bg-bg', className)} {...props} />;
+  return (
+    <thead data-slot="table-header" className={cn('bg-surface-header', className)} {...props} />
+  );
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {

@@ -21,6 +21,7 @@
   /* Colour: bg-bg, bg-surface, bg-subtle, border-border, text-fg, text-muted, text-accent, … */
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-surface-header: var(--surface-header);
   --color-subtle: var(--subtle);
   --color-border: var(--border);
   --color-fg: var(--fg);

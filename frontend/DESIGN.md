@@ -24,19 +24,20 @@ The rules every screen of the web app follows. Read this before writing or chang
 
 Defined once in `src/styles/tokens.css` (`:root` = light, `.dark` = dark), exposed to Tailwind with `@theme inline`.
 
-| Token          | Use for                                                                     | Light     | Dark      |
-| -------------- | --------------------------------------------------------------------------- | --------- | --------- |
-| `--bg`         | Page background, table header, card header                                  | `#fafafa` | `#0b0b0b` |
-| `--surface`    | Cards, tables, inputs, header, menus, dialogs                               | `#ffffff` | `#131313` |
-| `--subtle`     | Hover, selected nav item, skeleton, code blocks                             | `#f1f1f1` | `#1c1c1c` |
-| `--border`     | Hairlines, outlines, dividers                                               | `#e3e3e3` | `#2b2b2b` |
-| `--fg`         | Text, primary button fill                                                   | `#171717` | `#ededed` |
-| `--muted`      | Secondary text, labels, meta, icons                                         | `#636363` | `#a0a0a0` |
-| `--accent`     | Link hover, focus ring, running jobs, info                                  | `#2457d6` | `#80a6ff` |
-| `--ok`         | Indexed, success                                                            | `#16743b` | `#5cd18a` |
-| `--warn`       | Outdated, needs attention, `requires BE API` tag                            | `#955800` | `#e5ae4a` |
-| `--err`        | Failed, destructive, field errors                                           | `#c42727` | `#ff7f7f` |
-| `--err-subtle` | Danger zone background: `color-mix(in srgb, var(--err) 7%, var(--surface))` | derived   | derived   |
+| Token              | Use for                                                                     | Light     | Dark      |
+| ------------------ | --------------------------------------------------------------------------- | --------- | --------- |
+| `--bg`             | Page background and code blocks                                             | `#f0f0f0` | `#0b0b0b` |
+| `--surface`        | Cards, tables, inputs, header, menus, dialogs                               | `#ffffff` | `#131313` |
+| `--surface-header` | Table and card headers                                                      | `#e8e8e8` | `#0b0b0b` |
+| `--subtle`         | Hover, selected nav item, skeleton                                          | `#e5e5e5` | `#1c1c1c` |
+| `--border`         | Hairlines, outlines, dividers                                               | `#cacaca` | `#2b2b2b` |
+| `--fg`             | Text, primary button fill                                                   | `#171717` | `#ededed` |
+| `--muted`          | Secondary text, labels, meta, icons                                         | `#555555` | `#a0a0a0` |
+| `--accent`         | Link hover, focus ring, running jobs, info                                  | `#2457d6` | `#80a6ff` |
+| `--ok`             | Indexed, success                                                            | `#16743b` | `#5cd18a` |
+| `--warn`           | Outdated, needs attention, `requires BE API` tag                            | `#955800` | `#e5ae4a` |
+| `--err`            | Failed, destructive, field errors                                           | `#c42727` | `#ff7f7f` |
+| `--err-subtle`     | Danger zone background: `color-mix(in srgb, var(--err) 7%, var(--surface))` | derived   | derived   |
 
 ### Status → colour
 
@@ -115,8 +116,8 @@ Build on shadcn/ui + Radix; restyle them with the tokens. Every component below 
 | Switch            | 34×20, on = `--fg` track, off = `--subtle` track + border. Used for _Auto-index_.                                                                                                                                                                                                                                                                                                |
 | Badge             | Height 22, radius 11, border, dot + label; status only.                                                                                                                                                                                                                                                                                                                          |
 | Pill              | Radius 4, border, 12px; branch names, roles, "default".                                                                                                                                                                                                                                                                                                                          |
-| Table             | `--surface`, 1px border, radius 8; header row `--bg`, 12px `--muted`; cells 14×16 padding; row hover `--subtle`. Action column right-aligned with a visually hidden header.                                                                                                                                                                                                      |
-| Repository card   | Radius 10. Header on `--bg`: repo name + URL, then branch · commit · status badge · meta; right side: _Auto_ switch, index button, `⋯` menu. Thin 2px progress bar under the header while indexing. Body: one row per project (folder icon · path · language · own status · edit/delete), then _+ Add project_.                                                                  |
+| Table             | `--surface`, 1px border, radius 8; header row `--surface-header`, 12px `--muted`; cells 14×16 padding; row hover `--subtle`. Action column right-aligned with a visually hidden header.                                                                                                                                                                                          |
+| Repository card   | Radius 10. Header on `--surface-header`: repo name + URL, then branch · commit · status badge · meta; right side: _Auto_ switch, index button, `⋯` menu. Thin 2px progress bar under the header while indexing. Body: one row per project (folder icon · path · language · own status · edit/delete), then _+ Add project_.                                                      |
 | Menu              | `--surface`, radius 10, menu shadow, 6px padding; items 8×10 padding, radius 6, icon `--muted`; separator full width; destructive item last in `--err`.                                                                                                                                                                                                                          |
 | Avatar menu       | Name + email · Account · Tokens · GitHub App (with status dot) · Theme (3 icons) · Language (VI/EN) · Sign out (`--err`).                                                                                                                                                                                                                                                        |
 | Dialog            | Max width 460, radius 12, 24px padding, title H2 + optional subtitle, ✕ top-right, footer right-aligned (_Cancel_ then the action). Destructive dialogs: `role="alertdialog"`, focus _Cancel_ first; deleting a workspace requires typing its name.                                                                                                                              |
