@@ -62,7 +62,6 @@ class BaseUASTConverter(UASTConverter):
         root_builder.set_name(file_path)
         root_builder.set("path", file_path)
         root_builder.set("language", self.adapter.language_name)
-        root_builder.set("source_bytes", source_bytes)
 
         build_context = BuildContext(
             file_path=file_path,

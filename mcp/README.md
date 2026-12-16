@@ -199,8 +199,10 @@ and file path (no code) - lighter, for feeding other tools.
 - `search_in_workspace(query, workspace_id, top_k?)` - Semantic search across all repositories of a workspace.
 
 ### API map (endpoints & calls between services)
-- `list_api_endpoints_in_project(project_id)` - List API endpoints (e.g. REST routes) served by a project, with their handler node and number of callers.
-- `list_api_calls_in_project(project_id)` - List outgoing API calls made by a project, with the endpoints they resolve to (possibly in other projects).
+- `list_api_endpoints_in_project(project_id)` - List API endpoints (e.g. REST routes) served by a project, with their handler locations and protocol details.
+- `list_api_calls_in_project(project_id)` - List outgoing API calls made by a project, with call locations, target hints and protocol details.
+
+API Map IDs are valid while the owning index is active. Clients upgrading from older builds must read API Map responses without `caller_count` on endpoints or `targets` on outgoing calls.
 
 
 ## Resources <a name="resources"></a>

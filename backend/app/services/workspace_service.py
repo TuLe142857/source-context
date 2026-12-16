@@ -1,5 +1,6 @@
 """Service module for workspace operations."""
 
+import asyncio
 from datetime import UTC, datetime
 
 from sqlalchemy import Select, func, select, update
@@ -7,8 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core import AppException, ErrorCode
-from app.model import Member, Repository, User, Workspace
+from app.indexing.publish import retire_projects
+from app.model import Member, Project, Repository, User, Workspace
 from app.schemas.workspace import MemberResponse, WorkspaceResponse
+from app.services.index_status import assert_not_indexing
 
 
 async def touch_workspace(session: AsyncSession, workspace_id: int) -> None:
@@ -232,7 +235,20 @@ class WorkspaceService:
                 error_code=ErrorCode.FORBIDDEN,
                 message="Only the workspace owner can delete this workspace",
             )
+        # Block new repository FKs while capturing the whole cascade.
+        await self.session.refresh(workspace, with_for_update=True)
+        repo_ids = list(
+            await self.session.scalars(
+                select(Repository.id).where(Repository.workspace_id == workspace_id).order_by(Repository.id)
+            )
+        )
+        projects: dict[int, list[int]] = {}
+        for repo_id in repo_ids:
+            await assert_not_indexing(self.session, repo_id)
+            projects[repo_id] = list(await self.session.scalars(select(Project.id).where(Project.repo_id == repo_id)))
         await self.session.delete(workspace)
+        await self.session.flush()
+        await asyncio.to_thread(retire_projects, workspace_id, projects)
         await self.session.commit()
 
     async def add_member(

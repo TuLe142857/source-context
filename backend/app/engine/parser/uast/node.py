@@ -62,15 +62,11 @@ class ContainerNode(UASTNode):
     language: str | None = None
     path: str | None = None
 
-    source_bytes: bytes | None = None
-    """For file node only. File source code as bytes."""
-
     def to_dict(self) -> dict[str, Any]:
         additional_data = {
             "kind": self.kind,
             "language": self.language,
             "path": self.path,
-            "source_bytes": self.source_bytes.decode() if self.source_bytes else None,
         }
         return super().to_dict() | additional_data
 

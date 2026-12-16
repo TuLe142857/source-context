@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from qdrant_client import QdrantClient
-from qdrant_client.models import FieldCondition, Filter, MatchValue
+from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
 
 from app.core.config import settings
 from app.infra.qdrant import get_qdrant_client
@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 class QueryResult:
     """Dataclass holding a single search result hit from Qdrant."""
 
+    project_id: int
     node_id: str
     score: float
     name: str
@@ -85,6 +86,7 @@ class CodeRetriever:
     def retrieve(
         self,
         query: str,
+        project_ids: list[int],
         top_k: int = 5,
         repo_id: int | None = None,
         workspace_id: int | None = None,
@@ -94,6 +96,7 @@ class CodeRetriever:
 
         Args:
             query (str): Natural language search prompt/query.
+            project_ids: Authorized active graph UIDs.
             top_k (int): Number of top search results to return (default 5).
             repo_id (int | None): Optional target repository ID filter.
             workspace_id (int | None): Optional target workspace ID filter.
@@ -106,7 +109,8 @@ class CodeRetriever:
         Raises:
             EmbeddingError: The query could not be embedded.
         """
-        if not query or not query.strip():
+        allowed = {uid for uid in project_ids if uid > 0}
+        if not allowed or not query or not query.strip():
             return []
 
         logger.info(
@@ -121,8 +125,9 @@ class CodeRetriever:
         # 1. Embed search query
         query_vector = list(self.embedder.embed_query(query))
 
-        # 2. Build filter conditions if workspace_id or repo_id is specified
-        conditions: list[Any] = []
+        conditions: list[Any] = [
+            FieldCondition(key="project_id", match=MatchAny(any=sorted(allowed))),
+        ]
         if workspace_id is not None:
             conditions.append(
                 FieldCondition(
@@ -137,7 +142,7 @@ class CodeRetriever:
                     match=MatchValue(value=repo_id),
                 )
             )
-        query_filter = Filter(must=conditions) if conditions else None
+        query_filter = Filter(must=conditions)
 
         # 3. Search Qdrant collection for top-k nearest vector hits
         fetch_limit = top_k if include_tests else min(max(top_k * 4, 20), 60)
@@ -168,7 +173,15 @@ class CodeRetriever:
         results: list[QueryResult] = []
         for hit in hits:
             payload = hit.payload or {}
+            project_id = payload.get("project_id")
+            if (
+                type(project_id) is not int
+                or project_id not in allowed
+                or type(payload.get("indexing_job_id")) is not int
+            ):
+                continue
             res = QueryResult(
+                project_id=project_id,
                 node_id=str(payload.get("node_id", "")),
                 score=float(hit.score),
                 name=payload.get("name", "unnamed"),

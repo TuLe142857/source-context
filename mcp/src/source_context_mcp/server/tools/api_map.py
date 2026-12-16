@@ -10,9 +10,9 @@ from source_context_mcp.server.formatting import to_compact_json
 def register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(
-        description="List API endpoints (e.g. REST routes) served by a project: signature, handler node, number of "
-        "calls resolved to it, and protocol-specific `details` (REST: http_method, path, path_params). "
-        "Use `handler_node_id` with get_node_content or get_callers.",
+        description="List detected API endpoints (e.g. REST routes) with signatures, handler locations and protocol "
+        "details (REST http_method, path and path_params). Use handler_node_id with get_node_content or get_callers. "
+        "API IDs are valid while the owning index is active.",
         structured_output=False,
     )
     async def list_api_endpoints_in_project(
@@ -23,9 +23,8 @@ def register_tools(mcp: MCPServer) -> None:
         return to_compact_json(res.result())
 
     @mcp.tool(
-        description="List outgoing API calls (e.g. HTTP requests) made by a project: signature, call node, target "
-        "host, protocol-specific `details` (REST: http_method, path), and `targets` - the endpoints each call "
-        "resolves to, possibly in other projects (empty when unresolved).",
+        description="List detected outgoing API calls (e.g. HTTP requests) with signatures, call locations, target "
+        "hints and protocol details (REST http_method and path). API IDs are valid while the owning index is active.",
         structured_output=False,
     )
     async def list_api_calls_in_project(

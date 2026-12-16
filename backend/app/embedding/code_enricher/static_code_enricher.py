@@ -1,8 +1,8 @@
+"""Deterministic summaries and embedding text from persisted definitions."""
+
 import re
-from pathlib import Path
 
 from app.embedding.utils import EnrichedNodeData
-from app.engine.parser.uast import TypeDefinitionNode, UASTNode
 
 from .base import CodeEnricher
 
@@ -21,152 +21,27 @@ class StaticCodeEnricher(CodeEnricher):
         """
         self.max_code_chars = max_code_chars
 
-    def enrich_node(
-        self,
-        source_node: UASTNode,
-        target_node: UASTNode,
-        file_path: Path | str,
-        workspace_id: int,
-        repo_id: int,
-    ) -> EnrichedNodeData:
-        signature = self.extract_node_signature(target_node)
-        source_code = self.extract_source_code(source_node, target_node, file_path)
-        scope_name = self.find_enclosing_scope_name(source_node, target_node)
+    def enrich_node(self, item: EnrichedNodeData) -> None:
+        """Build a summary and searchable text using the persisted signature."""
+        doc = self.clean_docstring(item.docstring)
+        first_line = doc.splitlines()[0].strip() if doc else ""
+        if len(first_line) > 10:
+            item.summary = first_line
+        elif item.node_type == "function" and item.scope_name:
+            item.summary = f"{item.scope_name}.{item.signature}"
+        else:
+            item.summary = item.signature
 
-        summary = self.build_summary(
-            target_node=target_node,
-            signature=signature,
-            file_path=file_path,
-            scope_name=scope_name,
-        )
-        formatted_embed_text = self.build_embed_text(
-            target_node=target_node,
-            signature=signature,
-            source_code=source_code,
-            file_path=file_path,
-            scope_name=scope_name,
-            max_code_chars=self.max_code_chars,
-        )
-
-        return EnrichedNodeData(
-            workspace_id=workspace_id,
-            repo_id=repo_id,
-            node_id=target_node.id,
-            node_type=target_node.node_type,
-            kind=getattr(target_node, "kind", target_node.node_type),
-            name=target_node.name or "unnamed",
-            file_path=str(file_path),
-            signature=signature,
-            source_code=source_code,
-            docstring=target_node.docstring,
-            summary=summary,
-            identifiers=self.extract_node_identifier(target_node),
-            formatted_embed_text=formatted_embed_text,
-        )
-
-    @staticmethod
-    def build_summary(
-        target_node: UASTNode,
-        signature: str,
-        file_path: Path | str,
-        scope_name: str | None,
-    ) -> str:
-        """Builds a short summary from the docstring or the node metadata.
-
-        Args:
-            target_node (UASTNode): Node to summarize.
-            signature (str): Signature of the node.
-            file_path (Path | str): Path to the source file. Only its name is used.
-            scope_name (str | None): Name of the enclosing class, if any.
-
-        Returns:
-            str: First docstring line if longer than 10 characters, otherwise a sentence
-                with the name and location of the node.
-        """
-        clean_doc = StaticCodeEnricher.clean_docstring(target_node.docstring)
-        if clean_doc:
-            first_line = clean_doc.splitlines()[0].strip()
-            if len(first_line) > 10:
-                return first_line
-
-        if isinstance(target_node, TypeDefinitionNode):
-            return signature
-
-        if scope_name:
-            return f"{scope_name}.{signature}"
-
-        return signature
-
-    @staticmethod
-    def build_embed_text(
-        target_node: UASTNode,
-        signature: str,
-        source_code: str,
-        file_path: Path | str,
-        scope_name: str | None,
-        max_code_chars: int | None,
-    ) -> str:
-        """Builds the embedding text: file, scope, symbol, keywords, docstring and code.
-
-        Omits empty fields to prevent vector noise.
-
-        Args:
-            target_node (UASTNode): Node to build the text of.
-            signature (str): Signature of the node.
-            source_code (str): Source code of the node.
-            file_path (Path | str): Path to the source file.
-            scope_name (str | None): Name of the enclosing class, if any.
-            max_code_chars (int | None): Maximum number of source code characters to keep. No limit if None.
-
-        Returns:
-            str: Multiline text, one labeled field after another.
-        """
-        keywords = StaticCodeEnricher.split_identifier(target_node.name or "")
-        clean_doc = StaticCodeEnricher.clean_docstring(target_node.docstring)
-
+        keywords = self.split_identifier(item.name)
         parts = [
-            f"File: {file_path}",
-            f"Scope: {scope_name}" if scope_name else None,
-            f"Symbol: {target_node.node_type} {signature}",
+            f"File: {item.file_path}",
+            f"Scope: {item.scope_name}" if item.scope_name else None,
+            f"Symbol: {item.node_type} {item.signature}",
             f"Keywords: {keywords}" if keywords else None,
-            f"Docstring: {clean_doc}" if clean_doc else None,
-            # Slicing with None keeps the whole source code
-            f"Code:\n{source_code[:max_code_chars]}" if source_code else None,
+            f"Docstring: {doc}" if doc else None,
+            f"Code:\n{item.source_code[: self.max_code_chars]}" if item.source_code else None,
         ]
-        return "\n".join(part for part in parts if part)
-
-    @staticmethod
-    def find_enclosing_scope_name(
-        source_node: UASTNode,
-        target_node: UASTNode,
-    ) -> str | None:
-        """Finds the name of the class or type definition that encloses a node.
-
-        Args:
-            source_node (UASTNode): Root node of the file that contains the target node.
-            target_node (UASTNode): Node to locate.
-
-        Returns:
-            str | None: Name of the closest enclosing type, or None if there is none.
-        """
-        scope_name: str | None = None
-
-        def _traverse(node: UASTNode, current_scope: str | None) -> bool:
-            nonlocal scope_name
-            if node.id == target_node.id:
-                scope_name = current_scope
-                return True
-
-            if isinstance(node, TypeDefinitionNode) and node.name:
-                current_scope = node.name
-
-            for child in node.children:
-                if _traverse(child, current_scope):
-                    return True
-            return False
-
-        _traverse(source_node, None)
-        return scope_name
+        item.formatted_embed_text = "\n".join(part for part in parts if part)
 
     @staticmethod
     def split_identifier(name: str) -> str:

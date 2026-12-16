@@ -20,6 +20,9 @@ services:
   celery-worker:
     image: ghcr.io/tule142857/source-context/backend:latest
 
+  celery-beat:
+    image: ghcr.io/tule142857/source-context/backend:latest
+
   # ================================================================================================
   #           INFRASTRUCTURE
   # ================================================================================================

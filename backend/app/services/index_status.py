@@ -1,9 +1,4 @@
-"""Index status of repositories and projects, computed from indexing jobs.
-
-Nothing here is stored: a repository's status follows from the indexing job of
-its ``head_commit_sha``, so updating ``head_commit_sha`` is enough to make the
-repository OUTDATED.
-"""
+"""Derive repository status from the current projects and latest indexing jobs."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -13,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import AppException, ErrorCode
 from app.enums import IndexingJobStatus, ProjectIndexStatus, RepositoryIndexStatus
+from app.indexing.locks import try_mutation_lock
 from app.model.indexing_job import IndexingJob
 from app.model.project import Project
 from app.model.repository import Repository
@@ -27,13 +23,6 @@ class RepositoryIndexState:
     """Job of ``(repo_id, head_commit_sha)``, if any."""
     latest_job: IndexingJob | None
     """Most recently updated job of the repository, for any commit."""
-
-
-_HEAD_JOB_STATUS = {
-    IndexingJobStatus.PROCESSING: RepositoryIndexStatus.INDEXING,
-    IndexingJobStatus.SUCCESS: RepositoryIndexStatus.INDEXED,
-    IndexingJobStatus.FAILED: RepositoryIndexStatus.FAILED,
-}
 
 
 async def get_repository_index_states(db: AsyncSession, repos: Sequence[Repository]) -> dict[int, RepositoryIndexState]:
@@ -77,23 +66,27 @@ async def get_repository_index_states(db: AsyncSession, repos: Sequence[Reposito
             .distinct(IndexingJob.repo_id)
         )
     }
-    ever_indexed = set(
-        await db.scalars(
-            select(IndexingJob.repo_id)
-            .where(
-                IndexingJob.repo_id.in_(repo_ids),
-                IndexingJob.status == IndexingJobStatus.SUCCESS,
-            )
-            .distinct()
-        )
-    )
+    indexed: dict[int, list[str | None]] = {}
+    for repo_id, sha in await db.execute(
+        select(Project.repo_id, Project.indexed_commit_sha).where(Project.repo_id.in_(repo_ids))
+    ):
+        indexed.setdefault(repo_id, []).append(sha)
 
     states: dict[int, RepositoryIndexState] = {}
-    for repo_id in repo_ids:
+    for repo in repos:
+        repo_id = repo.id
         head_job = head_jobs.get(repo_id)
-        if head_job is not None:
-            status = _HEAD_JOB_STATUS[head_job.status]
-        elif repo_id in ever_indexed:
+        latest = latest_jobs.get(repo_id)
+        commits = indexed.get(repo_id, [])
+        if latest and latest.status == IndexingJobStatus.PROCESSING:
+            status = RepositoryIndexStatus.INDEXING
+        elif not commits:
+            status = RepositoryIndexStatus.UNINDEXED
+        elif head_job and head_job.status == IndexingJobStatus.FAILED:
+            status = RepositoryIndexStatus.FAILED
+        elif all(sha == repo.head_commit_sha for sha in commits):
+            status = RepositoryIndexStatus.INDEXED
+        elif any(commits):
             status = RepositoryIndexStatus.OUTDATED
         else:
             status = RepositoryIndexStatus.UNINDEXED
@@ -144,6 +137,8 @@ async def assert_not_indexing(db: AsyncSession, repo_id: int) -> None:
     Raises:
         AppException: ``RESOURCE_IN_USE`` if a job is running.
     """
+    if await db.scalar(select(Repository.id).where(Repository.id == repo_id).with_for_update()) is None:
+        raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
     running = await db.scalar(
         select(IndexingJob.commit_sha).where(
             IndexingJob.repo_id == repo_id,
@@ -155,3 +150,5 @@ async def assert_not_indexing(db: AsyncSession, repo_id: int) -> None:
             error_code=ErrorCode.RESOURCE_IN_USE,
             message=(f"Repository {repo_id} is indexing commit {running[:12]}; try again when the job has finished."),
         )
+    if not await try_mutation_lock(db, repo_id):
+        raise AppException(ErrorCode.RESOURCE_IN_USE, message=f"Repository {repo_id} has an active writer.")

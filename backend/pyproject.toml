@@ -42,8 +42,11 @@ dev = [
     "types-protobuf>=7.34.1.20260518",
 ]
 
-[tool.setuptools]
-packages = ["app"]
+[tool.setuptools.packages.find]
+include = ["app", "app.*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.scm"]
 
 
 [tool.uv]
