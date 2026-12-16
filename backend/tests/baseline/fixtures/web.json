@@ -1,0 +1,44 @@
+{
+  "files": [
+    "app.ts",
+    "routes.js",
+    "view.tsx"
+  ],
+  "nodes": [
+    ["app.ts:0-30:import:express", "app.ts:0-137:container:app.ts", null],
+    ["app.ts:113-120:attribute_access:use", "app.ts:113-135:call:use", null],
+    ["app.ts:113-135:call:use", "app.ts:0-137:container:app.ts", null],
+    ["app.ts:31-65:import:./routes", "app.ts:0-137:container:app.ts", null],
+    ["app.ts:72-87:variable:app", "app.ts:0-137:container:app.ts", null],
+    ["app.ts:78-87:call:express", "app.ts:72-87:variable:app", null],
+    ["app.ts:89-111:call:use", "app.ts:0-137:container:app.ts", null],
+    ["app.ts:89-96:attribute_access:use", "app.ts:89-111:call:use", null],
+    ["routes.js:0-30:import:express", "routes.js:0-121:container:routes.js", null],
+    ["routes.js:106-114:attribute_access:json", "routes.js:106-118:call:json", null],
+    ["routes.js:106-118:call:json", "routes.js:71-119:call:get", null],
+    ["routes.js:44-69:variable:router", "routes.js:0-121:container:routes.js", null],
+    ["routes.js:53-67:attribute_access:Router", "routes.js:53-69:call:Router", null],
+    ["routes.js:53-69:call:Router", "routes.js:44-69:variable:router", null],
+    ["routes.js:71-119:call:get", "routes.js:0-121:container:routes.js", null],
+    ["routes.js:71-81:attribute_access:get", "routes.js:71-119:call:get", null],
+    ["routes.js:93-96:variable:req", "routes.js:71-119:call:get", null],
+    ["routes.js:98-101:variable:res", "routes.js:71-119:call:get", null],
+    ["view.tsx:112-132:variable:title", "view.tsx:84-174:function:View", null],
+    ["view.tsx:134-140:call:load", "view.tsx:84-174:function:View", null],
+    ["view.tsx:29-48:call:fetch", "view.tsx:7-76:function:load", null],
+    ["view.tsx:54-73:call:fetch", "view.tsx:7-76:function:load", null],
+    ["view.tsx:7-76:function:load", "view.tsx:0-175:container:view.tsx", "def load()"],
+    ["view.tsx:84-174:function:View", "view.tsx:0-175:container:view.tsx", "def View()"]
+  ],
+  "edges": [],
+  "apis": [
+    ["call", "GET /api/users", "\"/api/users\"", ["view.tsx", 29, 48]],
+    ["call", "GET /api/users", "\"/api/users\"", ["view.tsx", 54, 73]],
+    ["endpoint", "GET /v1/items", "\"/items\"", ["routes.js", 71, 119]],
+    ["endpoint", "GET /v2/items", "\"/items\"", ["routes.js", 71, 119]]
+  ],
+  "candidates": [
+    ["view.tsx:7-76:function:load", "def load()", "def load()", "File: view.tsx\nSymbol: function def load()\nKeywords: load\nCode:\nfunction load() {\n    fetch(\"/api/users\");\n    fetch(\"/api/users\");\n}"],
+    ["view.tsx:84-174:function:View", "def View()", "def View()", "File: view.tsx\nSymbol: function def View()\nKeywords: view\nCode:\nfunction View() {\n    const title = \"Chào 🌏\"; load();\n    return <div>{title}</div>;\n}"]
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "files": [
+    "main.py",
+    "routes.py"
+  ],
+  "nodes": [
+    ["main.py:0-27:import:fastapi", "main.py:0-113:container:main.py", null],
+    ["main.py:28-53:import:routes", "main.py:0-113:container:main.py", null],
+    ["main.py:55-70:variable:app", "main.py:0-113:container:main.py", null],
+    ["main.py:61-70:call:FastAPI", "main.py:55-70:variable:app", null],
+    ["main.py:71-112:call:include_router", "main.py:0-113:container:main.py", null],
+    ["main.py:71-89:attribute_access:include_router", "main.py:71-112:call:include_router", null],
+    ["routes.py:0-29:import:fastapi", "routes.py:0-221:container:routes.py", null],
+    ["routes.py:135-174:function:users", "routes.py:0-221:container:routes.py", "def users()"],
+    ["routes.py:159-174:call:greeting", "routes.py:135-174:function:users", null],
+    ["routes.py:196-220:function:old", "routes.py:0-221:container:routes.py", "def old()"],
+    ["routes.py:31-51:variable:router", "routes.py:0-221:container:routes.py", null],
+    ["routes.py:40-51:call:APIRouter", "routes.py:31-51:variable:router", null],
+    ["routes.py:53-111:function:greeting", "routes.py:0-221:container:routes.py", "def greeting(name: str) -> str"],
+    ["routes.py:66-75:variable:name", "routes.py:53-111:function:greeting", null],
+    ["routes.py:72-75:type_reference:str", "routes.py:66-75:variable:name", null],
+    ["routes.py:80-83:type_reference:str", "routes.py:53-111:function:greeting", null]
+  ],
+  "edges": [
+    ["routes.py:159-174:call:greeting", "routes.py:53-111:function:greeting"]
+  ],
+  "apis": [
+    ["endpoint", "GET /api/old", "\"/old\"", ["routes.py", 196, 220]],
+    ["endpoint", "GET /api/users", "\"/users\"", ["routes.py", 135, 174]]
+  ],
+  "candidates": [
+    ["routes.py:135-174:function:users", "def users()", "def users()", "File: routes.py\nSymbol: function def users()\nKeywords: users\nCode:\ndef users():\n    return greeting(\"Tú\")"],
+    ["routes.py:196-220:function:old", "def old()", "def old()", "File: routes.py\nSymbol: function def old()\nKeywords: old\nCode:\ndef old():\n    return 42"],
+    ["routes.py:53-111:function:greeting", "def greeting(name: str) -> str", "def greeting(name: str) -> str", "File: routes.py\nSymbol: function def greeting(name: str) -> str\nKeywords: greeting\nCode:\ndef greeting(name: str) -> str:\n    return \"Chào \" + name"]
+  ]
+}

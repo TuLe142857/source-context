@@ -1,0 +1,273 @@
+"""Replay the indexing stages on a private checkout with recorded SCIP data."""
+
+import asyncio
+import json
+import os
+import resource
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, Mock
+
+from neomodel import db
+from qdrant_client import QdrantClient
+
+from app.embedding.code_enricher import StaticCodeEnricher
+from app.embedding.utils import extract_summarizable_nodes
+from app.engine.api_map import ApiMapContext, detect_apis
+from app.engine.api_map.context import walk
+from app.engine.graph import build, save_node
+from app.engine.graph.model import ApiEndpointNodeModel, UASTNodeModel, get_model_cls_for_uast_node
+from app.engine.parser.uast import ContainerNode, UASTNode
+from app.engine.scip.proto import scip_pb2 as scip
+from app.engine.scip.reader.index_reader import read_index
+from app.engine.scip.reader.position import LineIndex
+from app.infra.qdrant import QdrantVectorStore
+from app.tasks import indexing as task
+
+from .sample import checkout
+
+FIXTURES = Path(__file__).parent / "fixtures"
+PROJECTS = [
+    SimpleNamespace(id=1, path="server", language="python"),
+    SimpleNamespace(id=2, path="web", language="typescript"),
+]
+
+
+def _measure(stage: str, start: float) -> None:
+    print(stage, round(time.perf_counter() - start, 4), "s", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, "KiB")
+
+
+def _index(folder: str, changed: bool, scale: int) -> scip.Index:
+    name = "changed" if changed and folder == "server" else folder
+    index = scip.Index.FromString((FIXTURES / f"{name}.scip").read_bytes())
+    original = list(index.documents)
+    for i in range(1, scale):
+        for document in original:
+            copy = index.documents.add()
+            copy.CopyFrom(document)
+            copy.relative_path = f"copy{i}/{document.relative_path}"
+            for occurrence in copy.occurrences:
+                occurrence.symbol = f"copy{i} {occurrence.symbol}"
+    return index
+
+
+def _key(path: str, node: Any) -> str:
+    return f"{path}:{node.start_byte}-{node.end_byte}:{node.node_type}:{node.name}"
+
+
+def _snapshot(project: Path, roots: list[UASTNode], index: scip.Index) -> dict[str, Any]:
+    by_path: dict[str, UASTNode] = {str(root.path): root for root in roots if isinstance(root, ContainerNode)}
+    table = read_index(index)
+    ctx = ApiMapContext(1, project, {path: root.id for path, root in by_path.items()}, table, by_path)
+    definitions: dict[str, UASTNodeModel] = {}
+    references: list[tuple[UASTNodeModel, str]] = []
+    symbols: dict[str, str] = {}
+    nodes = []
+    candidates = []
+    enricher = StaticCodeEnricher()
+    for path, root in by_path.items():
+        models = []
+        for parent in walk(root):
+            for child in parent.children:
+                model = get_model_cls_for_uast_node(child).from_uast(child)
+                models.append(model)
+                symbols[child.id] = _key(path, child)
+                nodes.append([symbols[child.id], _key(path, parent), model.signature])
+        grouped = build._group_nodes_by_name(models)
+        occurrences = build._group_occurrences_by_name(
+            table.occurrences_by_document[path], LineIndex((project / path).read_bytes()), path
+        )
+        build._collect_definitions(grouped, occurrences, definitions)
+        build._collect_references(grouped, occurrences, references)
+        for node in extract_summarizable_nodes(root):
+            item = enricher.enrich_node(root, node, path, 1, 1)
+            candidates.append([symbols[node.id], item.signature, item.summary, item.formatted_embed_text])
+    edges = [
+        [symbols[node.uid], symbols[definitions[symbol].uid]]
+        for node, symbol in references
+        if symbol in definitions and node.uid != definitions[symbol].uid
+    ]
+    apis = [
+        [
+            "endpoint" if isinstance(api, ApiEndpointNodeModel) else "call",
+            api.signature,
+            api.raw,
+            list(anchor) if anchor else None,
+        ]
+        for api, anchor in detect_apis(ctx)
+    ]
+    return dict(
+        files=sorted(by_path),
+        nodes=sorted(nodes),
+        edges=sorted(edges),
+        apis=sorted(apis, key=str),
+        candidates=sorted(candidates),
+    )
+
+
+async def _offline(root: Path) -> None:
+    task.ProjectNodeModel = Mock()  # type: ignore[misc]
+    task.save_file_node = Mock()
+    for changed in (False, True):
+        checkout(root, changed)
+        for project in PROJECTS:
+            if changed and project.path == "web":
+                continue
+            roots = await task.parse_tree_sitter_ast_stage(project.id, project.path, root)
+            snapshot = _snapshot(root / project.path, roots, _index(project.path, changed, 1))
+            name = "changed" if changed else project.path
+            expected = FIXTURES / f"{name}.json"
+            assert snapshot == json.loads(expected.read_text()), snapshot
+
+
+def _timed(stage: Any) -> Any:
+    async def run(*args: Any, **kwargs: Any) -> Any:
+        start = time.perf_counter()
+        result = await stage(*args, **kwargs)
+        _measure(stage.__name__, start)
+        return result
+
+    return run
+
+
+def _counts(store: QdrantVectorStore) -> list[int]:
+    result = []
+    for pattern in [
+        "(f:File)",
+        "(n:Node)",
+        "(:Node)-[:REFERENCE_TO]->()",
+        "(a:Api)",
+        "()-[:HANDLES_API|MAKES_API_CALL]->()",
+        "()-[:RESOLVES_TO]->()",
+    ]:
+        result.append(db.cypher_query(f"MATCH {pattern} RETURN count(*)")[0][0][0])
+    return [*result, store.client.count(store.collection_name).count]
+
+
+def _verify_clean(store: QdrantVectorStore) -> None:
+    snapshots = [json.loads((FIXTURES / f"{project.path}.json").read_text()) for project in PROJECTS]
+    rows, _ = db.cypher_query("""
+        MATCH (f:File)-[:DECLARE|PARENT_OF*1..]->(n:Node)-[r:HANDLES_API|MAKES_API_CALL]->(a:Api)
+        RETURN type(r),a.signature,a.raw,f.relative_path,n.start_byte,n.end_byte
+    """)
+    anchors = [
+        ["call" if rel == "MAKES_API_CALL" else "endpoint", signature, raw, [path, start, end]]
+        for rel, signature, raw, path, start, end in rows
+    ]
+    assert sorted(anchors, key=str) == sorted([api for view in snapshots for api in view["apis"]], key=str)
+    rows, _ = db.cypher_query("""
+        MATCH (f:File)-[:DECLARE|PARENT_OF*1..]->(n:Node) WHERE n.summary IS NOT NULL
+        RETURN n.uid,f.relative_path,n.start_byte,n.end_byte,n.node_type,n.name,n.signature,n.summary
+    """)
+    points, _ = store.client.scroll(store.collection_name)
+    texts = {point.payload["node_id"]: point.payload["formatted_embed_text"] for point in points if point.payload}
+    candidates = [
+        [f"{path}:{start}-{end}:{kind}:{name}", signature, summary, texts[uid]]
+        for uid, path, start, end, kind, name, signature, summary in rows
+    ]
+    assert sorted(candidates) == sorted([item for view in snapshots for item in view["candidates"]])
+
+
+async def _pipeline(root: Path, scale: int) -> None:
+    sha = checkout(root, False, scale)
+    repo = SimpleNamespace(id=1, workspace_id=1)
+    job = SimpleNamespace(id=101, repo_id=1, commit_sha=sha)
+    session = AsyncMock()
+    session.get.side_effect = lambda model, uid: job if model is task.IndexingJob else repo
+    task._index_new_head_if_needed = AsyncMock()
+    counters = {"queries": 0, "uploads": 0, "batches": 0}
+
+    def counted(name: str, function: Any) -> Any:
+        def call(*args: Any, **kwargs: Any) -> Any:
+            counters[name] += 1
+            return function(*args, **kwargs)
+
+        return call
+
+    db.cypher_query = counted("queries", db.cypher_query)  # type: ignore[method-assign]
+    s3 = SimpleNamespace(upload_fileobj=counted("uploads", lambda **kwargs: None))
+    link = task.link_workspace_api_map_stage
+
+    def timed_link(project_ids: list[int]) -> int:
+        start = time.perf_counter()
+        result = link(project_ids)
+        _measure("link", start)
+        return result
+
+    task.link_workspace_api_map_stage = timed_link
+    save_node.get_s3_client = Mock(return_value=s3)
+    store = QdrantVectorStore(client=QdrantClient(":memory:"), collection_name="fixture")
+    store.upsert_batch = counted("batches", store.upsert_batch)  # type: ignore[method-assign]
+    task.QdrantVectorStore = Mock(return_value=store)  # type: ignore[misc]
+    task.get_code_enricher = Mock(return_value=StaticCodeEnricher())
+    task.get_vector_cache = Mock(return_value=None)
+    task.get_embeder = Mock(
+        return_value=SimpleNamespace(
+            provider="fixture", model="fixed", dimensions=2, embed_documents=lambda texts: [[1.0, 0.0] for _ in texts]
+        )
+    )
+    registry = Mock()
+    task.get_scip_sandbox_registry = Mock(return_value=registry)
+    for name in ("parse_tree_sitter_ast_stage", "run_scip_and_build_graph_stage", "build_vector_embeddings_stage"):
+        setattr(task, name, _timed(getattr(task, name)))
+    for case in ["clean", "force", "partial", "changed"] if scale == 1 else ["clean"]:
+        changed = case == "changed"
+        if changed:
+            job.commit_sha = checkout(root, True)
+            job.id = 102
+        job.status = "PROCESSING"
+        session.scalars.side_effect = [PROJECTS, [1, 2]]
+        task.download_repository_source_stage = AsyncMock(return_value=(root, job.commit_sha))
+        registry.get_sandbox.return_value.index.side_effect = [
+            _index(project.path, changed, scale).SerializeToString() for project in PROJECTS
+        ]
+        if case == "partial":
+            registry.get_sandbox.return_value.index.side_effect = RuntimeError("fixture scip failure")
+        for key in counters:
+            counters[key] = 0
+        start = time.perf_counter()
+        await task.execute_repository_indexing_pipeline(job.id, session)
+        _measure(case, start)
+        assert job.status == ("FAILED" if case == "partial" else "SUCCESS"), job.error_message
+        if case == "partial":
+            assert job.error_message == "fixture scip failure"
+        print(case, counters)
+        counts = _counts(store)
+        print(case, counts)
+        if case == "clean":
+            assert counts[0] == 5 * scale and counts[-1] == 5 * scale
+            assert counts[1] == 40 * scale
+            if scale == 1:
+                assert counts == [5, 40, 1, 6, 6, 2, 5]
+                _verify_clean(store)
+                rows, _ = db.cypher_query("""
+                    MATCH (f:File)-[:DECLARE|PARENT_OF*1..]->(n:Node)-[:REFERENCE_TO]->(target)
+                    RETURN f.relative_path,n.name,n.start_byte,target.name,target.start_byte
+                """)
+                assert rows == [["routes.py", "greeting", 159, "greeting", 53]], rows
+        if scale == 1:
+            assert counts[0] == {"clean": 5, "force": 10, "partial": 15, "changed": 20}[case]
+            assert counts[-1] == {"clean": 5, "force": 10, "partial": 10, "changed": 14}[case]
+            assert counts[3:5] == ([5, 5] if changed else [6, 6])
+            assert counts[1] == {"clean": 40, "force": 80, "partial": 120, "changed": 159}[case]
+            if changed:
+                rows, _ = db.cypher_query("""
+                    MATCH (f:File) WHERE f.relative_path IN ['routes.py','handlers.py']
+                    RETURN f.relative_path,count(*) ORDER BY f.relative_path
+                """)
+                assert rows == [["handlers.py", 1], ["routes.py", 3]]
+                assert db.cypher_query("MATCH (a:Api {signature:'GET /api/old'}) RETURN count(a)")[0] == [[0]]
+    store.client.close()
+
+
+if __name__ == "__main__":
+    if os.getenv("ENVIRONMENT") != "fixture" or task.settings.neo4j.host != "127.0.0.1":
+        raise SystemExit("Run via pytest with the isolated fixture environment")
+    root_path = Path(sys.argv[1])
+    if task.settings.neo4j.port:
+        asyncio.run(_pipeline(root_path, int(sys.argv[2])))
+    else:
+        asyncio.run(_offline(root_path))
