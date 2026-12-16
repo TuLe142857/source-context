@@ -1,4 +1,4 @@
-; Sites the Python framework detectors look at (app/engine/api_map/languages/python/cst.py).
+; Sites the Python framework detectors look at (app/engine/languages/python/api_map/cst.py).
 ;
 ;   @site      the call: inside a decorator, or a plain call
 ;   @receiver  object the method is called on (absent for bare calls)

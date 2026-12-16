@@ -168,8 +168,9 @@ def _is_local_target(target_hint: str | None) -> bool:
 class RestApiHandler(ApiHandler, ABC):
     """REST protocol: node building, match keys and matching. Detection stays per language."""
 
-    def __init__(self, kind: API_KIND, language: str, languages: tuple[str, ...] = ()) -> None:
-        super().__init__(kind, language, languages)
+    kind: API_KIND = "rest"
+
+    def __init__(self) -> None:
         self._index_cache: tuple[list[ApiEndpointNodeModel], dict[int, list[ApiEndpointNodeModel]]] | None = None
         """Endpoint index of the last list ``resolve_call`` saw: linking passes the same list
         for every call of a protocol."""

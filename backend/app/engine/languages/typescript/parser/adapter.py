@@ -7,13 +7,14 @@ from pathlib import Path
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Query
 
-from app.engine.parser.languages.javascript.adapter import (
+from app.engine.languages.ecmascript.parser import (
+    FUNCTION_VALUE_NODE_TYPES,
     JavaScriptAttributeCaptureHandler,
     JavaScriptCallCaptureHandler,
-    JavaScriptDefinitionCaptureHandler,
     JavaScriptDependencyCaptureHandler,
     JavaScriptMetadataCaptureHandler,
     apply_decorators,
+    apply_pending_docstring,
 )
 from app.engine.parser.uast import (
     BaseNodeCaptureHandler,
@@ -21,12 +22,6 @@ from app.engine.parser.uast import (
     LanguageAdapter,
     UASTNodeBuilder,
 )
-
-_FUNCTION_VALUE_NODE_TYPES = {
-    "arrow_function",
-    "function_expression",
-    "generator_function",
-}
 
 _VISIBILITY_MODIFIERS = {
     "public",
@@ -532,7 +527,7 @@ class TypeScriptTypeDefinitionCaptureHandler(
             kind_by_capture[capture_name],
         )
 
-        JavaScriptDefinitionCaptureHandler._apply_pending_docstring(
+        apply_pending_docstring(
             builder,
             context,
         )
@@ -713,7 +708,7 @@ class TypeScriptFunctionCaptureHandler(
                 name_text,
             )
 
-        JavaScriptDefinitionCaptureHandler._apply_pending_docstring(
+        apply_pending_docstring(
             builder,
             context,
         )
@@ -893,7 +888,7 @@ class TypeScriptVariableCaptureHandler(
                 name_text,
             )
 
-        JavaScriptDefinitionCaptureHandler._apply_pending_docstring(
+        apply_pending_docstring(
             builder,
             context,
         )
@@ -954,7 +949,7 @@ class TypeScriptVariableCaptureHandler(
             node,
         )
 
-        if value_node is not None and value_node.type in _FUNCTION_VALUE_NODE_TYPES:
+        if value_node is not None and value_node.type in FUNCTION_VALUE_NODE_TYPES:
             if node.type == "public_field_definition":
                 return "definition.method"
 

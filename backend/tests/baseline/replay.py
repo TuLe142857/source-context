@@ -21,6 +21,7 @@ from app.engine.api_map.context import walk
 from app.engine.graph import build, save_node
 from app.engine.graph.model import ApiEndpointNodeModel, UASTNodeModel, get_model_cls_for_uast_node
 from app.engine.parser.uast import ContainerNode, UASTNode
+from app.engine.scip.indexer.sandbox import SCIPSandbox
 from app.engine.scip.proto import scip_pb2 as scip
 from app.engine.scip.reader.index_reader import read_index
 from app.engine.scip.reader.position import LineIndex
@@ -228,8 +229,8 @@ async def _pipeline(root: Path, scale: int) -> None:
             provider="fixture", model="fixed", dimensions=2, embed_documents=lambda texts: [[1.0, 0.0] for _ in texts]
         )
     )
-    registry = Mock()
-    stages.get_scip_sandbox_registry = Mock(return_value=registry)
+    index = Mock()
+    SCIPSandbox.index = index  # type: ignore[method-assign]
     for name in ("parse_tree_sitter_ast_stage", "run_scip_and_build_graph_stage", "build_vector_embeddings_stage"):
         setattr(stages, name, _timed(getattr(stages, name)))
     for case in ["clean", "force", "partial", "changed"] if scale == 1 else ["clean"]:
@@ -245,11 +246,9 @@ async def _pipeline(root: Path, scale: int) -> None:
         session.rollback.reset_mock()
         session.scalars.side_effect = [PROJECTS, [1, 2]]
         stages.download_repository_source_stage = AsyncMock(return_value=(root, job.commit_sha))
-        registry.get_sandbox.return_value.index.side_effect = [
-            _index(project.path, changed, scale).SerializeToString() for project in PROJECTS
-        ]
+        index.side_effect = [_index(project.path, changed, scale).SerializeToString() for project in PROJECTS]
         if case == "partial":
-            registry.get_sandbox.return_value.index.side_effect = RuntimeError("fixture scip failure")
+            index.side_effect = RuntimeError("fixture scip failure")
         for key in counters:
             counters[key] = 0
         start = time.perf_counter()

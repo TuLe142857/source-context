@@ -16,11 +16,10 @@ logger = logging.getLogger(__name__)
 
 
 class PythonRestApiHandler(RestApiHandler):
-    def __init__(self) -> None:
-        super().__init__(kind="rest", language="python")
+    """Detect REST calls and endpoints in python files."""
 
-    def detect_api(self, ctx: ApiMapContext) -> list[Detection]:
-        paths = ctx.paths(self.language)
+    def detect_api(self, ctx: ApiMapContext, paths: list[str]) -> list[Detection]:
+        """Combine framework detections and text patterns for the selected files."""
         detections = self._detect_frameworks(ctx, paths)  # Hướng 2
         detections += text_pattern.detect(self, ctx, paths, PYTHON_REST_PATTERNS)  # Hướng 1
         return detections

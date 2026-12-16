@@ -1,6 +1,6 @@
 """CST toolkit of the JavaScript / TypeScript framework detectors (Hướng 2).
 
-Same questions as ``languages/python/cst.py`` - which call sites, what object a receiver is and
+Same questions as ``languages/python/api_map/cst.py`` - which call sites, what object a receiver is and
 where it was built, what string an argument evaluates to - answered on the javascript,
 typescript and tsx grammars. Project names are followed through SCIP (scip-typescript); without
 an index, bindings of the same file are searched.
@@ -13,11 +13,10 @@ from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 
-from tree_sitter import Node, Query, QueryCursor, QueryError
+from tree_sitter import Language, Node, Query, QueryCursor, QueryError
 
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.rest_api_handler import join_url
-from app.engine.parser.languages import get_language_registry
 from app.engine.scip.reader.symbol import is_local_symbol
 
 type Site = dict[str, Node]
@@ -31,7 +30,6 @@ declaration, or a ``variable_declarator`` holding a function: the span UAST give
 type ObjectInfo = tuple[str | None, Bound | None, str | None]
 """``(kind, constructor, key)``, see :func:`resolve_object`."""
 
-JS_LANGUAGES = ("javascript", "typescript", "tsx")
 MAX_DEPTH = 8
 
 FUNCTION_VALUES = frozenset({"arrow_function", "function_expression", "function", "generator_function"})
@@ -60,9 +58,8 @@ _ENV = re.compile(r"^(?:process\.env|import\.meta\.env)\.([A-Za-z_]\w*)$")
 
 
 @lru_cache
-def _sites_query(language: str) -> Query:
+def _sites_query(grammar: Language) -> Query:
     source = (Path(__file__).parent / "sites.scm").read_text(encoding="utf-8")
-    grammar = get_language_registry().get_language(language)
     try:
         return Query(grammar, source)
     except QueryError:  # a grammar without decorators in class bodies: drop that pattern
@@ -94,10 +91,8 @@ def iter_sites(ctx: ApiMapContext, path: str, method_names: frozenset[str]) -> I
     member it decorates.
     """
 
-    language = ctx.language_of(path)
-    if language not in JS_LANGUAGES:
-        return
-    matches = QueryCursor(_sites_query(language)).matches(ctx.tree(path).root_node)
+    tree = ctx.tree(path)
+    matches = QueryCursor(_sites_query(tree.language)).matches(tree.root_node)
     matches.sort(key=lambda match: ("decorator" not in match[1], match[1]["site"][0].start_byte))
     seen: set[tuple[int, int]] = set()
     for _, captures in matches:

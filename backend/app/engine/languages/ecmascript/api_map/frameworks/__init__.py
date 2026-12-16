@@ -1,6 +1,6 @@
 """Framework and library specs of the JavaScript / TypeScript REST detector (Hướng 2).
 
-Same contract as ``languages/python/frameworks``: ``(METHOD_NAMES, visit, finish)``.
+Same contract as ``languages/python/api_map/frameworks``: ``(METHOD_NAMES, visit, finish)``.
 """
 
 from collections.abc import Callable

@@ -16,7 +16,7 @@ from app.engine.scip.proto import scip_pb2 as scip
 from app.engine.scip.reader.index_reader import normalize_document_path, read_index
 
 from .context import ApiMapContext
-from .handlers.api_handler import ApiHandler, Detection, detection_confidence
+from .handlers.api_handler import Detection, detection_confidence
 from .persist import save_detections
 
 logger = logging.getLogger(__name__)
@@ -70,19 +70,9 @@ def build_api_map_for_project(
 def detect_apis(ctx: ApiMapContext) -> list[Detection]:
     """Run every registered handler on the languages of the project, then merge the results."""
 
-    from .languages import (
-        get_api_handler_registry,
-    )  # import cycle: languages imports this package
-
-    registry = get_api_handler_registry()
-    handlers: list[ApiHandler] = []  # a handler serving several languages runs once
-    for language in sorted(ctx.languages() & registry.languages()):
-        for handler in registry.handlers_for(language):
-            if handler not in handlers:
-                handlers.append(handler)
     detections: list[Detection] = []
-    for handler in handlers:
-        detections += handler.detect_api(ctx)
+    for handler, paths in ctx.registry.detectors_for_files(ctx.file_uids):
+        detections.extend(handler.detect_api(ctx, paths))
     return merge_detections(detections)
 
 

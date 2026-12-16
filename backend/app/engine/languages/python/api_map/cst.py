@@ -13,11 +13,10 @@ from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 
-from tree_sitter import Node, Query, QueryCursor
+from tree_sitter import Language, Node, Query, QueryCursor
 
 from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.rest_api_handler import join_url
-from app.engine.parser.languages.python.adapter import get_language
 from app.engine.scip.reader.symbol import is_local_symbol
 
 type Site = dict[str, Node]
@@ -45,9 +44,9 @@ _SCOPES = ("function_definition", "class_definition", "lambda")
 
 
 @lru_cache
-def _sites_query() -> Query:
+def _sites_query(grammar: Language) -> Query:
     return Query(
-        get_language(),
+        grammar,
         (Path(__file__).parent / "sites.scm").read_text(encoding="utf-8"),
     )
 
@@ -69,7 +68,8 @@ def iter_sites(ctx: ApiMapContext, path: str, method_names: frozenset[str]) -> I
     yielded twice.
     """
 
-    matches = QueryCursor(_sites_query()).matches(ctx.tree(path).root_node)
+    tree = ctx.tree(path)
+    matches = QueryCursor(_sites_query(tree.language)).matches(tree.root_node)
     matches.sort(key=lambda match: (match[0] != 0, match[1]["site"][0].start_byte))
     seen: set[tuple[int, int]] = set()
     for _, captures in matches:

@@ -15,10 +15,9 @@ from app.embedding.utils import EnrichedNodeData, extract_summarizable_nodes
 from app.engine.api_map import build_api_map_for_project, link_api_map
 from app.engine.graph import build_call_graph_for_project, save_file_node
 from app.engine.graph.model import ProjectNodeModel
+from app.engine.languages import get_language_registry
 from app.engine.parser import UnsupportedLanguageError
-from app.engine.parser.languages import get_language_registry
 from app.engine.parser.uast import UASTNode
-from app.engine.scip.indexer.sandbox import get_scip_sandbox_registry
 from app.engine.scip.proto import scip_pb2
 from app.infra.qdrant import QdrantVectorStore
 from app.integrations.embedding import get_embeder
@@ -140,8 +139,9 @@ async def parse_tree_sitter_ast_stage(
     lang_registry = get_language_registry()
     for file in files:
         try:
-            parser = lang_registry.get_parser_for_file(file.name)
-            converter = lang_registry.get_converter_for_file(file.name)
+            _, variant = lang_registry.resolve_file(file.name)
+            parser = variant.parser()
+            converter = variant.converter()
 
             file_content_bytes = file.read_bytes()
 
@@ -201,8 +201,7 @@ async def run_scip_and_build_graph_stage(
         language,
         project_root,
     )
-    sandbox_registry = get_scip_sandbox_registry()
-    sandbox = sandbox_registry.get_sandbox(language)
+    sandbox = get_language_registry().get_sandbox(language)
     index: scip_pb2.Index | None = None
     if sandbox is None:
         logger.warning(

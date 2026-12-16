@@ -3,7 +3,6 @@
 Design and algorithms: plans/api_map_detection_plan.md.
 """
 
-from .api_registry import ApiRegistry as ApiRegistry
 from .build import build_api_map_for_project as build_api_map_for_project
 from .build import detect_apis as detect_apis
 from .context import ApiMapContext as ApiMapContext

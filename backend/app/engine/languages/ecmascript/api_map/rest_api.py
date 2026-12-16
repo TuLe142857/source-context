@@ -9,7 +9,7 @@ from app.engine.api_map.context import ApiMapContext
 from app.engine.api_map.handlers.api_handler import Detection
 from app.engine.api_map.handlers.rest_api_handler import RestApiHandler
 
-from .cst import JS_LANGUAGES, iter_sites, site_object, text
+from .cst import iter_sites, site_object, text
 from .frameworks import JAVASCRIPT_REST_FRAMEWORKS
 from .rest_patterns import JAVASCRIPT_REST_PATTERNS
 
@@ -17,11 +17,10 @@ logger = logging.getLogger(__name__)
 
 
 class JavascriptRestApiHandler(RestApiHandler):
-    def __init__(self) -> None:
-        super().__init__(kind="rest", language="javascript", languages=JS_LANGUAGES)
+    """Detect REST calls and endpoints in ecmascript files."""
 
-    def detect_api(self, ctx: ApiMapContext) -> list[Detection]:
-        paths = sorted({path for language in self.languages for path in ctx.paths(language)})
+    def detect_api(self, ctx: ApiMapContext, paths: list[str]) -> list[Detection]:
+        """Combine framework detections and text patterns for the selected files."""
         detections = self._detect_frameworks(ctx, paths)  # Hướng 2
         detections += text_pattern.detect(self, ctx, paths, JAVASCRIPT_REST_PATTERNS)  # Hướng 1
         return detections

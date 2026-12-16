@@ -60,41 +60,13 @@ def detection_confidence(node: ApiNodeModel) -> float:
 
 
 class ApiHandler(ABC):
-    """One protocol (``kind``) in one language.
+    """Interface for detecting APIs and matching calls within a protocol."""
 
-    Detection is per language (``detect_api``), matching per protocol (``match_api``): every
-    language handler of a kind inherits the same matching from its protocol class.
-    """
-
-    def __init__(self, kind: API_KIND, language: str, languages: tuple[str, ...] = ()) -> None:
-        """
-        Args:
-            kind: Protocol of the APIs this handler finds.
-            language: Main language name.
-            languages: Every language the handler reads, when one detector serves a family
-                (``javascript``, ``typescript``, ``tsx``): an Express app in TypeScript mounts
-                routers written in JavaScript. Defaults to ``(language,)``.
-        """
-
-        self._kind: API_KIND = kind
-        self._language = language
-        self._languages = languages or (language,)
-
-    @property
-    def kind(self) -> API_KIND:
-        return self._kind
-
-    @property
-    def language(self) -> str:
-        return self._language
-
-    @property
-    def languages(self) -> tuple[str, ...]:
-        return self._languages
+    kind: API_KIND
 
     @abstractmethod
-    def detect_api(self, ctx: ApiMapContext) -> list[Detection]:
-        """Every endpoint and call of this protocol in the project's ``self.language`` files."""
+    def detect_api(self, ctx: ApiMapContext, paths: list[str]) -> list[Detection]:
+        """Return endpoints and calls from the files assigned to this detector."""
 
     @abstractmethod
     def match_api(self, endpoint: ApiEndpointNodeModel, call: ApiCallNodeModel) -> tuple[str, float] | None:

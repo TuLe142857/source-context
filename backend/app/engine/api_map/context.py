@@ -9,9 +9,10 @@ from typing import Any
 
 from tree_sitter import Tree
 
-from app.engine.parser import UnsupportedLanguageError
-from app.engine.parser.languages import get_language_registry
+from app.domain.source_file import SourceLanguage
+from app.engine.languages import get_language_registry
 from app.engine.parser.uast import ImportNode, UASTNode
+from app.engine.registry import LanguageRegistry
 from app.engine.scip.reader.index_reader import SymbolTable
 from app.engine.scip.reader.position import LineIndex
 from app.engine.scip.reader.symbol import DescriptorSuffix, parse_symbol
@@ -41,6 +42,7 @@ class ApiMapContext:
         file_uids: dict[str, str],
         symbols: SymbolTable | None = None,
         uast_roots: dict[str, UASTNode] | None = None,
+        registry: LanguageRegistry | None = None,
     ) -> None:
         """
         Args:
@@ -50,8 +52,10 @@ class ApiMapContext:
             symbols: Symbol table of the project's SCIP index, ``None`` when there is no index.
             uast_roots: Stage-2 UAST roots by path. Their ids are the Neo4j uids, so anchors can be
                 resolved in memory; without them each file's UAST is converted again from its CST.
+            registry: Language capabilities used for parsing and detection.
         """
 
+        self.registry = registry or get_language_registry()
         self.project_id = project_id
         self.project_root = project_root
         self.file_uids = file_uids
@@ -71,31 +75,6 @@ class ApiMapContext:
 
     # ------------------------------------------------------------------ files
 
-    def paths(self, language: str) -> list[str]:
-        """Project files of one language, sorted."""
-
-        registry = get_language_registry()
-        result = []
-        for path in sorted(self.file_uids):
-            try:
-                if registry.resolve_language_name(path) == language:
-                    result.append(path)
-            except UnsupportedLanguageError:
-                continue
-        return result
-
-    def languages(self) -> set[str]:
-        """Languages present among the project files."""
-
-        registry = get_language_registry()
-        found = set()
-        for path in self.file_uids:
-            try:
-                found.add(registry.resolve_language_name(path))
-            except UnsupportedLanguageError:
-                continue
-        return found
-
     def source(self, path: str) -> bytes:
         if path not in self._source:
             self._source[path] = (self.project_root / path).read_bytes()
@@ -108,8 +87,8 @@ class ApiMapContext:
         """Tree-sitter CST of the file, parsed once."""
 
         if path not in self._tree:
-            parser = get_language_registry().get_parser_for_file(path)
-            self._tree[path] = parser.parse(self.source(path))
+            _, variant = self.registry.resolve_file(path)
+            self._tree[path] = variant.parser().parse(self.source(path))
         return self._tree[path]
 
     def persisted_root(self, path: str) -> UASTNode | None:
@@ -121,8 +100,8 @@ class ApiMapContext:
         """Stage-2 UAST root when given, else converted from :meth:`tree` (no second parse)."""
 
         if path not in self._uast:
-            converter = get_language_registry().get_converter_for_file(path)
-            self._uast[path] = converter.convert(self.tree(path), self.source(path), path)
+            _, variant = self.registry.resolve_file(path)
+            self._uast[path] = variant.converter().convert(self.tree(path), self.source(path), path)
         return self._uast[path]
 
     # ------------------------------------------------------------------ SCIP
@@ -193,7 +172,8 @@ class ApiMapContext:
         """
 
         if path not in self._imports:
-            python = self.language_of(path) == "python"
+            spec, _ = self.registry.resolve_file(path)
+            python = spec.language == SourceLanguage.PYTHON
             table: dict[str, str] = {}
             for node in walk(self.uast(path)):
                 if not isinstance(node, ImportNode) or not node.module_path:
@@ -213,12 +193,6 @@ class ApiMapContext:
                     table[local] = module if name == "default" and not python else f"{module}.{name}"
             self._imports[path] = table
         return self._imports[path]
-
-    def language_of(self, path: str) -> str | None:
-        try:
-            return get_language_registry().resolve_language_name(path)
-        except UnsupportedLanguageError:
-            return None
 
     def _line_index(self, path: str) -> LineIndex:
         if path not in self._lines:

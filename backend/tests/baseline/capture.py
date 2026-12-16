@@ -4,7 +4,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from app.engine.scip.indexer.sandbox import get_docker_client, get_scip_sandbox_registry
+from app.engine.languages import get_language_registry
+from app.engine.scip.indexer.sandbox import get_docker_client
 from app.engine.scip.proto import scip_pb2 as scip
 
 from .sample import checkout
@@ -12,7 +13,7 @@ from .sample import checkout
 
 def capture(root: Path, folder: str, language: str, target: Path) -> None:
     """Measure an isolated indexer and compare documents with the recorded protobuf."""
-    sandbox = get_scip_sandbox_registry().get_sandbox(language)
+    sandbox = get_language_registry().get_sandbox(language)
     assert sandbox
     output = "/sandbox/output/index.scip"
     project = "/sandbox/projects/" + folder
