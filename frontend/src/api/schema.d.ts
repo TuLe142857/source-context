@@ -1066,10 +1066,6 @@ export interface components {
             scope: string | null;
             /** Start Line */
             start_line: number | null;
-            /** Targets */
-            targets: {
-                [key: string]: unknown;
-            }[];
             /** Details */
             details: {
                 [key: string]: unknown;
@@ -1099,8 +1095,6 @@ export interface components {
             handler_name: string | null;
             /** Start Line */
             start_line: number | null;
-            /** Caller Count */
-            caller_count: number;
             /** Details */
             details: {
                 [key: string]: unknown;

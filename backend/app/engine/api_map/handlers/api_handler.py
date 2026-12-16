@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 from abc import ABC, abstractmethod
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
 
-from app.engine.graph.model import ApiCallNodeModel, ApiEndpointNodeModel, ApiNodeModel
+from app.engine.graph.model import ApiNodeModel
 
 if TYPE_CHECKING:
     from tree_sitter import Tree
@@ -23,21 +22,6 @@ type Anchor = tuple[str, int, int]
 
 type Detection = tuple[ApiNodeModel, Anchor | None]
 """An unsaved API node and where it sits in the code."""
-
-type Match = tuple[ApiEndpointNodeModel, str, float]
-"""An endpoint a call reaches, with the ``rule`` and ``confidence`` of ``RESOLVES_TO``."""
-
-MAX_TARGETS = 3
-"""A call reaching more endpoints than this at the same confidence is too ambiguous to link."""
-
-TIE_MARGIN = 0.05
-"""Matches within this distance of the best confidence count as equally good."""
-
-
-def api_uid(*parts: object) -> str:
-    """Deterministic uid: re-running the extraction yields the same uid for the same API."""
-
-    return hashlib.sha1("\x1f".join(map(str, parts)).encode("utf-8")).hexdigest()
 
 
 def is_test_path(path: str) -> bool:
@@ -63,7 +47,7 @@ def detection_confidence(node: ApiNodeModel) -> float:
 
 
 class ApiHandler(ABC):
-    """Interface for detecting APIs and matching calls within a protocol."""
+    """Interface for detecting API endpoints and calls within a protocol."""
 
     kind: API_KIND
 
@@ -74,28 +58,3 @@ class ApiHandler(ABC):
     @abstractmethod
     def detect_api(self, ctx: ApiMapContext, paths: list[str]) -> list[Detection]:
         """Return endpoints and calls from the files assigned to this detector."""
-
-    @abstractmethod
-    def match_api(self, endpoint: ApiEndpointNodeModel, call: ApiCallNodeModel) -> tuple[str, float] | None:
-        """``(rule, confidence)`` - the properties of ``RESOLVES_TO``, confidence in [0, 1] -
-        or ``None`` when the call cannot reach the endpoint."""
-
-    def resolve_call(self, call: ApiCallNodeModel, endpoints: list[ApiEndpointNodeModel]) -> list[Match]:
-        """Endpoints a call reaches: the best confidence tier, at most ``MAX_TARGETS``.
-
-        Brute force over every endpoint; protocols with many endpoints override it with an index.
-        """
-
-        return best_matches(
-            [(endpoint, *matched) for endpoint in endpoints if (matched := self.match_api(endpoint, call))]
-        )
-
-
-def best_matches(scored: list[Match]) -> list[Match]:
-    """Keep the matches tied with the best one; drop everything when too many are tied."""
-
-    if not scored:
-        return []
-    best = max(confidence for _, _, confidence in scored)
-    top = [match for match in scored if match[2] >= best - TIE_MARGIN]
-    return top if len(top) <= MAX_TARGETS else []

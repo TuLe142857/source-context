@@ -126,6 +126,11 @@ class LanguageRegistry:
         spec = self._languages.get(language.casefold())
         return spec.scip if spec else None
 
+    def has_api_detector(self, language: str) -> bool:
+        """Report whether the project language supports API detection."""
+        spec = self._languages.get(language.casefold())
+        return bool(spec and spec.detectors)
+
     def detectors_for_files(self, paths: Iterable[str]) -> Iterable[tuple[ApiHandler, list[str]]]:
         """Group supported files by detector so shared handlers see the entire family."""
         groups: dict[str, list[str]] = {}

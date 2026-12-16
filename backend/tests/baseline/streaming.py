@@ -58,6 +58,7 @@ export class Orders {
     with patch.object(ParserSpec, "parser", side_effect=AssertionError("Unexpected reparse")):
         ctx = ApiMapContext(3, files)
         detections = detect_apis(ctx)
+        assert detections is not None
         endpoints = {
             node.signature
             for node, anchor in detections
@@ -132,3 +133,39 @@ def check_storage() -> None:
         with pytest.raises(ValueError, match="checksum"):
             StoredFile("app.py", "uid", "source_code_file/sha256/bad").source()
         assert body.closed
+
+
+def check_detection_identity() -> None:
+    """Merge repeated detections while keeping distinct locations and full route paths."""
+    from app.engine.api_map.build import merge_detections
+    from app.engine.api_map.handlers.api_handler import Detection
+    from app.engine.graph.model import RestCallNodeModel, RestEndpointNodeModel
+
+    location = ("routes.py", 10, 20)
+    other_call = ("routes.py", 24, 34)
+
+    def endpoint(path: str, detector: str, confidence: float) -> Detection:
+        return (
+            RestEndpointNodeModel(
+                signature=f"GET {path}",
+                http_method="GET",
+                path=path,
+                match_key="/users/{}",
+                metadata={"detector": detector, "confidence": confidence},
+            ),
+            location,
+        )
+
+    def call(anchor: tuple[str, int, int]) -> Detection:
+        return (RestCallNodeModel(signature="GET /users/42", http_method="GET", path="/users/42"), anchor)
+
+    best = endpoint("/users/{id}", "framework", 0.9)
+    other_path = endpoint("/users/{name}", "framework", 0.8)
+    pattern = endpoint("/users/{id}", "pattern", 1)
+    weaker = endpoint("/users/{id}", "framework", 0.7)
+    first, second = call(location), call(other_call)
+    merged = merge_detections([pattern, weaker, best, other_path, first, second])
+    assert all(
+        actual[0] is expected[0] and actual[1] == expected[1]
+        for actual, expected in zip(merged, [best, other_path, first, second], strict=True)
+    )

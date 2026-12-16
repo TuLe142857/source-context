@@ -6,7 +6,6 @@ base path, an absolute one replaces it.
 
 from __future__ import annotations
 
-from collections import Counter
 from typing import Any
 
 from app.engine.api_map.context import ApiMapContext
@@ -85,12 +84,9 @@ def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj:
 
 
 def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -> list[Detection]:
-    ordinals: Counter[tuple[str, str, str | None, str | None]] = Counter()
     detections: list[Detection] = []
     for call in state.get("calls", []):
         scope = call["scope"]
-        identity = (call["file"], scope, call["method"], call["raw"])
-        ordinals[identity] += 1
         url = call["url"]
         if url is None:
             confidence = CONFIDENCE_UNKNOWN
@@ -104,7 +100,6 @@ def finish(state: dict[str, Any], handler: RestApiHandler, ctx: ApiMapContext) -
             raw=call["raw"],
             file=call["file"],
             scope=scope,
-            ordinal=ordinals[identity],
             detector="framework",
             rule=f"{call['library']}.call",
             confidence=confidence,

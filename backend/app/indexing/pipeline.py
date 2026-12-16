@@ -91,16 +91,6 @@ async def execute_repository_indexing_pipeline(job_id: int, db: AsyncSession) ->
                     project_files[p.id],
                 )
 
-            # Step 3b: API links across every project of the workspace, other repositories included
-            workspace_project_ids = list(
-                await db.scalars(
-                    select(Project.id)
-                    .join(Repository, Project.repo_id == Repository.id)
-                    .where(Repository.workspace_id == repo.workspace_id)
-                )
-            )
-            stages.link_workspace_api_map_stage(workspace_project_ids)
-
             # Step 4: Vector DB Embeddings Construction
             job.progress_pct = 90
             await db.commit()

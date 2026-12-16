@@ -1,4 +1,4 @@
-"""Run checkout, parsing, graph construction, API linking and embedding."""
+"""Run checkout, parsing, graph construction, API detection and embedding."""
 
 import asyncio
 import logging
@@ -7,14 +7,13 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from tree_sitter import QueryError
 
 from app.core.config import settings
 from app.embedding.cache import get_vector_cache
 from app.embedding.code_enricher import get_code_enricher
 from app.embedding.embedding_pipeline import embed_candidates
 from app.embedding.graph_nodes import graph_candidates
-from app.engine.api_map import build_api_map_for_project, link_api_map
+from app.engine.api_map import build_api_map_for_project
 from app.engine.graph import build_call_graph_for_project, save_file_node
 from app.engine.graph.files import StoredFile
 from app.engine.graph.model import ProjectNodeModel
@@ -109,11 +108,7 @@ def _parse_file(
         logger.warning("Syntax errors in %s, indexing recovered nodes", path)
     root = variant.converter().convert(tree, source, path)
     for detector in spec.detectors:
-        try:
-            detector.factory().collect_syntax(tree, root, path)
-        except QueryError:
-            # Framework queries are optional. Keep the graph and text patterns usable.
-            logger.exception("Could not collect %s syntax for %s", detector.key, path)
+        detector.factory().collect_syntax(tree, root, path)
     return StoredFile.from_model(save_file_node(root, project_id, source))
 
 
@@ -172,37 +167,13 @@ async def run_scip_and_build_graph_stage(
         del index
         build_call_graph_for_project(project_id, symbols, files)
 
-    api_map: dict[str, int] = {}
-    try:
-        logger.info("Start building API map")
-        api_map = build_api_map_for_project(project_id, files, symbols)
-    except Exception:
-        # The API map is derived data: a failure must not fail the indexing job.
-        logger.exception("API map failed for project_id=%d", project_id)
-
+    api_map = build_api_map_for_project(project_id, files, symbols, language=language)
     return {
         "status": "scip_graph_built",
         "language": language,
         "neo4j_nodes": 0,
         "api_map": api_map,
     }
-
-
-def link_workspace_api_map_stage(project_ids: list[int]) -> int:
-    """
-    Stage 3b: Link API calls to endpoints (RESOLVES_TO) across the projects of a workspace.
-
-    Runs after every project of the branch went through stage 3: saving a project's API nodes
-    drops the links other projects had to it, so the whole workspace is linked again.
-
-    Returns:
-        Number of links created; 0 when linking failed (logged, never raised).
-    """
-    try:
-        return link_api_map(project_ids)
-    except Exception:
-        logger.exception("API linking failed for projects %s", project_ids)
-        return 0
 
 
 async def build_vector_embeddings_stage(

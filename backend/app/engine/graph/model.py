@@ -5,7 +5,6 @@ from typing import Any, Self
 from neomodel import (
     ArrayProperty,
     BooleanProperty,
-    FloatProperty,
     IntegerProperty,
     JSONProperty,
     RelationshipFrom,
@@ -13,7 +12,6 @@ from neomodel import (
     RelationshipTo,
     StringProperty,
     StructuredNode,
-    StructuredRel,
 )
 
 import app.infra.neo4j  # noqa: F401  (connects neomodel to the shared driver)
@@ -385,21 +383,6 @@ def get_model_cls_for_uast_node(uast_node: UASTNode) -> type[UAST_NODE_MODEL_TYP
     return _MODEL_BY_NODE_TYPE[type(uast_node)]
 
 
-class ResolvesToRel(StructuredRel):
-    """Properties of ``RESOLVES_TO``, the edge from an ``ApiCall`` to the ``ApiEndpoint`` it reaches.
-
-    Derived data, written by the api_map linking stage. It is the only API edge that may join two
-    projects, so queries must keep both ends inside the projects of the current workspace, and
-    deleting a project must never follow it.
-    """
-
-    rule: str = StringProperty(required=True)  # type: ignore[assignment]
-    """Matching rule that produced the edge: ``exact``, ``pattern``, ``suffix`` or ``heuristic``."""
-
-    confidence: float = FloatProperty(required=True)  # type: ignore[assignment]
-    """Confidence of the match, between 0 and 1."""
-
-
 class ApiNodeModel(StructuredNode):
     """Base of every API node. Abstract.
 
@@ -416,8 +399,7 @@ class ApiNodeModel(StructuredNode):
     __label__ = "Api"
 
     uid: str = StringProperty(required=True, unique_index=True)  # type: ignore[assignment]
-    """Deterministic, built from the owner and the API identity, so re-running the extraction
-    merges nodes instead of duplicating them."""
+    """UUIDv4 assigned after deduplication for each indexing pass."""
 
     project_id: int = IntegerProperty(required=True, index=True)  # type: ignore[assignment]
     """``uid`` of the owning ``ProjectNodeModel``."""
@@ -426,8 +408,7 @@ class ApiNodeModel(StructuredNode):
     """``rest``, ``grpc``, ``graphql``... Pinned by each concrete class, never passed by hand."""
 
     match_key: str | None = StringProperty(index=True)  # type: ignore[assignment]
-    """Normalized key the linking stage matches on, computed by the protocol's strategy.
-    ``None`` when the target cannot be known statically."""
+    """Normalized operation hint for future matching, if known statically."""
 
     signature: str | None = StringProperty()  # type: ignore[assignment]
     """Human-readable form, e.g. ``GET /users/{id}`` or ``user.v1.UserService/GetUser``."""
@@ -464,11 +445,6 @@ class ApiEndpointNodeModel(ApiNodeModel):
     handlers: RelationshipManager = RelationshipFrom("UASTNodeModel", "HANDLES_API")  # type: ignore[assignment]
     """Innermost definitions that run the operation: methods or functions, not their class."""
 
-    resolved_calls: RelationshipManager = RelationshipFrom(  # type: ignore[assignment]
-        "ApiCallNodeModel", "RESOLVES_TO", model=ResolvesToRel
-    )
-    """Calls matched to this endpoint, possibly from other projects."""
-
 
 class ApiCallNodeModel(ApiNodeModel):
     """Consumer side, abstract: one place in code that calls an operation (request, RPC, publish)."""
@@ -490,11 +466,6 @@ class ApiCallNodeModel(ApiNodeModel):
 
     call_site: RelationshipManager = RelationshipFrom("UASTNodeModel", "MAKES_API_CALL")  # type: ignore[assignment]
     """``Call`` node making the call; the enclosing function is reached through ``PARENT_OF``."""
-
-    endpoints: RelationshipManager = RelationshipTo(  # type: ignore[assignment]
-        "ApiEndpointNodeModel", "RESOLVES_TO", model=ResolvesToRel
-    )
-    """Endpoints this call was matched to; none when the target is external or unresolved."""
 
 
 class RestEndpointNodeModel(ApiEndpointNodeModel):

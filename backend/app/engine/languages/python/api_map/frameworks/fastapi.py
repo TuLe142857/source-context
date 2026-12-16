@@ -75,6 +75,12 @@ def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj:
             return
         path_node = arg(args, 0, "path")
         value = evaluate(ctx, path, path_node) if path_node is not None else ""
+        registration = site["site"]
+        anchor = (
+            (handler_path, function.start_byte, function.end_byte)
+            if function is not None
+            else (path, registration.start_byte, registration.end_byte)
+        )
         routes.append(
             {
                 "router": router,
@@ -84,7 +90,7 @@ def visit(state: dict[str, Any], ctx: ApiMapContext, path: str, site: Site, obj:
                 "path": value if value is not None else "{}",
                 "raw": text(path_node) if path_node is not None else None,
                 "handler": function.scope if function is not None else None,
-                "anchor": (handler_path, function.start_byte, function.end_byte) if function is not None else None,
+                "anchor": anchor,
             }
         )
     elif method in (

@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, BinaryIO
 from unittest.mock import AsyncMock, Mock, patch
+from uuid import UUID
 
 from neomodel import db
 from qdrant_client import QdrantClient
@@ -86,6 +87,8 @@ def _snapshot(files: dict[str, StoredFile], index: scip.Index) -> dict[str, Any]
         for uid, symbol in references
         if symbol in definitions and uid != definitions[symbol]
     ]
+    detections = detect_apis(ctx)
+    assert detections is not None
     apis = [
         [
             "endpoint" if isinstance(api, ApiEndpointNodeModel) else "call",
@@ -93,7 +96,7 @@ def _snapshot(files: dict[str, StoredFile], index: scip.Index) -> dict[str, Any]
             api.raw,
             list(anchor) if anchor else None,
         ]
-        for api, anchor in detect_apis(ctx)
+        for api, anchor in detections
     ]
     return dict(
         files=sorted(files),
@@ -105,9 +108,10 @@ def _snapshot(files: dict[str, StoredFile], index: scip.Index) -> dict[str, Any]
 
 
 async def _offline(root: Path) -> None:
-    from .streaming import check_capture, check_embedding, check_storage
+    from .streaming import check_capture, check_detection_identity, check_embedding, check_storage
 
     check_storage()
+    check_detection_identity()
     check_embedding()
     live: weakref.WeakValueDictionary[str, UASTNode] = weakref.WeakValueDictionary()
     graphs: dict[str, FileNodes] = {}
@@ -178,20 +182,60 @@ def _counts(store: QdrantVectorStore) -> list[int]:
     return [*result, store.client.count(store.collection_name).count]
 
 
-def _verify_clean(store: QdrantVectorStore) -> None:
+async def _verify_clean(store: QdrantVectorStore) -> None:
+    from source_context_mcp.core.api_client import ApiResponse
+    from source_context_mcp.server.tools.api_map import register_tools
+
+    from app.api.mcp import api_map
     from app.api.mcp.api_map import ApiCallResponse, ApiEndpointResponse
     from app.engine.graph.service import GraphService
 
-    graph = GraphService(Mock())
-    endpoints = [ApiEndpointResponse.model_validate(row) for row in graph.list_api_endpoints_in_project(1)]
-    assert [(endpoint.signature, endpoint.caller_count) for endpoint in endpoints] == [
-        ("GET /api/old", 0),
-        ("GET /api/users", 2),
-    ]
-    calls = [ApiCallResponse.model_validate(row) for row in graph.list_api_calls_in_project(2)]
+    graph = GraphService(graph_files.get_s3_client())
+    with patch.object(api_map, "assert_project_access", new_callable=AsyncMock):
+        endpoint_response = await api_map.get_project_endpoints(1, graph, Mock(), Mock())
+        call_response = await api_map.get_project_calls(2, graph, Mock(), Mock())
+    endpoint_rows = json.loads(bytes(endpoint_response.body))["data"]
+    call_rows = json.loads(bytes(call_response.body))["data"]
+    endpoints = [ApiEndpointResponse.model_validate(row) for row in endpoint_rows]
+    assert [endpoint.signature for endpoint in endpoints] == ["GET /api/old", "GET /api/users"]
+    assert all(endpoint.handler_node_id for endpoint in endpoints)
+    calls = [ApiCallResponse.model_validate(row) for row in call_rows]
     assert [(call.file_path, call.start_line) for call in calls] == [("view.tsx", 2), ("view.tsx", 3)]
-    for call in calls:
-        assert [target["endpoint_id"] for target in call.targets] == [endpoints[1].id]
+    assert len({call.id for call in calls}) == len({call.call_node_id for call in calls}) == 2
+    assert all(call.signature == "GET /api/users" for call in calls)
+    assert all("caller_count" not in row for row in endpoint_rows)
+    assert all("targets" not in row for row in call_rows)
+
+    tools = Mock()
+    registered: dict[str, Any] = {}
+
+    def register(handler: Any) -> Any:
+        registered[handler.__name__] = handler
+        return handler
+
+    tools.tool.return_value = register
+    register_tools(tools)
+    for name, project_id, route, rows in (
+        ("list_api_endpoints_in_project", "1", "endpoints", endpoint_rows),
+        ("list_api_calls_in_project", "2", "calls", call_rows),
+    ):
+        client = Mock(get=AsyncMock(return_value=ApiResponse.ok(rows)))
+        assert json.loads(await registered[name](client, project_id)) == rows
+        client.get.assert_awaited_once_with(f"/api-map/projects/{project_id}/{route}")
+
+    handler_id = endpoints[1].handler_node_id
+    assert handler_id is not None
+    handler = graph.get_uast_node(handler_id)
+    with patch("app.engine.graph.service.get_s3_client", graph_files.get_s3_client):
+        _, callees = graph.get_direct_callees(handler, None, project_ids=[1], include_target_code=False)
+        assert [(row["name"], row["callee_count"]) for row in callees] == [("greeting", 0)]
+        assert "def greeting(" in callees[0]["raw_code"]
+        greeting = graph.get_uast_node(callees[0]["node_id"])
+        _, callers = graph.get_direct_callers(greeting, None, project_ids=[1], include_target_code=False)
+        assert [(row["name"], row["caller_count"], row["api_endpoints"]) for row in callers] == [
+            ("users", 0, ["GET /api/users"])
+        ]
+        assert "def users(" in callers[0]["raw_code"]
 
     snapshots = [json.loads((FIXTURES / f"{project.path}.json").read_text()) for project in PROJECTS]
     rows, _ = db.cypher_query("""
@@ -248,15 +292,6 @@ async def _pipeline(root: Path, scale: int) -> None:
         return {"Body": (objects / Path(Key).name).open("rb")}
 
     s3 = SimpleNamespace(upload_fileobj=counted("uploads", upload), get_object=counted("downloads", download))
-    link = stages.link_workspace_api_map_stage
-
-    def timed_link(project_ids: list[int]) -> int:
-        start = time.perf_counter()
-        result = link(project_ids)
-        _measure("link", start)
-        return result
-
-    stages.link_workspace_api_map_stage = timed_link
     save_node.get_s3_client = graph_files.get_s3_client = Mock(return_value=s3)
     store = QdrantVectorStore(client=QdrantClient(":memory:"), collection_name="fixture")
     store.upsert_batch = counted("batches", store.upsert_batch)  # type: ignore[method-assign]
@@ -273,6 +308,7 @@ async def _pipeline(root: Path, scale: int) -> None:
     SCIPSandbox.index = index  # type: ignore[method-assign]
     for name in ("parse_tree_sitter_ast_stage", "run_scip_and_build_graph_stage", "build_vector_embeddings_stage"):
         setattr(stages, name, _timed(getattr(stages, name)))
+    previous_api_ids: set[str] = set()
     for case in ["clean", "force", "partial", "changed"] if scale == 1 else ["clean"]:
         changed = case == "changed"
         if changed:
@@ -284,7 +320,7 @@ async def _pipeline(root: Path, scale: int) -> None:
         enqueue.reset_mock()
         progress.clear()
         session.rollback.reset_mock()
-        session.scalars.side_effect = [PROJECTS, [1, 2]]
+        session.scalars.return_value = PROJECTS
         stages.download_repository_source_stage = AsyncMock(return_value=(root, job.commit_sha))
         index.side_effect = [_index(project.path, changed, scale).SerializeToString() for project in PROJECTS]
         if case == "partial":
@@ -312,12 +348,22 @@ async def _pipeline(root: Path, scale: int) -> None:
         print(case, counters)
         counts = _counts(store)
         print(case, counts)
+        assert counts[5] == 0
+        api_rows, _ = db.cypher_query("MATCH (a:Api) RETURN a.uid")
+        ids = {uid for (uid,) in api_rows}
+        assert len(ids) == counts[3]
+        assert all(UUID(uid).version == 4 for uid in ids)
+        if case == "partial":
+            assert ids == previous_api_ids
+        else:
+            assert ids.isdisjoint(previous_api_ids)
+        previous_api_ids = ids
         if case == "clean":
             assert counts[0] == 5 * scale and counts[-1] == 5 * scale
             assert counts[1] == 40 * scale
             if scale == 1:
-                assert counts == [5, 40, 1, 6, 6, 2, 5]
-                _verify_clean(store)
+                assert counts == [5, 40, 1, 6, 6, 0, 5]
+                await _verify_clean(store)
                 rows, _ = db.cypher_query("""
                     MATCH (f:File)-[:DECLARE|PARENT_OF*1..]->(n:Node)-[:REFERENCE_TO]->(target)
                     RETURN f.relative_path,n.name,n.start_byte,target.name,target.start_byte
@@ -344,6 +390,7 @@ async def _pipeline(root: Path, scale: int) -> None:
     store.client.close()
     if scale == 1:
         await _verify_large_file(root)
+        await _verify_api_storage(root)
 
 
 async def _verify_large_file(root: Path) -> None:
@@ -357,6 +404,44 @@ async def _verify_large_file(root: Path) -> None:
     assert [node.name for node in graph.nodes] == ["run", *(f"value{i}" for i in range(515))]
     assert len(graph.parents) == 515
     assert all(parent.uid == graph.nodes[0].uid for parent in graph.parents.values())
+
+
+async def _verify_api_storage(root: Path) -> None:
+    """Exercise retries, empty maps and failure through the saved-file API pipeline."""
+    import pytest
+
+    from app.engine.api_map.persist import save_detections
+    from app.engine.languages.python.api_map.rest_api import PythonRestApiHandler
+
+    directory = root / "api"
+    directory.mkdir()
+    file = directory / "local.py"
+    file.write_text("import httpx\nhttpx.get('/items')\n")
+    files = await stages.parse_tree_sitter_ast_stage(4, "api", root)
+    ctx = ApiMapContext(4, files)
+    detections = detect_apis(ctx)
+    assert detections and len(detections) == 1
+    assert save_detections(ctx, detections) == 0
+    uid = detections[0][0].uid
+    assert save_detections(ctx, detections) == 0
+    query = "MATCH (:Project {uid: 4})-[:HAS_API_CALL]->(a:Api) RETURN a.uid"
+    assert db.cypher_query(query)[0] == [[uid]]
+
+    with patch.object(PythonRestApiHandler, "detect_api", side_effect=OSError("fixture source unavailable")):
+        with pytest.raises(OSError, match="fixture source unavailable"):
+            await stages.run_scip_and_build_graph_stage(4, "api", "unsupported", root, files)
+    assert db.cypher_query(query)[0] == [[uid]]
+
+    result = await stages.run_scip_and_build_graph_stage(4, "api", "unsupported", root, {})
+    assert result["api_map"] is None
+    assert db.cypher_query(query)[0] == [[uid]]
+
+    file.write_text("value = 1\n")
+    files = await stages.parse_tree_sitter_ast_stage(4, "api", root)
+    # The harness has no sandbox output for this project. Local detection still runs.
+    result = await stages.run_scip_and_build_graph_stage(4, "api", "unsupported", root, files)
+    assert result["api_map"] == {"detections": 0, "anchored": 0, "unanchored": 0}
+    assert db.cypher_query(query)[0] == []
 
 
 if __name__ == "__main__":

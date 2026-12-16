@@ -8299,14 +8299,6 @@
             ],
             "title": "Start Line"
           },
-          "targets": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "type": "array",
-            "title": "Targets"
-          },
           "details": {
             "additionalProperties": true,
             "type": "object",
@@ -8331,7 +8323,6 @@
           "call_node_id",
           "scope",
           "start_line",
-          "targets",
           "details",
           "metadata"
         ],
@@ -8424,10 +8415,6 @@
             ],
             "title": "Start Line"
           },
-          "caller_count": {
-            "type": "integer",
-            "title": "Caller Count"
-          },
           "details": {
             "additionalProperties": true,
             "type": "object",
@@ -8450,7 +8437,6 @@
           "handler_node_id",
           "handler_name",
           "start_line",
-          "caller_count",
           "details",
           "metadata"
         ],

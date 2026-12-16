@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from typing import Any
+from uuid import uuid4
 
 from neomodel import db
 
@@ -41,22 +42,24 @@ RETURN DISTINCT n.uid, n.start_byte, n.end_byte, n.node_type
 """
 
 
-def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
-    """Replace the project's API nodes, then connect them to the project and to their anchors.
+def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> int:
+    """Replace the project's API map and return the number without a code anchor.
 
-    API uids are deterministic, so deleting and recreating keeps them stable while dropping
-    endpoints removed from the code and anchors left on UAST nodes of an earlier run. Calls of
-    other projects lose their ``RESOLVES_TO`` to this project's endpoints: the workspace linking
-    step must run afterwards.
+    Assign IDs before the transaction so a retry with the same detections reuses
+    them. A fresh detection pass starts with unsaved nodes and gets new IDs.
     """
-
+    for node, _ in detections:
+        if not node.uid:
+            node.uid = str(uuid4())
     anchor_uids = _anchor_uids(ctx, detections)
     rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
     unanchored = 0
     with db.transaction:
         db.cypher_query(_DELETE, {"project_id": ctx.project_id})
         for node, anchor in detections:
-            node.save()
+            # Write from the detection's properties so a retry is independent of
+            # any Neo4j element ID assigned by an earlier submission.
+            type(node)(**node.__properties__).save()
             endpoint = isinstance(node, ApiEndpointNodeModel)
             rows["EXPOSES_API" if endpoint else "HAS_API_CALL"].append({"api": node.uid})
             node_uid = None
@@ -77,6 +80,7 @@ def save_detections(ctx: ApiMapContext, detections: list[Detection]) -> None:
                 db.cypher_query(_ANCHOR % rel, {"rows": rows[rel]})
     if unanchored:
         logger.info("Project %s: %d API nodes without a UAST anchor", ctx.project_id, unanchored)
+    return unanchored
 
 
 def _anchor_uids(ctx: ApiMapContext, detections: list[Detection]) -> dict[AnchorKey, str]:
