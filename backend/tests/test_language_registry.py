@@ -128,4 +128,6 @@ def test_selected_scip_image() -> None:
             assert sandbox.index("fixture", "sandbox/python313:latest") == b"index"
         client.return_value.images.get.assert_called_once_with("sandbox/python313:latest")
         client.return_value.images.list.assert_not_called()
+        _, kwargs = client.return_value.containers.run.call_args
+        assert kwargs["command"] == 'scip-python index --project-version "" --output /sandbox/output/index.scip'
         container.remove.assert_called_once_with(force=True, v=True)
