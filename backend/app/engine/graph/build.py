@@ -45,6 +45,25 @@ type OccurrencesByName = dict[str, list[OccurrenceEntry]]
 """Occurrences of one document, grouped by the identifier text they cover."""
 
 
+# Check each file independently so Neo4j never needs to join all pairs of files in the project.
+_MERGE_REFERENCES = """
+MATCH (p:Project {uid: $root_uid, status: 'BUILDING'})
+WHERE p.uid < 0
+UNWIND $edges AS edge
+MATCH (a:Node {uid: edge[0]}), (b:Node {uid: edge[1]})
+WHERE EXISTS {
+    MATCH (p)-[:INCLUDES]->(src:File {uid: a.file_node_uid})
+    USING INDEX src:File(uid)
+}
+AND EXISTS {
+    MATCH (p)-[:INCLUDES]->(dst:File {uid: b.file_node_uid})
+    USING INDEX dst:File(uid)
+}
+MERGE (a)-[:REFERENCE_TO]->(b)
+RETURN count(a)
+"""
+
+
 def build_call_graph_for_project(
     root_uid: int,
     symbols: SymbolTable,
@@ -67,18 +86,7 @@ def build_call_graph_for_project(
         pending.seek(0)
         connected = 0
         for batch in batched(_resolved_edges(pending, definitions), 1000):
-            rows, _ = db.cypher_query(
-                """
-                UNWIND $edges AS edge
-                MATCH (a:Node {uid: edge[0]}), (b:Node {uid: edge[1]})
-                MATCH (p:Project {uid: $root_uid, status: 'BUILDING'})-[:INCLUDES]->(:File {uid: a.file_node_uid})
-                MATCH (p)-[:INCLUDES]->(:File {uid: b.file_node_uid})
-                WHERE p.uid < 0
-                MERGE (a)-[:REFERENCE_TO]->(b)
-                RETURN count(a)
-            """,
-                {"edges": list(batch), "root_uid": root_uid},
-            )
+            rows, _ = db.cypher_query(_MERGE_REFERENCES, {"edges": list(batch), "root_uid": root_uid})
             if rows != [[len(batch)]]:
                 raise RuntimeError(f"Incomplete reference batch for root {root_uid}")
             connected += len(batch)
