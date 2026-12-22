@@ -12,6 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.exception_handlers import register_exception_handlers
+from app.api.middleware import RequestDurationMiddleware
 from app.api.router import api_router, health_router, mcp_router
 from app.core.config import settings
 from app.core.logging import configure_logging
@@ -81,6 +82,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    application.add_middleware(RequestDurationMiddleware)
 
     register_exception_handlers(application)
     application.include_router(health_router)
