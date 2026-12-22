@@ -105,19 +105,14 @@ def register_tools(mcp: MCPServer) -> None:
         description=(
             "Get direct 1-level callers of a symbol across a workspace (excludes tests by default). "
             "Returns Markdown with target code plus each caller's location, `api=...` route if an API handler, "
-            "call lines, capped raw code for API handlers or callers with `caller_count > 0` (falling back to "
-            "summaries when over budget), unlinked AST call sites matching the symbol name when SCIP edges are "
-            "missing, and other files importing the target module. `workspace_id` is optional when only one "
-            "workspace is accessible. Do not re-read callers whose code is already returned."
+            "call lines, and raw code for API handlers or callers with `caller_count > 0` "
+            "(non-API leaves return summaries). Do not re-read callers whose code is already returned."
         ),
         structured_output=False,
     )
     async def get_callers(
         client: ApiClientDep,
-        workspace_id: Annotated[
-            int | None,
-            Field(default=None, ge=1, description="Workspace ID (optional when only one workspace is accessible)."),
-        ] = None,
+        workspace_id: Annotated[int, Field(ge=1, description="Workspace ID.")],
         symbol: Annotated[str | None, Field(default=None, description="Symbol name.")] = None,
         node_id: Annotated[str | None, Field(default=None, description="Node UUID (for level-2 drilldown).")] = None,
         file: Annotated[str | None, Field(default=None, description="File containing the target symbol.")] = None,
@@ -132,11 +127,10 @@ def register_tools(mcp: MCPServer) -> None:
         ] = True,
     ) -> str:
         params: dict[str, Any] = {
+            "workspace_id": workspace_id,
             "include_tests": include_tests,
             "include_target_code": include_target_code,
         }
-        if workspace_id is not None:
-            params["workspace_id"] = workspace_id
         if symbol:
             params["symbol"] = symbol
         if node_id:
@@ -154,38 +148,28 @@ def register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(
         description=(
-            "Get direct 1-level callees of a symbol across a workspace (excludes tests by default) with capped "
-            "raw source code (falling back to summaries when over budget), call lines, `callee_count`, and "
-            "unlinked outgoing AST calls when SCIP edges are missing. `workspace_id` is optional when only one "
-            "workspace is accessible. Do not re-read callees returned here."
+            "Get direct 1-level callees of a symbol across a workspace with raw source code, "
+            "call lines, and `callee_count`. Do not re-read callees returned here."
         ),
         structured_output=False,
     )
     async def get_callees(
         client: ApiClientDep,
-        workspace_id: Annotated[
-            int | None,
-            Field(default=None, ge=1, description="Workspace ID (optional when only one workspace is accessible)."),
-        ] = None,
+        workspace_id: Annotated[int, Field(ge=1, description="Workspace ID.")],
         symbol: Annotated[str | None, Field(default=None, description="Symbol name.")] = None,
         node_id: Annotated[str | None, Field(default=None, description="Node UUID (for level-2 drilldown).")] = None,
         file: Annotated[str | None, Field(default=None, description="File containing the target symbol.")] = None,
         repository_id: Annotated[
             int | None, Field(default=None, ge=1, description="Repository ID to disambiguate target.")
         ] = None,
-        include_tests: Annotated[
-            bool, Field(default=False, description="Include test callees (default False).")
-        ] = False,
         include_target_code: Annotated[
             bool, Field(default=True, description="Include target raw code (set False if already known).")
         ] = True,
     ) -> str:
         params: dict[str, Any] = {
-            "include_tests": include_tests,
+            "workspace_id": workspace_id,
             "include_target_code": include_target_code,
         }
-        if workspace_id is not None:
-            params["workspace_id"] = workspace_id
         if symbol:
             params["symbol"] = symbol
         if node_id:
@@ -204,20 +188,14 @@ def register_tools(mcp: MCPServer) -> None:
     @mcp.tool(
         description=(
             "Get a compact multi-level call tree (incoming callers and/or outgoing callees, excludes tests by default) "
-            "with file:line, `call=[...]`, `api=...` routes, summaries, plus factual AST evidence for dynamic "
-            "dispatch (`Unlinked call sites`) and dynamic imports (`Other files importing these modules`). "
-            "Supports `depth` up to 10 (prefer `include_code=False` for deep impact trees; set `include_code=True` "
-            "to fetch capped raw code for target, depth-1 neighbors, API handlers, and leaf nodes). "
-            "`workspace_id` is optional when only one workspace is accessible."
+            "with file:line, `call=[...]`, `api=...` routes, and summaries (no raw code). "
+            "Trust this tree for end-to-end call-chain answers without redundant get_callers calls."
         ),
         structured_output=False,
     )
     async def get_call_hierarchy(
         client: ApiClientDep,
-        workspace_id: Annotated[
-            int | None,
-            Field(default=None, ge=1, description="Workspace ID (optional when only one workspace is accessible)."),
-        ] = None,
+        workspace_id: Annotated[int, Field(ge=1, description="Workspace ID.")],
         symbol: Annotated[str | None, Field(default=None, description="Symbol name.")] = None,
         node_id: Annotated[str | None, Field(default=None, description="Node UUID.")] = None,
         file: Annotated[str | None, Field(default=None, description="File containing the target symbol.")] = None,
@@ -228,28 +206,19 @@ def register_tools(mcp: MCPServer) -> None:
             Literal["both", "incoming", "outgoing"],
             Field(default="both", description="'both', 'incoming', or 'outgoing'."),
         ] = "both",
-        depth: Annotated[int, Field(default=3, ge=1, le=10, description="Max call levels (1-10, default 3).")] = 3,
+        depth: Annotated[int, Field(default=3, ge=1, le=5, description="Max call levels (1-5, default 3).")] = 3,
         max_nodes: Annotated[
-            int, Field(default=100, ge=1, le=300, description="Max nodes per direction (default 100, max 300).")
-        ] = 100,
+            int, Field(default=30, ge=1, le=100, description="Max nodes per direction (default 30).")
+        ] = 30,
         include_tests: Annotated[bool, Field(default=False, description="Include test files (default False).")] = False,
-        include_code: Annotated[
-            bool,
-            Field(
-                default=False,
-                description="Include raw source code for target, depth-1 neighbors, API handlers, and leaf nodes.",
-            ),
-        ] = False,
     ) -> str:
         params: dict[str, Any] = {
+            "workspace_id": workspace_id,
             "direction": direction,
             "depth": depth,
             "max_nodes": max_nodes,
             "include_tests": include_tests,
-            "include_code": include_code,
         }
-        if workspace_id is not None:
-            params["workspace_id"] = workspace_id
         if symbol:
             params["symbol"] = symbol
         if node_id:
