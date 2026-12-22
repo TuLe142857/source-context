@@ -490,8 +490,14 @@ class GraphService:
           AND ($has_file_filter = false
                OR f.relative_path = $file_query
                OR f.relative_path ENDS WITH ('/' + $file_query)
-               OR f.name = $file_query)
+               OR $file_query ENDS WITH ('/' + f.relative_path)
+               OR f.name = $file_query
+               OR toLower(f.relative_path) ENDS WITH toLower('/' + $file_query)
+               OR toLower($file_query) ENDS WITH toLower('/' + f.relative_path))
           AND (d.name = $symbol OR toLower(d.name) = toLower($symbol))
+        WITH d, f,
+             CASE WHEN d.name = $symbol THEN 0 ELSE 1 END AS exact_rank
+        ORDER BY exact_rank ASC, f.relative_path ASC, d.start_row ASC
         RETURN d, f
         LIMIT $limit
         """
@@ -587,31 +593,36 @@ class GraphService:
         project_ids: list[int],
         include_tests: bool = False,
         include_target_code: bool = True,
+        max_total_chars: int = 10000,
     ) -> tuple[str, list[dict[str, Any]]]:
-        """Find direct (1-level, non-recursive) callers of a node with raw source code.
+        """Find direct (1-level, non-recursive) callers of a node with capped raw source code.
 
         Resolves each reference to its innermost enclosing ``Definition`` (so a call
         inside a method does not also duplicate the entire enclosing class), counts
-        each caller's own direct incoming references within the allowed scope, attaches
-        handled ``ApiEndpoint`` signatures via ``HANDLES_API``, and fetches all needed
-        files from S3 in a single deduplicated batch.
+        each caller's own direct incoming references within the allowed scope (respecting
+        ``include_tests``), attaches handled ``ApiEndpoint`` signatures via ``HANDLES_API``,
+        and fetches all needed files from S3 in a single deduplicated batch while capping
+        total ``raw_code`` characters to ``max_total_chars``.
 
         Args:
             target_node (UASTNodeModel): Target symbol node.
             target_file (FileNodeModel | None): File node containing the target symbol.
-            project_ids: Authorized active project IDs.
+            project_ids (list[int]): Authorized active project IDs.
             include_tests (bool, optional): Include callers from test files when True.
                 Defaults to False.
             include_target_code (bool, optional): Include raw source code for the target
                 symbol. Defaults to True.
+            max_total_chars (int, optional): Maximum combined ``raw_code`` characters
+                across target and callers before falling back to compact ``summary``.
+                Defaults to 10000.
 
         Returns:
             tuple[str, list[dict[str, Any]]]: ``(target_raw_code, callers)`` where each
                 caller dictionary includes ``node_id``, ``name``, ``file_path``,
                 ``project_id``, ``start_row``, ``end_row``, ``call_lines``,
                 ``caller_count``, ``api_endpoints``, plus ``raw_code`` when
-                ``caller_count > 0`` or the caller handles an API endpoint, or compact
-                ``summary`` (from summary/docstring/signature) for non-API leaf callers.
+                ``caller_count > 0`` or the caller handles an API endpoint (and within
+                ``max_total_chars``), or compact ``summary`` otherwise.
         """
         if not project_ids or self.get_node_project_id(target_node.uid) not in project_ids:
             return "", []
@@ -630,7 +641,7 @@ class GraphService:
             AND ref.end_byte <= target.end_byte
         )
           AND p.uid IN $project_ids
-        OPTIONAL MATCH path = (enclosing:Definition)-[:PARENT_OF*0..]->(ref)
+        MATCH path = (enclosing:Definition)-[:PARENT_OF*0..]->(ref)
         WHERE enclosing.file_node_uid = f.uid
         WITH ref, f, p, enclosing,
              CASE
@@ -641,13 +652,14 @@ class GraphService:
              length(path) AS depth
         ORDER BY priority ASC, depth ASC
         WITH ref, f, p, collect(enclosing)[0] AS innermost
+        WHERE innermost IS NOT NULL
         WITH
-            coalesce(innermost.uid, ref.uid) AS caller_id,
-            coalesce(innermost.name, ref.name) AS caller_name,
-            coalesce(innermost.start_row, ref.start_row) AS start_row,
-            coalesce(innermost.end_row, ref.end_row) AS end_row,
-            coalesce(innermost.start_byte, ref.start_byte) AS start_byte,
-            coalesce(innermost.end_byte, ref.end_byte) AS end_byte,
+            innermost.uid AS caller_id,
+            innermost.name AS caller_name,
+            innermost.start_row AS start_row,
+            innermost.end_row AS end_row,
+            innermost.start_byte AS start_byte,
+            innermost.end_byte AS end_byte,
             innermost.signature AS signature,
             innermost.docstring AS docstring,
             innermost.summary AS summary,
@@ -656,17 +668,14 @@ class GraphService:
             p.uid AS project_id,
             collect(DISTINCT ref.start_row) AS call_lines,
             innermost
-        OPTIONAL MATCH (innermost)<-[:REFERENCE_TO]-(caller_ref:Node)
-        WHERE innermost IS NOT NULL
-          AND NOT (
+        OPTIONAL MATCH (innermost)<-[:REFERENCE_TO]-(caller_ref:Node),
+                       (cp:Project {status: 'ACTIVE'})-[:INCLUDES]->(cf:File {uid: caller_ref.file_node_uid})
+        WHERE NOT (
               caller_ref.file_node_uid = innermost.file_node_uid
               AND caller_ref.start_byte >= innermost.start_byte
               AND caller_ref.end_byte <= innermost.end_byte
           )
-          AND EXISTS {
-              MATCH (cp:Project {status: 'ACTIVE'})-[:INCLUDES]->(cf:File {uid: caller_ref.file_node_uid})
-              WHERE cp.uid > 0 AND cp.uid IN $project_ids
-          }
+          AND cp.uid > 0 AND cp.uid IN $project_ids
         WITH
             caller_id,
             caller_name,
@@ -682,10 +691,11 @@ class GraphService:
             project_id,
             call_lines,
             innermost,
-            count(DISTINCT caller_ref.uid) AS caller_count
+            collect(
+                DISTINCT CASE WHEN caller_ref IS NOT NULL THEN [caller_ref.uid, cf.relative_path] END
+            ) AS caller_refs
         OPTIONAL MATCH (innermost)-[:HANDLES_API]->(ep:ApiEndpoint)
             <-[:EXPOSES_API]-(:Project {uid: project_id, status: 'ACTIVE'})
-        WHERE innermost IS NOT NULL
         RETURN
             caller_id,
             caller_name,
@@ -700,7 +710,7 @@ class GraphService:
             source_code_key,
             project_id,
             call_lines,
-            caller_count,
+            caller_refs,
             [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
         """
         rows, cols = db.cypher_query(
@@ -725,13 +735,37 @@ class GraphService:
             seen_ids.add(caller_id)
             if not include_tests and self._is_test_path(record.get("file_path")):
                 continue
-            caller_count = int(record.get("caller_count") or 0)
+            if "caller_refs" in record:
+                caller_refs = record.get("caller_refs") or []
+                if include_tests:
+                    caller_count = len({r[0] for r in caller_refs if isinstance(r, list) and r and r[0]})
+                else:
+                    caller_count = len(
+                        {
+                            r[0]
+                            for r in caller_refs
+                            if isinstance(r, list) and len(r) >= 2 and r[0] and not self._is_test_path(r[1])
+                        }
+                    )
+            else:
+                caller_count = int(record.get("caller_count") or 0)
             api_endpoints = sorted(str(ep) for ep in (record.get("api_endpoints") or []) if ep)
+            record["_caller_count"] = caller_count
             record["_api_endpoints"] = api_endpoints
             source_key = record.get("source_code_key")
             if (caller_count > 0 or bool(api_endpoints)) and isinstance(source_key, str) and source_key:
                 s3_keys.add(source_key)
             raw_records.append(record)
+
+        raw_records.sort(
+            key=lambda item: (
+                self._is_test_path(item.get("file_path")),
+                not bool(item.get("_api_endpoints")),
+                -int(item.get("_caller_count", 0)),
+                item.get("file_path") or "",
+                item.get("start_row") or 0,
+            )
+        )
 
         file_blobs = self._read_s3_files(s3_keys)
 
@@ -742,23 +776,27 @@ class GraphService:
             )
             target_code = self._slice_source_code(target_bytes, target_node.start_byte, target_node.end_byte)
 
+        used_chars = len(target_code)
         callers: list[dict[str, Any]] = []
         for record in raw_records:
-            caller_count = int(record.get("caller_count") or 0)
+            caller_count = int(record.get("_caller_count") or 0)
             api_endpoints = record.get("_api_endpoints") or []
             call_lines_raw = record.get("call_lines") or []
             call_lines = sorted(int(line) for line in call_lines_raw if line is not None)
             raw_code: str | None = None
             summary: str | None = None
-            if caller_count > 0 or api_endpoints:
+            if (caller_count > 0 or api_endpoints) and used_chars < max_total_chars:
                 source_key = record.get("source_code_key")
                 caller_bytes = file_blobs.get(source_key) if isinstance(source_key, str) else None
-                raw_code = self._slice_source_code(
+                candidate_code = self._slice_source_code(
                     caller_bytes,
                     record.get("start_byte"),
                     record.get("end_byte"),
                 )
-            else:
+                if candidate_code and (used_chars + len(candidate_code) <= max_total_chars):
+                    raw_code = candidate_code
+                    used_chars += len(candidate_code)
+            if not raw_code:
                 summary = self._compact_summary(
                     record.get("summary"),
                     record.get("docstring"),
@@ -780,15 +818,6 @@ class GraphService:
                 }
             )
 
-        callers.sort(
-            key=lambda item: (
-                self._is_test_path(item.get("file_path")),
-                not bool(item.get("api_endpoints")),
-                -int(item.get("caller_count", 0)),
-                item.get("file_path") or "",
-                item.get("start_row") or 0,
-            )
-        )
         return target_code, callers
 
     @staticmethod
@@ -859,25 +888,34 @@ class GraphService:
         target_node: UASTNodeModel,
         target_file: FileNodeModel | None,
         project_ids: list[int],
+        include_tests: bool = False,
         include_target_code: bool = True,
+        max_total_chars: int = 10000,
     ) -> tuple[str, list[dict[str, Any]]]:
-        """Find direct (1-level, non-recursive) callees of a node with raw source code.
+        """Find direct (1-level, non-recursive) callees of a node with capped raw source code.
 
-        Counts each callee's own direct outgoing callees within the allowed scope and
-        fetches all needed files from S3 in a single deduplicated batch.
+        Counts each callee's own direct outgoing callees within the allowed scope
+        (respecting ``include_tests``) and fetches all needed files from S3 in a single
+        deduplicated batch while capping total ``raw_code`` characters to ``max_total_chars``.
 
         Args:
             target_node (UASTNodeModel): Target symbol node.
             target_file (FileNodeModel | None): File node containing the target symbol.
-            project_ids: Authorized active project IDs.
+            project_ids (list[int]): Authorized active project IDs.
+            include_tests (bool, optional): Include callees from test files when True.
+                Defaults to False.
             include_target_code (bool, optional): Include raw source code for the target
                 symbol. Defaults to True.
+            max_total_chars (int, optional): Maximum combined ``raw_code`` characters
+                across target and callees before falling back to compact ``summary``.
+                Defaults to 10000.
 
         Returns:
             tuple[str, list[dict[str, Any]]]: ``(target_raw_code, callees)`` where each
                 callee dictionary includes ``node_id``, ``name``, ``file_path``,
                 ``project_id``, ``start_row``, ``end_row``, ``call_lines``,
-                ``callee_count``, ``api_endpoints``, and ``raw_code``.
+                ``callee_count``, ``api_endpoints``, plus ``raw_code`` (within
+                ``max_total_chars``) or compact ``summary``.
         """
         if not project_ids or self.get_node_project_id(target_node.uid) not in project_ids:
             return "", []
@@ -902,23 +940,23 @@ class GraphService:
             f,
             p,
             collect(DISTINCT ref.start_row) AS call_lines
-        OPTIONAL MATCH (callee)-[:PARENT_OF*0..]->(:Node)-[:REFERENCE_TO]->(sub_callee:Node)
+        OPTIONAL MATCH (callee)-[:PARENT_OF*0..]->(:Node)-[:REFERENCE_TO]->(sub_callee:Node),
+                       (sp:Project {status: 'ACTIVE'})-[:INCLUDES]->(sf:File {uid: sub_callee.file_node_uid})
         WHERE sub_callee.uid <> callee.uid
           AND NOT (
               sub_callee.file_node_uid = callee.file_node_uid
               AND sub_callee.start_byte >= callee.start_byte
               AND sub_callee.end_byte <= callee.end_byte
           )
-          AND EXISTS {
-              MATCH (sp:Project {status: 'ACTIVE'})-[:INCLUDES]->(sf:File {uid: sub_callee.file_node_uid})
-              WHERE sp.uid > 0 AND sp.uid IN $project_ids
-          }
+          AND sp.uid > 0 AND sp.uid IN $project_ids
         WITH
             callee,
             f,
             p,
             call_lines,
-            count(DISTINCT sub_callee.uid) AS callee_count
+            collect(
+                DISTINCT CASE WHEN sub_callee IS NOT NULL THEN [sub_callee.uid, sf.relative_path] END
+            ) AS callee_refs
         OPTIONAL MATCH (callee)-[:HANDLES_API]->(ep:ApiEndpoint)<-[:EXPOSES_API]-(p)
         RETURN
             callee.uid AS callee_id,
@@ -927,11 +965,14 @@ class GraphService:
             callee.end_row AS end_row,
             callee.start_byte AS start_byte,
             callee.end_byte AS end_byte,
+            callee.signature AS signature,
+            callee.docstring AS docstring,
+            callee.summary AS summary,
             f.relative_path AS file_path,
             f.source_code_key AS source_code_key,
             p.uid AS project_id,
             call_lines,
-            callee_count,
+            callee_refs,
             [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
         """
         rows, cols = db.cypher_query(
@@ -954,10 +995,38 @@ class GraphService:
             if not callee_id or callee_id == target_node.uid or callee_id in seen_ids:
                 continue
             seen_ids.add(callee_id)
+            if not include_tests and self._is_test_path(record.get("file_path")):
+                continue
+            if "callee_refs" in record:
+                callee_refs = record.get("callee_refs") or []
+                if include_tests:
+                    callee_count = len({r[0] for r in callee_refs if isinstance(r, list) and r and r[0]})
+                else:
+                    callee_count = len(
+                        {
+                            r[0]
+                            for r in callee_refs
+                            if isinstance(r, list) and len(r) >= 2 and r[0] and not self._is_test_path(r[1])
+                        }
+                    )
+            else:
+                callee_count = int(record.get("callee_count") or 0)
+            call_lines_raw = record.get("call_lines") or []
+            record["_call_lines"] = sorted(int(line) for line in call_lines_raw if line is not None)
+            record["_callee_count"] = callee_count
+            record["_api_endpoints"] = sorted(str(ep) for ep in (record.get("api_endpoints") or []) if ep)
             source_key = record.get("source_code_key")
             if isinstance(source_key, str) and source_key:
                 s3_keys.add(source_key)
             raw_records.append(record)
+
+        raw_records.sort(
+            key=lambda item: (
+                item["_call_lines"][0] if item["_call_lines"] else 10**9,
+                item.get("file_path") or "",
+                item.get("start_row") or 0,
+            )
+        )
 
         file_blobs = self._read_s3_files(s3_keys)
 
@@ -968,13 +1037,28 @@ class GraphService:
             )
             target_code = self._slice_source_code(target_bytes, target_node.start_byte, target_node.end_byte)
 
+        used_chars = len(target_code)
         callees: list[dict[str, Any]] = []
         for record in raw_records:
-            source_key = record.get("source_code_key")
-            callee_bytes = file_blobs.get(source_key) if isinstance(source_key, str) else None
-            call_lines_raw = record.get("call_lines") or []
-            call_lines = sorted(int(line) for line in call_lines_raw if line is not None)
-            api_endpoints = sorted(str(ep) for ep in (record.get("api_endpoints") or []) if ep)
+            raw_code: str | None = None
+            summary: str | None = None
+            if used_chars < max_total_chars:
+                source_key = record.get("source_code_key")
+                callee_bytes = file_blobs.get(source_key) if isinstance(source_key, str) else None
+                candidate_code = self._slice_source_code(
+                    callee_bytes,
+                    record.get("start_byte"),
+                    record.get("end_byte"),
+                )
+                if candidate_code and (used_chars + len(candidate_code) <= max_total_chars):
+                    raw_code = candidate_code
+                    used_chars += len(candidate_code)
+            if not raw_code:
+                summary = self._compact_summary(
+                    record.get("summary"),
+                    record.get("docstring"),
+                    record.get("signature"),
+                )
             callees.append(
                 {
                     "node_id": str(record["callee_id"]),
@@ -983,25 +1067,112 @@ class GraphService:
                     "project_id": record.get("project_id"),
                     "start_row": record.get("start_row"),
                     "end_row": record.get("end_row"),
-                    "call_lines": call_lines,
-                    "callee_count": int(record.get("callee_count") or 0),
-                    "api_endpoints": api_endpoints,
-                    "raw_code": self._slice_source_code(
-                        callee_bytes,
-                        record.get("start_byte"),
-                        record.get("end_byte"),
-                    ),
+                    "call_lines": record["_call_lines"],
+                    "callee_count": int(record["_callee_count"]),
+                    "api_endpoints": record["_api_endpoints"],
+                    "summary": summary,
+                    "raw_code": raw_code,
                 }
             )
 
-        callees.sort(
-            key=lambda item: (
-                item["call_lines"][0] if item["call_lines"] else 10**9,
-                item.get("file_path") or "",
-                item.get("start_row") or 0,
-            )
-        )
         return target_code, callees
+
+    def get_unlinked_outgoing_calls(
+        self,
+        target_node: UASTNodeModel,
+        target_file: FileNodeModel | None,
+        project_ids: list[int],
+        max_per_symbol: int = 15,
+    ) -> list[dict[str, Any]]:
+        """Find AST ``:Call`` nodes inside ``target_node`` that have no outgoing SCIP edge.
+
+        Provides factual AST evidence for dynamic outgoing calls (e.g. ``engine.get_template()``)
+        that SCIP could not statically resolve to a definition.
+
+        Args:
+            target_node (UASTNodeModel): Target symbol node.
+            target_file (FileNodeModel | None): Pre-resolved file node containing ``target_node``.
+            project_ids (list[int]): Authorized active project IDs.
+            max_per_symbol (int, optional): Maximum call sites to list per symbol before
+                omitting the list and reporting only the total count. Defaults to 15.
+
+        Returns:
+            list[dict[str, Any]]: Per-symbol unlinked call groups with ``symbol``,
+                ``total_count``, ``omitted``, and ``sites``.
+        """
+        if not project_ids or self.get_node_project_id(target_node.uid) not in project_ids:
+            return []
+        cypher = """
+        MATCH (target:Node {uid: $node_uid})
+        MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: target.file_node_uid})
+        WHERE p.uid > 0 AND p.uid IN $project_ids
+        MATCH (target)-[:PARENT_OF*0..]->(c:Node:Call)
+        WHERE c.file_node_uid = target.file_node_uid
+          AND NOT (c)-[:REFERENCE_TO]->()
+        RETURN
+            c.name AS sym_name,
+            c.subject AS subject,
+            c.start_row AS line,
+            f.relative_path AS file_path,
+            p.uid AS project_id
+        """
+        rows, cols = db.cypher_query(
+            cypher,
+            {"node_uid": target_node.uid, "project_ids": project_ids},
+        )
+
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        seen_keys: set[tuple[str, str, int, str]] = set()
+        fallback_path = target_file.relative_path if target_file else None
+        for row in rows:
+            record = dict(zip(cols, row, strict=True))
+            sym_name = str(record.get("sym_name") or "").strip()
+            if not sym_name or (sym_name.startswith("__") and sym_name.endswith("__")):
+                continue
+            file_path = str(record.get("file_path") or fallback_path or "")
+            if not file_path:
+                continue
+            line = int(record["line"]) if record.get("line") is not None else 0
+            subject = str(record.get("subject") or "")
+            dedup_key = (sym_name, file_path, line, subject)
+            if dedup_key in seen_keys:
+                continue
+            seen_keys.add(dedup_key)
+            grouped.setdefault(sym_name, []).append(
+                {
+                    "file_path": file_path,
+                    "line": line if line > 0 else None,
+                    "enclosing_name": target_node.name,
+                    "enclosing_id": target_node.uid,
+                    "subject": subject or None,
+                    "project_id": record.get("project_id"),
+                }
+            )
+
+        results: list[dict[str, Any]] = []
+        for sym_name in sorted(grouped):
+            sites = grouped[sym_name]
+            sites.sort(key=lambda s: (s["file_path"], s["line"] or 0))
+            total = len(sites)
+            if total > max_per_symbol:
+                results.append(
+                    {
+                        "symbol": sym_name,
+                        "total_count": total,
+                        "omitted": True,
+                        "sites": [],
+                    }
+                )
+            else:
+                results.append(
+                    {
+                        "symbol": sym_name,
+                        "total_count": total,
+                        "omitted": False,
+                        "sites": sites,
+                    }
+                )
+        return results
 
     def _batch_hierarchy_neighbors(
         self,
@@ -1041,7 +1212,7 @@ class GraphService:
                 AND ref.end_byte <= target.end_byte
             )
               AND p.uid IN $project_ids
-            OPTIONAL MATCH path = (enclosing:Definition)-[:PARENT_OF*0..]->(ref)
+            MATCH path = (enclosing:Definition)-[:PARENT_OF*0..]->(ref)
             WHERE enclosing.file_node_uid = f.uid
             WITH src_uid, ref, f, p, enclosing,
                  CASE
@@ -1052,30 +1223,36 @@ class GraphService:
                  length(path) AS hop_depth
             ORDER BY priority ASC, hop_depth ASC
             WITH src_uid, ref, f, p, collect(enclosing)[0] AS innermost
+            WHERE innermost IS NOT NULL
             WITH
                 src_uid,
-                coalesce(innermost.uid, ref.uid) AS neighbor_id,
-                coalesce(innermost.name, ref.name) AS name,
-                coalesce(innermost.start_row, ref.start_row) AS start_row,
+                innermost.uid AS neighbor_id,
+                innermost.name AS name,
+                innermost.start_row AS start_row,
+                innermost.start_byte AS start_byte,
+                innermost.end_byte AS end_byte,
                 innermost.signature AS signature,
                 innermost.docstring AS docstring,
                 innermost.summary AS summary,
                 f.relative_path AS file_path,
+                f.source_code_key AS source_code_key,
                 p.uid AS project_id,
                 collect(DISTINCT ref.start_row) AS call_lines,
                 innermost
             OPTIONAL MATCH (innermost)-[:HANDLES_API]->(ep:ApiEndpoint)
             <-[:EXPOSES_API]-(:Project {uid: project_id, status: 'ACTIVE'})
-            WHERE innermost IS NOT NULL
             RETURN
                 src_uid,
                 neighbor_id,
                 name,
                 start_row,
+                start_byte,
+                end_byte,
                 signature,
                 docstring,
                 summary,
                 file_path,
+                source_code_key,
                 project_id,
                 call_lines,
                 [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
@@ -1108,10 +1285,13 @@ class GraphService:
                 callee.uid AS neighbor_id,
                 callee.name AS name,
                 callee.start_row AS start_row,
+                callee.start_byte AS start_byte,
+                callee.end_byte AS end_byte,
                 callee.signature AS signature,
                 callee.docstring AS docstring,
                 callee.summary AS summary,
                 f.relative_path AS file_path,
+                f.source_code_key AS source_code_key,
                 p.uid AS project_id,
                 call_lines,
                 [sig IN collect(DISTINCT coalesce(ep.signature, ep.raw)) WHERE sig IS NOT NULL] AS api_endpoints
@@ -1145,6 +1325,9 @@ class GraphService:
                     "project_id": record.get("project_id"),
                     "file_path": record.get("file_path"),
                     "start_row": record.get("start_row"),
+                    "start_byte": record.get("start_byte"),
+                    "end_byte": record.get("end_byte"),
+                    "source_code_key": record.get("source_code_key"),
                     "call_lines": call_lines,
                     "api_endpoints": api_endpoints,
                     "summary": self._compact_summary(
@@ -1199,6 +1382,8 @@ class GraphService:
         edge_call_lines: dict[tuple[str, str], list[int]] = {}
         frontier: list[str] = [root_uid]
         truncated = False
+        depth_truncated = False
+        has_more_ids: set[str] = set()
         collected_count = 0
 
         for _ in range(depth):
@@ -1233,16 +1418,22 @@ class GraphService:
                     break
             frontier = next_frontier
 
-        # Check if deeper nodes were cut off purely by the node cap
-        if frontier and collected_count >= max_nodes and not truncated:
+        # Check if deeper nodes were cut off by either the node cap or the depth limit
+        if frontier:
             more = self._batch_hierarchy_neighbors(
-                frontier_ids=frontier[:10],
+                frontier_ids=frontier[:50],
                 direction=direction,
                 project_ids=project_ids,
                 include_tests=include_tests,
             )
-            if any(n["node_id"] not in visited for neighbors in more.values() for n in neighbors):
-                truncated = True
+            for src_uid, neighbors in more.items():
+                if any(n["node_id"] not in visited for n in neighbors):
+                    has_more_ids.add(src_uid)
+            if has_more_ids:
+                if collected_count >= max_nodes:
+                    truncated = True
+                else:
+                    depth_truncated = True
 
         expanded: set[str] = set()
 
@@ -1260,6 +1451,7 @@ class GraphService:
                     "api_endpoints": meta.get("api_endpoints") or [],
                     "summary": meta.get("summary"),
                     "seen_above": True,
+                    "has_more": False,
                     "children": [],
                 }
             expanded.add(uid)
@@ -1278,6 +1470,7 @@ class GraphService:
                 "api_endpoints": meta.get("api_endpoints") or [],
                 "summary": meta.get("summary"),
                 "seen_above": False,
+                "has_more": (not child_nodes and uid in has_more_ids),
                 "children": child_nodes,
             }
 
@@ -1289,8 +1482,365 @@ class GraphService:
         return {
             "total_nodes": collected_count,
             "truncated": truncated,
+            "depth_truncated": depth_truncated,
             "tree": tree,
+            "_node_meta": node_meta,
         }
+
+    def _attach_hierarchy_code(
+        self,
+        target_node: UASTNodeModel,
+        target_file: FileNodeModel | None,
+        branches: list[dict[str, Any] | None],
+        max_total_chars: int = 16000,
+    ) -> str:
+        """Fetch S3 blobs in one batch and attach ``raw_code`` to key hierarchy nodes.
+
+        Populates ``raw_code`` for the target symbol, depth-1 neighbors, API endpoint
+        handlers, and leaf nodes (nodes without children and not ``seen_above``),
+        stopping once ``max_total_chars`` is reached so responses stay compact.
+        """
+        resolved_target_file = target_file
+        if resolved_target_file is None and target_node.file_node_uid:
+            try:
+                resolved_target_file = self.get_file_node(target_node.file_node_uid)
+            except AppException:
+                resolved_target_file = None
+
+        s3_keys: set[str] = set()
+        if resolved_target_file and resolved_target_file.source_code_key:
+            s3_keys.add(resolved_target_file.source_code_key)
+
+        prioritized_nodes: list[tuple[int, dict[str, Any], dict[str, Any]]] = []
+        for branch in branches:
+            if not branch:
+                continue
+            node_meta: dict[str, dict[str, Any]] = branch.get("_node_meta") or {}
+
+            def _collect(
+                nodes: list[dict[str, Any]],
+                level: int,
+                meta_map: dict[str, dict[str, Any]] = node_meta,
+            ) -> None:
+                for node in nodes:
+                    children = node.get("children") or []
+                    is_seen = bool(node.get("seen_above"))
+                    is_api = bool(node.get("api_endpoints"))
+                    is_leaf = not children and not is_seen
+                    if not is_seen and (level == 1 or is_api or is_leaf):
+                        meta = meta_map.get(node["node_id"])
+                        if meta:
+                            key = meta.get("source_code_key")
+                            if isinstance(key, str) and key:
+                                s3_keys.add(key)
+                            priority = 0 if level == 1 else (1 if is_api else 2)
+                            prioritized_nodes.append((priority, node, meta))
+                    if children:
+                        _collect(children, level + 1, meta_map)
+
+            _collect(branch.get("tree") or [], 1)
+
+        prioritized_nodes.sort(key=lambda item: item[0])
+
+        file_blobs = self._read_s3_files(s3_keys)
+        target_bytes = (
+            file_blobs.get(resolved_target_file.source_code_key)
+            if resolved_target_file and resolved_target_file.source_code_key
+            else None
+        )
+        target_raw_code = self._slice_source_code(target_bytes, target_node.start_byte, target_node.end_byte)
+        used_chars = len(target_raw_code)
+
+        for _, node, meta in prioritized_nodes:
+            if used_chars >= max_total_chars:
+                break
+            key = meta.get("source_code_key")
+            blob = file_blobs.get(key) if isinstance(key, str) else None
+            code = self._slice_source_code(blob, meta.get("start_byte"), meta.get("end_byte"))
+            if code and (used_chars + len(code) <= max_total_chars):
+                node["raw_code"] = code
+                used_chars += len(code)
+
+        return target_raw_code
+
+    def get_unlinked_call_sites(
+        self,
+        symbol_names: list[str],
+        project_ids: list[int],
+        exclude_node_ids: set[str] | None = None,
+        include_tests: bool = False,
+        max_per_symbol: int = 15,
+    ) -> list[dict[str, Any]]:
+        """Find AST ``:Call`` nodes matching ``symbol_names`` that have no outgoing SCIP edge.
+
+        Uses the existing ``Node(name)`` index without mutating or guessing graph edges,
+        giving callers factual AST evidence for dynamic dispatch sites (e.g. untyped
+        receivers like ``user.get_session_auth_hash()``).
+
+        Args:
+            symbol_names (list[str]): Candidate symbol names (typically target or leaf names).
+            project_ids (list[int]): Authorized active project IDs.
+            exclude_node_ids (set[str] | None, optional): Enclosing definition UIDs already
+                present in the call tree to avoid duplicating known callers. Defaults to None.
+            include_tests (bool, optional): Include test files when True. Defaults to False.
+            max_per_symbol (int, optional): Maximum call sites to list per symbol before
+                omitting the list and reporting only the total count. Defaults to 15.
+
+        Returns:
+            list[dict[str, Any]]: Per-symbol unlinked call groups with ``symbol``,
+                ``total_count``, ``omitted``, and ``sites``.
+        """
+        filtered_names = sorted(
+            {
+                name.strip()
+                for name in symbol_names
+                if name and len(name.strip()) > 2 and not (name.startswith("__") and name.endswith("__"))
+            }
+        )
+        if not filtered_names or not project_ids:
+            return []
+
+        excluded = exclude_node_ids or set()
+        cypher = """
+        UNWIND $names AS sym_name
+        MATCH (c:Node:Call {name: sym_name})
+        WHERE NOT (c)-[:REFERENCE_TO]->()
+        MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File {uid: c.file_node_uid})
+        WHERE p.uid > 0 AND p.uid IN $project_ids
+        OPTIONAL MATCH path = (enclosing:Definition)-[:PARENT_OF*0..]->(c)
+        WHERE enclosing.file_node_uid = f.uid
+        WITH sym_name, c, f, p, enclosing,
+             CASE
+                 WHEN enclosing:Function THEN 0
+                 WHEN enclosing:TypeDefinition THEN 1
+                 ELSE 2
+             END AS priority,
+             length(path) AS hop_depth
+        ORDER BY priority ASC, hop_depth ASC
+        WITH sym_name, c, f, p, collect(enclosing)[0] AS innermost
+        RETURN
+            sym_name,
+            c.subject AS subject,
+            c.start_row AS line,
+            f.relative_path AS file_path,
+            p.uid AS project_id,
+            innermost.uid AS enclosing_id,
+            innermost.name AS enclosing_name
+        """
+        rows, cols = db.cypher_query(
+            cypher,
+            {"names": filtered_names, "project_ids": project_ids},
+        )
+
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        seen_keys: set[tuple[str, str, int, str, str]] = set()
+        for row in rows:
+            record = dict(zip(cols, row, strict=True))
+            sym_name = str(record.get("sym_name") or "")
+            file_path = record.get("file_path")
+            if not sym_name or not file_path:
+                continue
+            if not include_tests and self._is_test_path(file_path):
+                continue
+            enclosing_id = record.get("enclosing_id")
+            if enclosing_id and str(enclosing_id) in excluded:
+                continue
+            line = int(record["line"]) if record.get("line") is not None else 0
+            enclosing_name = str(record.get("enclosing_name") or "")
+            subject = str(record.get("subject") or "")
+            dedup_key = (sym_name, str(file_path), line, enclosing_name, subject)
+            if dedup_key in seen_keys:
+                continue
+            seen_keys.add(dedup_key)
+            grouped.setdefault(sym_name, []).append(
+                {
+                    "file_path": str(file_path),
+                    "line": line if line > 0 else None,
+                    "enclosing_name": enclosing_name or None,
+                    "enclosing_id": str(enclosing_id) if enclosing_id else None,
+                    "subject": subject or None,
+                    "project_id": record.get("project_id"),
+                }
+            )
+
+        results: list[dict[str, Any]] = []
+        for sym_name in sorted(grouped):
+            sites = grouped[sym_name]
+            sites.sort(key=lambda s: (s["file_path"], s["line"] or 0, s["enclosing_name"] or ""))
+            total = len(sites)
+            if total > max_per_symbol:
+                results.append(
+                    {
+                        "symbol": sym_name,
+                        "total_count": total,
+                        "omitted": True,
+                        "sites": [],
+                    }
+                )
+            else:
+                results.append(
+                    {
+                        "symbol": sym_name,
+                        "total_count": total,
+                        "omitted": False,
+                        "sites": sites,
+                    }
+                )
+        return results
+
+    def get_module_importers(
+        self,
+        file_paths: list[str],
+        symbol_names: list[str],
+        project_ids: list[int],
+        exclude_file_paths: set[str] | None = None,
+        include_tests: bool = False,
+        limit: int = 30,
+    ) -> list[dict[str, Any]]:
+        """Find files that import modules or symbols related to the hierarchy but are not in the call tree.
+
+        Reads persisted ``:Import`` AST nodes directly to surface dynamic-loading trails
+        (such as ``from django.core import signing``) without creating speculative call edges.
+
+        Args:
+            file_paths (list[str]): Relative file paths of target and leaf/key hierarchy nodes.
+            symbol_names (list[str]): Non-trivial symbol names to match in ``imported_names``.
+            project_ids (list[int]): Authorized active project IDs.
+            exclude_file_paths (set[str] | None, optional): File paths already represented in
+                the call tree. Defaults to None.
+            include_tests (bool, optional): Include test files when True. Defaults to False.
+            limit (int, optional): Maximum number of importing files to return. Defaults to 30.
+
+        Returns:
+            list[dict[str, Any]]: Importing files with ``file_path``, ``project_id``, and
+                ``imports`` (formatted import strings).
+        """
+        if not project_ids or (not file_paths and not symbol_names):
+            return []
+
+        dotted_tails: set[str] = set()
+        slash_tails: set[str] = set()
+        parent_leaf_pairs: list[dict[str, str]] = []
+        seen_pairs: set[tuple[str, str]] = set()
+        generic_stems = {
+            "__init__",
+            "index",
+            "base",
+            "utils",
+            "common",
+            "models",
+            "views",
+            "forms",
+            "admin",
+            "urls",
+            "types",
+            "constants",
+            "exceptions",
+            "helpers",
+        }
+
+        for raw_path in file_paths:
+            if not raw_path:
+                continue
+            normalized = raw_path.replace("\\", "/").lstrip("/")
+            for ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
+                if normalized.endswith(ext):
+                    normalized = normalized[: -len(ext)]
+                    break
+            parts = [part for part in normalized.split("/") if part]
+            if parts and parts[-1] in ("__init__", "index"):
+                parts = parts[:-1]
+            if len(parts) < 2:
+                continue
+            leaf = parts[-1]
+            parent = parts[-2]
+            if leaf in generic_stems:
+                continue
+            dotted_tails.add(f"{parent}.{leaf}")
+            slash_tails.add(f"{parent}/{leaf}")
+            pair = (parent, leaf)
+            if pair not in seen_pairs:
+                seen_pairs.add(pair)
+                parent_leaf_pairs.append({"parent": parent, "leaf": leaf})
+
+        clean_symbols = sorted(
+            {name.strip() for name in symbol_names if name and len(name.strip()) >= 5 and not name.startswith("_")}
+        )
+        if not dotted_tails and not parent_leaf_pairs and not clean_symbols:
+            return []
+
+        excluded_files = exclude_file_paths or set()
+        cypher = """
+        MATCH (p:Project {status: 'ACTIVE'})-[:INCLUDES]->(f:File)-[:DECLARE]->(imp:Node:Import)
+        WHERE p.uid > 0 AND p.uid IN $project_ids
+          AND NOT f.relative_path IN $exclude_files
+          AND (
+              (imp.module_path IS NOT NULL AND (
+                  ANY(dt IN $dotted_tails WHERE imp.module_path = dt OR imp.module_path ENDS WITH ('.' + dt))
+                  OR ANY(st IN $slash_tails WHERE imp.module_path = st OR imp.module_path ENDS WITH ('/' + st))
+              ))
+              OR (imp.imported_names IS NOT NULL AND (
+                  ANY(pl IN $parent_leaf_pairs WHERE
+                      pl.leaf IN imp.imported_names
+                      AND (
+                          imp.module_path = pl.parent
+                          OR imp.module_path ENDS WITH ('.' + pl.parent)
+                          OR imp.module_path = '.'
+                      )
+                  )
+                  OR ANY(sym IN $symbols WHERE sym IN imp.imported_names)
+              ))
+          )
+        RETURN
+            f.relative_path AS file_path,
+            p.uid AS project_id,
+            imp.module_path AS module_path,
+            imp.imported_names AS imported_names
+        """
+        rows, cols = db.cypher_query(
+            cypher,
+            {
+                "project_ids": project_ids,
+                "exclude_files": list(excluded_files),
+                "dotted_tails": list(dotted_tails),
+                "slash_tails": list(slash_tails),
+                "parent_leaf_pairs": parent_leaf_pairs,
+                "symbols": clean_symbols,
+            },
+        )
+
+        by_file: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            record = dict(zip(cols, row, strict=True))
+            file_path = record.get("file_path")
+            if not file_path:
+                continue
+            file_path_str = str(file_path)
+            if not include_tests and self._is_test_path(file_path_str):
+                continue
+            mod_path = str(record.get("module_path") or "")
+            imp_names = [str(n) for n in (record.get("imported_names") or []) if n]
+            if mod_path and imp_names:
+                imp_label = f"from {mod_path} import {', '.join(imp_names)}"
+            elif mod_path:
+                imp_label = f"import {mod_path}"
+            else:
+                imp_label = ", ".join(imp_names)
+            if not imp_label:
+                continue
+            entry = by_file.setdefault(
+                file_path_str,
+                {
+                    "file_path": file_path_str,
+                    "project_id": record.get("project_id"),
+                    "imports": [],
+                },
+            )
+            if imp_label not in entry["imports"]:
+                entry["imports"].append(imp_label)
+
+        importers = sorted(by_file.values(), key=lambda item: item["file_path"])
+        return importers[:limit]
 
     def get_call_hierarchy(
         self,
@@ -1298,14 +1848,18 @@ class GraphService:
         project_ids: list[int],
         direction: str = "both",
         depth: int = 3,
-        max_nodes: int = 30,
+        max_nodes: int = 100,
         include_tests: bool = False,
+        include_code: bool = False,
+        target_file: FileNodeModel | None = None,
     ) -> dict[str, Any]:
         """Build a compact multi-level call hierarchy around a target node.
 
         Traverses incoming callers and/or outgoing callees up to ``depth`` levels
-        using BFS with cycle and diamond deduplication. Returns lightweight metadata
-        only (no raw source code, zero S3 reads).
+        using BFS with cycle and diamond deduplication. By default returns lightweight
+        metadata only (no raw source code, zero S3 reads); when ``include_code=True``,
+        fetches S3 files in a single batch and attaches ``raw_code`` for the target,
+        depth-1 neighbors, API handlers, and leaf nodes.
 
         Args:
             target_node (UASTNodeModel): Target symbol node.
@@ -1313,13 +1867,17 @@ class GraphService:
             direction (str, optional): ``"both"``, ``"incoming"``, or ``"outgoing"``.
                 Defaults to ``"both"``.
             depth (int, optional): Maximum call levels to traverse. Defaults to 3.
-            max_nodes (int, optional): Maximum unique nodes per direction. Defaults to 30.
+            max_nodes (int, optional): Maximum unique nodes per direction. Defaults to 100.
             include_tests (bool, optional): Include nodes from test files when True.
                 Defaults to False.
+            include_code (bool, optional): Include raw source code for target, depth-1
+                neighbors, API handlers, and leaf nodes. Defaults to False.
+            target_file (FileNodeModel | None, optional): Pre-resolved target file node.
+                Defaults to None.
 
         Returns:
             dict[str, Any]: Dictionary containing ``incoming`` and/or ``outgoing``
-                hierarchy branches and ``target_summary``.
+                hierarchy branches, ``target_summary``, and optional ``target_raw_code``.
         """
         if not project_ids or self.get_node_project_id(target_node.uid) not in project_ids:
             raise AppException(ErrorCode.RESOURCE_NOT_FOUND)
@@ -1332,8 +1890,11 @@ class GraphService:
         result: dict[str, Any] = {
             "target_summary": target_summary,
             "target_api_endpoints": target_api_endpoints,
+            "target_raw_code": None,
             "incoming": None,
             "outgoing": None,
+            "unlinked_calls": [],
+            "module_importers": [],
         }
         if direction in ("both", "incoming"):
             result["incoming"] = self._build_hierarchy_branch(
@@ -1353,6 +1914,71 @@ class GraphService:
                 max_nodes=max_nodes,
                 include_tests=include_tests,
             )
+        if include_code:
+            result["target_raw_code"] = (
+                self._attach_hierarchy_code(
+                    target_node=target_node,
+                    target_file=target_file,
+                    branches=[result["incoming"], result["outgoing"]],
+                )
+                or None
+            )
+
+        incoming_branch = result["incoming"]
+        if isinstance(incoming_branch, dict):
+            leaf_names: list[str] = []
+            leaf_files: list[str] = []
+            tree_node_ids: set[str] = {target_node.uid}
+            tree_file_paths: set[str] = set()
+            if target_file and target_file.relative_path:
+                tree_file_paths.add(target_file.relative_path)
+                leaf_files.append(target_file.relative_path)
+
+            def _gather_incoming_leaves(nodes: list[dict[str, Any]], level: int) -> None:
+                for node in nodes:
+                    nid = node.get("node_id")
+                    if nid:
+                        tree_node_ids.add(str(nid))
+                    fpath = node.get("file_path")
+                    if fpath:
+                        tree_file_paths.add(str(fpath))
+                    children = node.get("children") or []
+                    is_seen = bool(node.get("seen_above"))
+                    has_more = bool(node.get("has_more"))
+                    if level == 1 and fpath:
+                        leaf_files.append(str(fpath))
+                    if not children and not is_seen and not has_more:
+                        if node.get("name"):
+                            leaf_names.append(str(node["name"]))
+                        if fpath:
+                            leaf_files.append(str(fpath))
+                    if children:
+                        _gather_incoming_leaves(children, level + 1)
+
+            incoming_tree = incoming_branch.get("tree") or []
+            if incoming_tree:
+                _gather_incoming_leaves(incoming_tree, 1)
+            elif target_node.name:
+                leaf_names.append(target_node.name)
+
+            result["unlinked_calls"] = self.get_unlinked_call_sites(
+                symbol_names=leaf_names,
+                project_ids=project_ids,
+                exclude_node_ids=tree_node_ids,
+                include_tests=include_tests,
+            )
+            result["module_importers"] = self.get_module_importers(
+                file_paths=leaf_files,
+                symbol_names=leaf_names,
+                project_ids=project_ids,
+                exclude_file_paths=tree_file_paths,
+                include_tests=include_tests,
+            )
+
+        for branch_key in ("incoming", "outgoing"):
+            branch = result[branch_key]
+            if isinstance(branch, dict):
+                branch.pop("_node_meta", None)
         return result
 
     def get_unused_nodes_in_project(self, project_id: int) -> list[dict]:

@@ -177,7 +177,73 @@ def _format_one_level_graph(
         lines.append(f"{idx}. {name}{item_loc_part}{item_meta_part}{summary_part}")
         _append_code_block(lines, raw_code)
 
+    _append_unlinked_calls(lines, data.get("unlinked_calls"), target_repo_id=target_repo_id)
+    _append_module_importers(lines, data.get("module_importers"), target_repo_id=target_repo_id)
+
     return "\n".join(lines)
+
+
+def _append_unlinked_calls(
+    lines: list[str],
+    unlinked_calls: Any,
+    *,
+    target_repo_id: Any,
+) -> None:
+    """Append compact AST unlinked call-site evidence when present."""
+    if not isinstance(unlinked_calls, list) or not unlinked_calls:
+        return
+    lines.append("Unlinked call sites matching symbol names (no SCIP edge):")
+    for group in unlinked_calls:
+        if not isinstance(group, dict):
+            continue
+        sym = group.get("symbol") or "<unknown>"
+        total_count = int(group.get("total_count") or 0)
+        if group.get("omitted"):
+            lines.append(f"- {sym}: {total_count} unlinked call sites (omitted; name is too common)")
+            continue
+        sites = group.get("sites")
+        if not isinstance(sites, list) or not sites:
+            continue
+        lines.append(f"- {sym} ({total_count}):")
+        for site in sites:
+            if not isinstance(site, dict):
+                continue
+            loc = _format_loc(site.get("file_path"), site.get("line"), None)
+            enclosing = site.get("enclosing_name")
+            subject = site.get("subject")
+            call_expr = f"{subject}.{sym}()" if subject else f"{sym}()"
+            parts: list[str] = [loc] if loc else []
+            if enclosing:
+                parts.append(f"in {enclosing}")
+            parts.append(f"`{call_expr}`")
+            repo_id = site.get("repository_id")
+            if repo_id is not None and repo_id != target_repo_id:
+                parts.append(f"[repo={repo_id}]")
+            lines.append(f"  - {' '.join(parts)}")
+
+
+def _append_module_importers(
+    lines: list[str],
+    module_importers: Any,
+    *,
+    target_repo_id: Any,
+) -> None:
+    """Append compact file-level import trails for modules outside the call tree."""
+    if not isinstance(module_importers, list) or not module_importers:
+        return
+    lines.append("Other files importing these modules (not in call tree):")
+    for item in module_importers:
+        if not isinstance(item, dict):
+            continue
+        fpath = item.get("file_path")
+        if not fpath:
+            continue
+        imports = item.get("imports")
+        imp_text = "; ".join(str(imp) for imp in imports) if isinstance(imports, list) and imports else ""
+        repo_id = item.get("repository_id")
+        repo_part = f" [repo={repo_id}]" if (repo_id is not None and repo_id != target_repo_id) else ""
+        suffix = f" — {imp_text}" if imp_text else ""
+        lines.append(f"- {fpath}{repo_part}{suffix}")
 
 
 def format_callers_response(data: Any) -> str:
@@ -250,14 +316,19 @@ def _append_hierarchy_nodes(
         seen_above = bool(node.get("seen_above"))
         if seen_above:
             meta.append("seen_above")
-        elif node.get("node_id"):
-            meta.append(f"node_id={node['node_id']}")
+        else:
+            if node.get("has_more"):
+                meta.append("has_more")
+            if node.get("node_id"):
+                meta.append(f"node_id={node['node_id']}")
 
         loc_part = f" ({file_loc})" if file_loc else ""
         meta_part = f" [{', '.join(meta)}]" if meta else ""
-        summary = None if seen_above else _clean_summary(node.get("summary"))
+        raw_code = str(node.get("raw_code") or "") if not seen_above else ""
+        summary = None if (seen_above or raw_code) else _clean_summary(node.get("summary"))
         summary_part = f" — {summary}" if summary else ""
         lines.append(f"{prefix}{name}{loc_part}{meta_part}{summary_part}")
+        _append_code_block(lines, raw_code)
 
         children = node.get("children")
         if isinstance(children, list) and children:
@@ -298,22 +369,32 @@ def format_call_hierarchy_response(data: Any) -> str:
 
     loc_part = f" ({target_file})" if target_file else ""
     meta_part = f" [{', '.join(meta)}]" if meta else ""
-    summary = _clean_summary(target.get("summary"))
+    target_raw_code = str(target.get("raw_code") or "")
+    summary = None if target_raw_code else _clean_summary(target.get("summary"))
     summary_part = f" — {summary}" if summary else ""
     lines: list[str] = [f"Target: {target_name}{loc_part}{meta_part}{summary_part}"]
+    _append_code_block(lines, target_raw_code)
 
     for key, label in (("incoming", "Incoming callers"), ("outgoing", "Outgoing callees")):
         branch = data.get(key)
         if not isinstance(branch, dict):
             continue
         total_nodes = branch.get("total_nodes", 0)
-        truncated = " (truncated)" if branch.get("truncated") else ""
-        lines.append(f"{label} ({total_nodes}){truncated}:")
+        flags: list[str] = []
+        if branch.get("truncated"):
+            flags.append("truncated")
+        if branch.get("depth_truncated"):
+            flags.append("depth limit reached")
+        flag_part = f" ({', '.join(flags)})" if flags else ""
+        lines.append(f"{label} ({total_nodes}){flag_part}:")
         tree = branch.get("tree")
         if isinstance(tree, list) and tree:
             _append_hierarchy_nodes(lines, tree, target_repo_id=target_repo_id, indent=0)
         else:
             lines.append("  (none)")
+
+    _append_unlinked_calls(lines, data.get("unlinked_calls"), target_repo_id=target_repo_id)
+    _append_module_importers(lines, data.get("module_importers"), target_repo_id=target_repo_id)
 
     return "\n".join(lines)
 

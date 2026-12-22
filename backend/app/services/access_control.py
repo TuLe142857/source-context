@@ -79,6 +79,44 @@ async def get_accessible_workspace_ids(db: AsyncSession, user: User) -> list[int
     return list((await db.scalars(stmt)).all())
 
 
+async def resolve_default_workspace_id(
+    db: AsyncSession,
+    user: User,
+    workspace_id: int | None,
+) -> int:
+    """Resolve an optional workspace ID, auto-selecting when only one workspace is accessible.
+
+    Args:
+        db (AsyncSession): Async database session.
+        user (User): Authenticated user or agent.
+        workspace_id (int | None): Explicit workspace ID, or None to auto-resolve.
+
+    Returns:
+        int: Resolved workspace ID.
+
+    Raises:
+        AppException: 404 if the user has no accessible workspace, or 400 if multiple
+            workspaces are accessible and ``workspace_id`` was omitted.
+    """
+    if workspace_id is not None:
+        return workspace_id
+
+    accessible = sorted(await get_accessible_workspace_ids(db, user))
+    if len(accessible) == 1:
+        return accessible[0]
+    if not accessible:
+        raise AppException(
+            error_code=ErrorCode.RESOURCE_NOT_FOUND,
+            message="No accessible workspace found.",
+        )
+    raise AppException(
+        error_code=ErrorCode.BAD_REQUEST,
+        message=(
+            f"Multiple workspaces are accessible ({accessible}). Provide 'workspace_id' or call list_resources first."
+        ),
+    )
+
+
 async def assert_repository_access(
     db: AsyncSession,
     user: User,
