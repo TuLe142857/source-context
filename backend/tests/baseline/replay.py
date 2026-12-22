@@ -32,6 +32,7 @@ from app.engine.scip.reader.index_reader import read_index
 from app.enums import IndexingJobStatus
 from app.indexing import pipeline, stages
 from app.indexing.publish import Publication
+from app.infra.neo4j import neo4j_driver
 from app.infra.postgres import database
 from app.infra.qdrant import QdrantVectorStore
 from app.model import IndexingJob, Project, Repository, User, Workspace
@@ -442,6 +443,7 @@ async def _pipeline(root: Path, scale: int) -> None:
                     "RETURN count(a)"
                 )[0] == [[0]]
     if scale == 1:
+        _verify_reference_writes()
         await verify_scope(store)
         await _verify_large_file(root, store)
         await _verify_api_storage(root, store)
@@ -462,6 +464,48 @@ async def _pipeline(root: Path, scale: int) -> None:
     await session.close()
     await database.engine.dispose()
     store.client.close()
+
+
+def _verify_reference_writes() -> None:
+    """Check graph isolation and catch plans that enumerate every pair of project files."""
+    file_count = 64
+    with neo4j_driver.session() as session, session.begin_transaction() as tx:
+        tx.run(
+            """
+            CREATE (p:Project {uid: -101, status: 'BUILDING'}),
+                   (:Project {uid: -102, status: 'BUILDING'})-[:INCLUDES]->(:File {uid: 'other'}),
+                   (:Node {uid: 'foreign', file_node_uid: 'other'}),
+                   (:Node {uid: 'caller', file_node_uid: 'f1'}),
+                   (:Node {uid: 'local', file_node_uid: 'f1'}),
+                   (:Node {uid: 'remote', file_node_uid: 'f2'})
+            WITH p UNWIND range(1, $count) AS i
+            CREATE (p)-[:INCLUDES]->(:File {uid: 'f' + toString(i)})
+            """,
+            count=file_count,
+        ).consume()
+        edges = [["caller", "local"], ["caller", "remote"]]
+        result = tx.run("PROFILE " + build._MERGE_REFERENCES, root_uid=-101, edges=edges)
+        assert result.values() == [[2]]
+        summary = result.consume()
+        assert summary.counters.relationships_created == 2
+        assert summary.profile is not None
+        operators = [summary.profile]
+        while operators:
+            operator = operators.pop()
+            assert operator["rows"] < file_count**2, (operator["operatorType"], operator["rows"])
+            operators.extend(operator.get("children", []))
+
+        retry = tx.run(build._MERGE_REFERENCES, root_uid=-101, edges=edges)
+        assert retry.values() == [[2]]
+        assert retry.consume().counters.relationships_created == 0
+        invalid = [["foreign", "local"], ["caller", "foreign"], ["caller", "missing"]]
+        assert tx.run(build._MERGE_REFERENCES, root_uid=-101, edges=invalid).values() == [[0]]
+        for status in ("ACTIVE", "FAILED", "RETIRED"):
+            tx.run("MATCH (p:Project {uid: -101}) SET p.status = $status", status=status).consume()
+            assert tx.run(build._MERGE_REFERENCES, root_uid=-101, edges=edges).values() == [[0]]
+        tx.run("MATCH (p:Project {uid: -101}) SET p.uid = 101, p.status = 'BUILDING'").consume()
+        assert tx.run(build._MERGE_REFERENCES, root_uid=101, edges=edges).values() == [[0]]
+        tx.rollback()
 
 
 async def _verify_large_file(root: Path, store: QdrantVectorStore) -> None:

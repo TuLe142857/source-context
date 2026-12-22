@@ -2,11 +2,12 @@
 ARG PY_VERSION="3.15"
 FROM python:${PY_VERSION}-slim
 
-# Install Node.js 22
+# Install Node.js 22 and Git (used by scip-python to resolve HEAD commit when pyproject.toml has no static version)
 RUN apt-get update && apt-get install -y \
     curl \
     ca-certificates \
     gnupg \
+    git \
  && mkdir -p /etc/apt/keyrings \
  && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
     | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
@@ -14,6 +15,7 @@ RUN apt-get update && apt-get install -y \
     > /etc/apt/sources.list.d/nodesource.list \
  && apt-get update \
  && apt-get install -y nodejs \
+ && git config --system --add safe.directory '*' \
  && rm -rf /var/lib/apt/lists/*
 
 # Install SCIP Python CLI

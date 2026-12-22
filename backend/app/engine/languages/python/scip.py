@@ -10,5 +10,6 @@ PYTHON_SCIP = SCIPSandbox(
         "sandbox/python313:latest",
         "sandbox/python314:latest",
     ),
-    command_builder=lambda project_path, output_path: f"scip-python index --output {output_path}",
+    # Default `--project-version` to "" so scip-python falls back to "." instead of crashing on undefined.
+    command_builder=lambda project_path, output_path: f'scip-python index --project-version "" --output {output_path}',
 )
