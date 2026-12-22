@@ -19,7 +19,6 @@ from app.services.access_control import (
     assert_node_access,
     assert_project_access,
     resolve_accessible_project_ids,
-    resolve_default_workspace_id,
     resolve_workspace_project_ids,
     resolve_workspace_project_repo_map,
 )
@@ -91,34 +90,6 @@ class CallerItem(BaseModel):
     raw_code: str | None = None
 
 
-class UnlinkedCallSite(BaseModel):
-    """Factual AST ``:Call`` site matching a symbol name with no outgoing SCIP edge."""
-
-    file_path: str
-    line: int | None = None
-    enclosing_name: str | None = None
-    enclosing_id: str | None = None
-    subject: str | None = None
-    repository_id: int | None = None
-
-
-class UnlinkedCallGroup(BaseModel):
-    """Unlinked AST call sites grouped by callee symbol name."""
-
-    symbol: str
-    total_count: int
-    omitted: bool = False
-    sites: list[UnlinkedCallSite] = Field(default_factory=list)
-
-
-class ModuleImporter(BaseModel):
-    """File importing a module/symbol related to the call hierarchy but outside the call tree."""
-
-    file_path: str
-    repository_id: int | None = None
-    imports: list[str] = Field(default_factory=list)
-
-
 class GetCallersResponse(BaseModel):
     """Response payload for the 1-level ``get_callers`` endpoint."""
 
@@ -126,15 +97,11 @@ class GetCallersResponse(BaseModel):
     target: SymbolCodeInfo
     total_callers: int = 0
     callers: list[CallerItem] = Field(default_factory=list)
-    unlinked_calls: list[UnlinkedCallGroup] | None = None
-    module_importers: list[ModuleImporter] | None = None
 
 
 class CalleeItem(BaseModel):
-    """Direct (1-level) callee of a target symbol with capped raw source code.
+    """Direct (1-level) callee of a target symbol with its raw source code.
 
-    Includes ``raw_code`` while within the response character budget, falling back
-    to ``summary`` (summary/docstring/signature) for remaining callees.
     ``repository_id`` is populated only when it differs from ``target.repository_id``.
     """
 
@@ -147,8 +114,7 @@ class CalleeItem(BaseModel):
     call_lines: list[int] | None = None
     callee_count: int = 0
     api_endpoints: list[str] | None = None
-    summary: str | None = None
-    raw_code: str | None = None
+    raw_code: str = ""
 
 
 class GetCalleesResponse(BaseModel):
@@ -158,7 +124,6 @@ class GetCalleesResponse(BaseModel):
     target: SymbolCodeInfo
     total_callees: int = 0
     callees: list[CalleeItem] = Field(default_factory=list)
-    unlinked_calls: list[UnlinkedCallGroup] | None = None
 
 
 class HierarchyTargetInfo(BaseModel):
@@ -170,7 +135,6 @@ class HierarchyTargetInfo(BaseModel):
     file: str | None = None
     api_endpoints: list[str] | None = None
     summary: str | None = None
-    raw_code: str | None = None
 
 
 class HierarchyNode(BaseModel):
@@ -183,9 +147,7 @@ class HierarchyNode(BaseModel):
     call_lines: list[int] | None = None
     api_endpoints: list[str] | None = None
     summary: str | None = None
-    raw_code: str | None = None
     seen_above: bool | None = None
-    has_more: bool | None = None
     children: list["HierarchyNode"] | None = None
 
 
@@ -194,7 +156,6 @@ class HierarchyBranch(BaseModel):
 
     total_nodes: int = 0
     truncated: bool = False
-    depth_truncated: bool = False
     tree: list[HierarchyNode] = Field(default_factory=list)
 
 
@@ -207,8 +168,6 @@ class GetCallHierarchyResponse(BaseModel):
     target: HierarchyTargetInfo
     incoming: HierarchyBranch | None = None
     outgoing: HierarchyBranch | None = None
-    unlinked_calls: list[UnlinkedCallGroup] | None = None
-    module_importers: list[ModuleImporter] | None = None
 
 
 def _format_file_loc(file_path: str | None, start_row: int | None) -> str | None:
@@ -264,64 +223,9 @@ def _to_hierarchy_node(
         call_lines=raw.get("call_lines") or None,
         api_endpoints=api_endpoints,
         summary=raw.get("summary"),
-        raw_code=raw.get("raw_code") or None,
         seen_above=True if raw.get("seen_above") else None,
-        has_more=True if raw.get("has_more") else None,
         children=children or None,
     )
-
-
-def _to_unlinked_call_groups(
-    raw_groups: list[dict[str, Any]],
-    project_to_repo: dict[int, int],
-    target_repo_id: int | None,
-) -> list[UnlinkedCallGroup] | None:
-    """Convert raw unlinked AST call groups into response models."""
-    groups: list[UnlinkedCallGroup] = []
-    for raw_group in raw_groups:
-        sites: list[UnlinkedCallSite] = []
-        for raw_site in raw_group.get("sites") or []:
-            pid = raw_site.get("project_id")
-            repo_id = project_to_repo.get(int(pid)) if pid is not None else None
-            sites.append(
-                UnlinkedCallSite(
-                    file_path=str(raw_site["file_path"]),
-                    line=raw_site.get("line"),
-                    enclosing_name=raw_site.get("enclosing_name"),
-                    enclosing_id=raw_site.get("enclosing_id"),
-                    subject=raw_site.get("subject"),
-                    repository_id=(repo_id if repo_id != target_repo_id else None),
-                )
-            )
-        groups.append(
-            UnlinkedCallGroup(
-                symbol=str(raw_group["symbol"]),
-                total_count=int(raw_group.get("total_count", len(sites))),
-                omitted=bool(raw_group.get("omitted", False)),
-                sites=sites,
-            )
-        )
-    return groups or None
-
-
-def _to_module_importers(
-    raw_importers: list[dict[str, Any]],
-    project_to_repo: dict[int, int],
-    target_repo_id: int | None,
-) -> list[ModuleImporter] | None:
-    """Convert raw module importer records into response models."""
-    importers: list[ModuleImporter] = []
-    for raw in raw_importers:
-        pid = raw.get("project_id")
-        repo_id = project_to_repo.get(int(pid)) if pid is not None else None
-        importers.append(
-            ModuleImporter(
-                file_path=str(raw["file_path"]),
-                repository_id=(repo_id if repo_id != target_repo_id else None),
-                imports=[str(imp) for imp in (raw.get("imports") or [])],
-            )
-        )
-    return importers or None
 
 
 async def _resolve_target_symbol(
@@ -365,12 +269,6 @@ async def _resolve_target_symbol(
     )
     if defs:
         return defs[0][0], defs[0][1]
-
-    if file:
-        raise AppException(
-            ErrorCode.RESOURCE_NOT_FOUND,
-            message=f"Symbol '{symbol}' could not be resolved in file '{file}'.",
-        )
 
     # A point can already be positive while its graph is still being published.
     try:
@@ -728,10 +626,10 @@ async def get_symbol_callers(
     code_retriever: CodeRetrieverDep,
     db: DBSession,
     user: CurrentAgent,
-    workspace_id: int | None = Query(
-        default=None,
+    workspace_id: int = Query(
+        ...,
         ge=1,
-        description="Workspace ID to scope caller lookup (optional when only one workspace is accessible).",
+        description="Workspace ID to scope caller lookup (required).",
     ),
     symbol: str | None = None,
     node_id: str | None = None,
@@ -754,7 +652,7 @@ async def get_symbol_callers(
         code_retriever (CodeRetrieverDep): Code retriever dependency.
         db (DBSession): Database session.
         user (CurrentAgent): Current authenticated agent.
-        workspace_id (int | None, optional): Workspace ID to verify access and restrict scope.
+        workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
         symbol (str | None, optional): Symbol name. Defaults to None.
         node_id (str | None, optional): Direct node UID. Defaults to None.
         file (str | None, optional): File path or name filter. Defaults to None.
@@ -764,18 +662,17 @@ async def get_symbol_callers(
     Returns:
         APIResponse: Target symbol with raw code and its 1-level callers within the workspace.
     """
-    resolved_workspace_id = await resolve_default_workspace_id(db=db, user=user, workspace_id=workspace_id)
     project_to_repo = await resolve_workspace_project_repo_map(
         db=db,
         user=user,
-        workspace_id=resolved_workspace_id,
+        workspace_id=workspace_id,
     )
     workspace_project_ids = list(project_to_repo.keys())
     if repository_id is not None or project_id is not None:
         target_project_ids = await resolve_workspace_project_ids(
             db=db,
             user=user,
-            workspace_id=resolved_workspace_id,
+            workspace_id=workspace_id,
             repository_id=repository_id,
             project_id=project_id,
         )
@@ -789,7 +686,7 @@ async def get_symbol_callers(
         node_id=node_id,
         file=file,
         project_ids=target_project_ids,
-        workspace_id=resolved_workspace_id,
+        workspace_id=workspace_id,
         graph_service=graph_service,
         code_retriever=code_retriever,
     )
@@ -833,39 +730,11 @@ async def get_symbol_callers(
                 raw_code=c.get("raw_code"),
             )
         )
-    unlinked_groups = (
-        graph_service.get_unlinked_call_sites(
-            symbol_names=[target_node.name],
-            project_ids=workspace_project_ids,
-            exclude_node_ids={target_node.uid, *(c.node_id for c in caller_items)},
-            include_tests=include_tests,
-        )
-        if target_node.name
-        else []
-    )
-    target_paths = [file_node.relative_path] if (file_node and file_node.relative_path) else []
-    known_paths = {
-        *(target_paths),
-        *(c.file_path for c in caller_items if c.file_path),
-    }
-    module_importers = (
-        graph_service.get_module_importers(
-            file_paths=target_paths,
-            symbol_names=[target_node.name] if target_node.name else [],
-            project_ids=workspace_project_ids,
-            exclude_file_paths=known_paths,
-            include_tests=include_tests,
-        )
-        if target_paths
-        else []
-    )
     payload = GetCallersResponse(
-        workspace_id=resolved_workspace_id,
+        workspace_id=workspace_id,
         target=target_info,
         total_callers=len(caller_items),
         callers=caller_items,
-        unlinked_calls=_to_unlinked_call_groups(unlinked_groups, project_to_repo, target_repo_id),
-        module_importers=_to_module_importers(module_importers, project_to_repo, target_repo_id),
     )
     return APIResponse.ok(payload.model_dump(exclude_none=True))
 
@@ -885,20 +754,16 @@ async def get_symbol_callees(
     code_retriever: CodeRetrieverDep,
     db: DBSession,
     user: CurrentAgent,
-    workspace_id: int | None = Query(
-        default=None,
+    workspace_id: int = Query(
+        ...,
         ge=1,
-        description="Workspace ID to scope callee lookup (optional when only one workspace is accessible).",
+        description="Workspace ID to scope callee lookup (required).",
     ),
     symbol: str | None = None,
     node_id: str | None = None,
     file: str | None = None,
     repository_id: int | None = None,
     project_id: int | None = None,
-    include_tests: bool = Query(
-        default=False,
-        description="Include callees from test files when True (default False).",
-    ),
     include_target_code: bool = Query(
         default=True,
         description="Include target symbol raw source code (set False if already known).",
@@ -911,7 +776,7 @@ async def get_symbol_callees(
         code_retriever (CodeRetrieverDep): Code retriever dependency.
         db (DBSession): Database session.
         user (CurrentAgent): Current authenticated agent.
-        workspace_id (int | None, optional): Workspace ID to verify access and restrict scope.
+        workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
         symbol (str | None, optional): Symbol name. Defaults to None.
         node_id (str | None, optional): Direct node UID. Defaults to None.
         file (str | None, optional): File path or name filter. Defaults to None.
@@ -921,18 +786,17 @@ async def get_symbol_callees(
     Returns:
         APIResponse: Target symbol with raw code and its 1-level callees within the workspace.
     """
-    resolved_workspace_id = await resolve_default_workspace_id(db=db, user=user, workspace_id=workspace_id)
     project_to_repo = await resolve_workspace_project_repo_map(
         db=db,
         user=user,
-        workspace_id=resolved_workspace_id,
+        workspace_id=workspace_id,
     )
     workspace_project_ids = list(project_to_repo.keys())
     if repository_id is not None or project_id is not None:
         target_project_ids = await resolve_workspace_project_ids(
             db=db,
             user=user,
-            workspace_id=resolved_workspace_id,
+            workspace_id=workspace_id,
             repository_id=repository_id,
             project_id=project_id,
         )
@@ -946,7 +810,7 @@ async def get_symbol_callees(
         node_id=node_id,
         file=file,
         project_ids=target_project_ids,
-        workspace_id=resolved_workspace_id,
+        workspace_id=workspace_id,
         graph_service=graph_service,
         code_retriever=code_retriever,
     )
@@ -956,7 +820,6 @@ async def get_symbol_callees(
         target_node=target_node,
         target_file=file_node,
         project_ids=workspace_project_ids,
-        include_tests=include_tests,
         include_target_code=include_target_code,
     )
 
@@ -986,21 +849,14 @@ async def get_symbol_callees(
                 call_lines=c.get("call_lines") or None,
                 callee_count=c.get("callee_count", 0),
                 api_endpoints=c.get("api_endpoints") or None,
-                summary=c.get("summary"),
-                raw_code=c.get("raw_code"),
+                raw_code=c.get("raw_code", ""),
             )
         )
-    unlinked_groups = graph_service.get_unlinked_outgoing_calls(
-        target_node=target_node,
-        target_file=file_node,
-        project_ids=workspace_project_ids,
-    )
     payload = GetCalleesResponse(
-        workspace_id=resolved_workspace_id,
+        workspace_id=workspace_id,
         target=target_info,
         total_callees=len(callee_items),
         callees=callee_items,
-        unlinked_calls=_to_unlinked_call_groups(unlinked_groups, project_to_repo, target_repo_id),
     )
     return APIResponse.ok(payload.model_dump(exclude_none=True))
 
@@ -1020,10 +876,10 @@ async def get_symbol_call_hierarchy(
     code_retriever: CodeRetrieverDep,
     db: DBSession,
     user: CurrentAgent,
-    workspace_id: int | None = Query(
-        default=None,
+    workspace_id: int = Query(
+        ...,
         ge=1,
-        description="Workspace ID to scope call hierarchy traversal (optional when only one workspace is accessible).",
+        description="Workspace ID to scope call hierarchy traversal (required).",
     ),
     symbol: str | None = None,
     node_id: str | None = None,
@@ -1037,25 +893,18 @@ async def get_symbol_call_hierarchy(
     depth: int = Query(
         3,
         ge=1,
-        le=10,
-        description="Maximum call levels to traverse per direction (default 3, max 10).",
+        le=5,
+        description="Maximum call levels to traverse per direction (default 3, max 5).",
     ),
     max_nodes: int = Query(
-        100,
+        30,
         ge=1,
-        le=300,
-        description="Maximum unique nodes collected per direction (default 100, max 300).",
+        le=100,
+        description="Maximum unique nodes collected per direction (default 30, max 100).",
     ),
     include_tests: bool = Query(
         default=False,
         description="Include test files in call hierarchy when True (default False).",
-    ),
-    include_code: bool = Query(
-        default=False,
-        description=(
-            "Include raw source code for the target symbol, depth-1 neighbors, API handlers, "
-            "and leaf nodes when True (default False)."
-        ),
     ),
 ) -> APIResponse:
     """Retrieve a compact multi-level call hierarchy around a target symbol.
@@ -1065,7 +914,7 @@ async def get_symbol_call_hierarchy(
         code_retriever (CodeRetrieverDep): Code retriever dependency.
         db (DBSession): Database session.
         user (CurrentAgent): Current authenticated agent.
-        workspace_id (int | None, optional): Workspace ID to verify access and restrict scope.
+        workspace_id (int): Mandatory workspace ID to verify access and restrict scope.
         symbol (str | None, optional): Target symbol name. Defaults to None.
         node_id (str | None, optional): Direct target node UID. Defaults to None.
         file (str | None, optional): File path or name filter. Defaults to None.
@@ -1073,24 +922,22 @@ async def get_symbol_call_hierarchy(
         project_id (int | None, optional): Optional project ID filter to narrow target lookup. Defaults to None.
         direction (Literal["both", "incoming", "outgoing"], optional): Traversal direction. Defaults to "both".
         depth (int, optional): Maximum call levels to traverse. Defaults to 3.
-        max_nodes (int, optional): Maximum unique nodes per direction. Defaults to 100.
+        max_nodes (int, optional): Maximum unique nodes per direction. Defaults to 30.
 
     Returns:
-        APIResponse: Compact multi-level incoming/outgoing hierarchy metadata plus
-            unlinked AST call sites and module importers for incoming analysis.
+        APIResponse: Compact multi-level incoming/outgoing hierarchy metadata.
     """
-    resolved_workspace_id = await resolve_default_workspace_id(db=db, user=user, workspace_id=workspace_id)
     project_to_repo = await resolve_workspace_project_repo_map(
         db=db,
         user=user,
-        workspace_id=resolved_workspace_id,
+        workspace_id=workspace_id,
     )
     workspace_project_ids = list(project_to_repo.keys())
     if repository_id is not None or project_id is not None:
         target_project_ids = await resolve_workspace_project_ids(
             db=db,
             user=user,
-            workspace_id=resolved_workspace_id,
+            workspace_id=workspace_id,
             repository_id=repository_id,
             project_id=project_id,
         )
@@ -1104,7 +951,7 @@ async def get_symbol_call_hierarchy(
         node_id=node_id,
         file=file,
         project_ids=target_project_ids,
-        workspace_id=resolved_workspace_id,
+        workspace_id=workspace_id,
         graph_service=graph_service,
         code_retriever=code_retriever,
     )
@@ -1117,8 +964,6 @@ async def get_symbol_call_hierarchy(
         depth=depth,
         max_nodes=max_nodes,
         include_tests=include_tests,
-        include_code=include_code,
-        target_file=file_node,
     )
 
     target_repo_id = project_to_repo.get(target_project_id) if target_project_id is not None else None
@@ -1132,7 +977,6 @@ async def get_symbol_call_hierarchy(
         ),
         api_endpoints=raw_hierarchy.get("target_api_endpoints") or None,
         summary=raw_hierarchy["target_summary"],
-        raw_code=raw_hierarchy.get("target_raw_code") or None,
     )
 
     def _convert_branch(raw_branch: dict[str, Any] | None) -> HierarchyBranch | None:
@@ -1141,27 +985,16 @@ async def get_symbol_call_hierarchy(
         return HierarchyBranch(
             total_nodes=int(raw_branch.get("total_nodes", 0)),
             truncated=bool(raw_branch.get("truncated", False)),
-            depth_truncated=bool(raw_branch.get("depth_truncated", False)),
             tree=[_to_hierarchy_node(item, project_to_repo, target_repo_id) for item in raw_branch.get("tree", [])],
         )
 
     payload = GetCallHierarchyResponse(
-        workspace_id=resolved_workspace_id,
+        workspace_id=workspace_id,
         direction=direction,
         depth=depth,
         target=target_info,
         incoming=_convert_branch(raw_hierarchy["incoming"]),
         outgoing=_convert_branch(raw_hierarchy["outgoing"]),
-        unlinked_calls=_to_unlinked_call_groups(
-            raw_hierarchy.get("unlinked_calls") or [],
-            project_to_repo,
-            target_repo_id,
-        ),
-        module_importers=_to_module_importers(
-            raw_hierarchy.get("module_importers") or [],
-            project_to_repo,
-            target_repo_id,
-        ),
     )
     return APIResponse.ok(payload.model_dump(exclude_none=True))
 
