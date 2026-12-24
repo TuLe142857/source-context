@@ -118,6 +118,7 @@ assert not {"docker","neo4j","qdrant_client","app.core.config"} & sys.modules.ke
 
 def test_selected_scip_image() -> None:
     """Validate only the image chosen for the current indexer invocation."""
+    image: str = "ghcr.io/tule142857/source-context/sandbox/python313:latest"
     with patch("app.engine.scip.indexer.sandbox.get_docker_client") as client:
         sandbox = get_language_registry().get_sandbox("python")
         assert sandbox is not None
@@ -125,9 +126,11 @@ def test_selected_scip_image() -> None:
         container = client.return_value.containers.run.return_value
         container.wait.return_value = {"StatusCode": 0}
         with patch.object(SCIPSandbox, "read_file_in_container", return_value=b"index"):
-            assert sandbox.index("fixture", "sandbox/python313:latest") == b"index"
-        client.return_value.images.get.assert_called_once_with("sandbox/python313:latest")
+            assert sandbox.index("fixture", image) == b"index"
+        client.return_value.images.get.assert_called_once_with(image)
+        client.return_value.images.pull.assert_not_called()
         client.return_value.images.list.assert_not_called()
         _, kwargs = client.return_value.containers.run.call_args
+        assert kwargs["image"] == image
         assert kwargs["command"] == 'scip-python index --project-version "" --output /sandbox/output/index.scip'
         container.remove.assert_called_once_with(force=True, v=True)

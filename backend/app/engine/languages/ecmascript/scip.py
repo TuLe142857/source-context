@@ -34,6 +34,6 @@ def scip_typescript_command(project_path: str, output_path: str) -> str:
 
 
 ECMASCRIPT_SCIP = SCIPSandbox(
-    image_tags=("sandbox/node24:latest",),
+    image_tags=("ghcr.io/tule142857/source-context/sandbox/node24:latest",),
     command_builder=scip_typescript_command,
 )

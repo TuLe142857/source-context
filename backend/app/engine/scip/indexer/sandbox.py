@@ -104,7 +104,7 @@ class SCIPSandbox:
         try:
             docker_client.images.get(image_tag)
         except ImageNotFound as exc:
-            raise ValueError(f"SCIP image not found locally: '{image_tag}'") from exc
+            raise ValueError(f"SCIP image not found locally. Run 'docker pull {image_tag}'") from exc
         container = None
 
         try:
