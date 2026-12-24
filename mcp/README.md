@@ -1,5 +1,13 @@
-# Table of Contents
-- [Introduction](#intro)
+# Source Context MCP Server
+
+Give your coding agent access to indexed GitHub repositories through file outlines,
+call graphs, HTTP operations and semantic code search.
+
+**Before you start**, [run the backend and index a repository](https://github.com/TuLe142857/source-context#quick-start).
+If your team already runs Source Context, ask for its MCP API URL and create a personal access token.
+
+## Table of Contents
+- [Introduction](#introduction)
 - [Requirements](#requirements)
 - [Setup API Server](#setup-api-server)
 - [Setup MCP Server](#setup-mcp-server)
@@ -9,47 +17,31 @@
   - [Resources](#resources)
   - [Prompts](#prompts)
 
-# Introduction <a name="intro"></a>
-This MCP server runs on your local machine and communicates over the `stdio` (Standard Input/Output) transport - meaning
-it talks to your coding agent through standard input/output streams rather than over the network.
-
-The server is published to `PyPI`, so you can run it directly with the `uvx` command, without a
-manual installation step.
-- Package name: `source-context-mcp`
-- For more details: https://pypi.org/project/source-context-mcp/
-
-This MCP server does not analyze your source code by itself. It is a thin bridge:
- - It receives tool calls from your coding agent.
- - It forwards those calls, with your credentials, to a REST API server.
- - That API server is the one actually indexing and analyzing your codebase, and it returns the results back through
-the MCP server to your agent.
-
-So before using this MCP server, you need that REST API server up and running (locally or publicly hosted).
+# Introduction
+Run [source-context-mcp](https://pypi.org/project/source-context-mcp/) locally with `uvx`.
+The process communicates with your agent over standard input and output. It sends authenticated
+HTTP requests to the Source Context backend, which performs indexing and retrieval.
 
 ```mermaid
-flowchart
-    Agents["Coding Agents (Claude, Antigravity, ...)"]
-    MCP["This MCP Server"]
-    API["REST API Server (locally or publicly hosted)"]
-    
-    Agents --> MCP
-    MCP --> API
+flowchart LR
+    Agent[Coding agent] <-->|stdio| MCP[Local MCP process]
+    MCP <-->|HTTP with PAT| API[Source Context backend]
 ```
 
-# Requirements <a name="requirements"></a>
+# Requirements
 - uv: a Python package manager, used to run this MCP locally via the `uvx` command (similar in spirit to `npx` for
 Node.js packages).
 - Python version: 3.12+
 - A running REST API server with authentication enabled — see [Setup API Server](#setup-api-server) below.
 
-# Setup API Server <a name="setup-api-server"></a>
+# Setup API Server
 See: https://github.com/TuLe142857/source-context
 
 This server manages your team workspace (a workspace can contain many repositories), handles indexing, analyzes the
 codebase, and exposes the REST API that this MCP server calls. You can host it on your local machine or make it public
 on the internet.
 
-# Setup MCP Server <a name="setup-mcp-server"></a>
+# Setup MCP Server
 ## Step 1: Get your Personal Access Token
 Log in to your REST API server and generate a PAT (Personal Access Token) from your account settings. This token
 authenticates the MCP server's requests to the API on your behalf - treat it like a password.
@@ -129,6 +121,16 @@ Local scope - Not shared with your team:
 claude mcp add  source-context-mcp -- uvx source-context-mcp run
 ```
 
+### Codex
+
+Add the following entry to the project's `.codex/config.toml` if it is not already present.
+
+```toml
+[mcp_servers.source-context-mcp]
+command = "uvx"
+args = ["source-context-mcp", "run"]
+```
+
 ### Other Agents
 If you're using a different coding agent, check its documentation for how to add a local MCP server over the `stdio`
 transport. Most agents accept a generic JSON block like this:
@@ -144,7 +146,7 @@ transport. Most agents accept a generic JSON block like this:
 }
 ```
 
-# Available CLI Commands <a name="available-cli-commands"></a>
+# Available CLI Commands
 The package installs a `source-context-mcp` CLI (built with `typer`). Run `uvx source-context-mcp --help` at any time
 to see this list from the tool itself.
 
@@ -160,9 +162,9 @@ to see this list from the tool itself.
 Global option (on the base `source-context-mcp` command):
 - `--version` - print the installed package version and exit.
 
-# Available MCP Capabilities <a name="available-mcp-capabilities"></a>
+# Available MCP Capabilities
 
-## Tools <a name="tools"></a>
+## Tools
 Tools are like functions that this MCP server exposes to your coding agent. This server provides the following tools:
 
 ### General
@@ -181,22 +183,21 @@ signatures, line ranges, docstrings.
 or a line range of it.
 - `get_node_info(node_id)` - Get node metadata: id, name, file_id, position in file.
 - `get_node_content(node_id)` - Get a node's source content.
-- `get_callers(workspace_id, symbol? | node_id?, file?, repository_id?)` - Direct 1-level callers of a symbol
-with target & caller raw source code, repository/file location, call-site lines, and `caller_count`.
-- `get_callees(workspace_id, symbol? | node_id?, file?, repository_id?)` - Direct 1-level callees of a symbol
-with target & callee raw source code, repository/file location, call-site lines, and `callee_count`.
-- `get_call_hierarchy(workspace_id, symbol? | node_id?, file?, repository_id?, direction?, depth?, max_nodes?)` - Compact
+- `get_callers(workspace_id, symbol? | node_id?, file?, repository_id?, include_tests?, include_target_code?)` - Direct
+callers with locations, call lines and caller counts. API handlers and callers with incoming references
+include source code. Other leaf callers can have a summary only.
+- `get_callees(workspace_id, symbol? | node_id?, file?, repository_id?, include_target_code?)` - Direct callees
+with source code, locations, call lines and callee counts.
+- `get_call_hierarchy(workspace_id, symbol? | node_id?, file?, repository_id?, direction?, depth?, max_nodes?, include_tests?)` - Compact
 multi-level call tree (default 3 levels, incoming & outgoing) with lightweight metadata and summary/docstring/signature.
 - `find_unused_nodes_in_project(project_id)` - Functions, methods and classes not referenced anywhere in a project.
 - `find_unused_nodes_in_file(file_id)` - Top-level symbols of a file with no incoming references (tests excluded).
 
 ### Vector (semantic search)
-- `search_code_snippets(query, repository_id, top_k?)` - Semantic search in a repository (one tracked branch),
-returning the matching code snippets.
-- `search_symbols_metadata(query, repository_id, top_k?)` - Same search, returning only `node_id`, name
-and file path (no code) - lighter, for feeding other tools.
-- `search_in_repository(query, repository_id, top_k?)` - Alias of `search_code_snippets`.
-- `search_in_workspace(query, workspace_id, top_k?)` - Semantic search across all repositories of a workspace.
+- `search_in_repository(query, repository_id, top_k?, include_tests?)` - Search one tracked branch.
+- `search_in_workspace(query, workspace_id, top_k?, include_tests?)` - Search the repositories in one workspace.
+
+Both tools return ranked code snippets. They default to five results and exclude tests unless requested.
 
 ### API map (endpoints & calls between services)
 - `list_api_endpoints_in_project(project_id)` - List API endpoints (e.g. REST routes) served by a project, with their handler locations and protocol details.
@@ -205,15 +206,14 @@ and file path (no code) - lighter, for feeding other tools.
 API Map IDs are valid while the owning index is active. Clients upgrading from older builds must read API Map responses without `caller_count` on endpoints or `targets` on outgoing calls.
 
 
-## Resources <a name="resources"></a>
-Not implemented yet.
+## Resources
+This server exposes discovery through the `list_resources` tool. It registers no MCP resource URIs.
 
-## Prompts <a name="prompts"></a>
+## Prompts
 Prompts are reusable, pre-written instructions your coding agent can pull in as a starting point for a task. This
 server provides the following prompts:
 
 - `analyze_architecture(project)` - Analyze the software architecture of the given project: locate it, inspect its
 file/project structure, and trace dependencies to produce a structured architecture summary.
-- `prepare_for_change(target, project?, change_description?)` - Use before refactoring: look up usages of a
-function, class, or other object and assess the blast radius of a change. *(work in progress)*
-- `summarize_file(file, project?)` - Summarize a file. *(work in progress)*
+- `prepare_for_change(target, project?, change_description?)` - Inspect callers and dependencies before a refactor.
+- `summarize_file(file, project?)` - Summarize a file.

@@ -18,7 +18,8 @@ Users manage it from a small web app: workspaces, repositories (one tracked bran
 | `evaluation/` | Benchmarks of agents with and without the MCP server | Python rules below |
 | `docker/`, `docker-compose*.yml` | Local and production stacks, sandbox images | — |
 
-Run and deploy: [`DEVELOPMENT.md`](DEVELOPMENT.md) (local stack, ports) and [`DEPLOYMENT.md`](DEPLOYMENT.md).
+The root README covers [local setup](README.md#quick-start), [development](README.md#development-guide)
+and [deployment](README.md#deployment-guide).
 `make help` lists the Makefile targets.
 
 ## Rules

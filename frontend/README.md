@@ -47,7 +47,7 @@ React Router 7 · i18next (vi/en) · react-hook-form + zod · Vitest + Testing L
 
 Cần: **Node 24**, **npm** (không dùng yarn/pnpm), và backend đang chạy ở `http://localhost:8000`.
 
-**Cách 1: cả stack bằng Docker** (backend, DB, frontend…), xem [`../DEVELOPMENT.md`](../DEVELOPMENT.md).
+**Cách 1: cả stack bằng Docker** (backend, DB, frontend…), xem [hướng dẫn chạy local](../README.md#quick-start).
 Frontend chạy ở http://localhost:5173, `VITE_API_BASE_URL` đã được `docker-compose.dev.yml` đặt sẵn.
 
 **Cách 2: backend bằng Docker, frontend chạy tay** (nhanh hơn khi chỉ sửa frontend):
