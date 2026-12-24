@@ -160,7 +160,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
 
   neo4j:
-    image: neo4j:community
+    image: neo4j:2026.10-community
     restart: unless-stopped
     environment:
       - NEO4J_AUTH=${SOURCE_CONTEXT_NEO4J_USER:?}/${SOURCE_CONTEXT_NEO4J_PASSWORD:?}
@@ -172,7 +172,7 @@ services:
       test: ["CMD-SHELL", "cypher-shell -u \"$${NEO4J_AUTH%%/*}\" -p \"$${NEO4J_AUTH#*/}\" 'RETURN 1' || exit 1"]
 
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.20
     restart: unless-stopped
     environment:
       QDRANT__TELEMETRY_DISABLED: true
@@ -200,7 +200,7 @@ services:
       test: ["CMD-SHELL", 'redis-cli --user "$${REDIS_USER}" -e ping | grep -qx PONG']
 
   rustfs:
-    image: rustfs/rustfs:latest
+    image: rustfs/rustfs:1.1.0
     restart: unless-stopped
     environment:
       RUSTFS_ACCESS_KEY: ${SOURCE_CONTEXT_S3_ACCESS_KEY:?}
