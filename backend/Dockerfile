@@ -3,9 +3,9 @@ FROM python:3.13-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-# git is called at runtime to clone and ls-remote repositories
+# Git handles repository checkouts and curl probes the backend health endpoint.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git ca-certificates \
+    && apt-get install -y --no-install-recommends git ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 FROM base AS dev

@@ -1,3 +1,14 @@
+x-backend-dev: &backend-dev
+  image: source-context/backend:dev
+  build:
+    dockerfile: ./backend/Dockerfile
+    context: .
+    target: dev
+  volumes:
+    - ./backend:/app/backend
+    - ./pyproject.toml:/app/pyproject.toml
+    - ./uv.lock:/app/uv.lock
+
 services:
   frontend:
     image: source-context/frontend:dev
@@ -15,42 +26,39 @@ services:
       - /app/node_modules
 
   backend:
-    image: source-context/backend:dev
-    build:
-      dockerfile: ./backend/Dockerfile
-      context: .
-      target: dev
+    <<: *backend-dev
     ports:
       - "127.0.0.1:${SOURCE_CONTEXT_BACKEND_HOST_PORT:-8000}:8000"
-    volumes:
-      - ./backend:/app/backend
-      - ./pyproject.toml:/app/pyproject.toml
-      - ./uv.lock:/app/uv.lock
 
   celery-worker:
-    image: source-context/backend:dev
-    build:
-      dockerfile: ./backend/Dockerfile
-      context: .
-      target: dev
+    <<: *backend-dev
     command: watchfiles "celery -A app.worker.celery_worker worker --concurrency 1 --loglevel=info" app
-    volumes:
-      - ./backend:/app/backend
-      - ./pyproject.toml:/app/pyproject.toml
-      - ./uv.lock:/app/uv.lock
 
   celery-beat:
-    image: source-context/backend:dev
-    build:
-      dockerfile: ./backend/Dockerfile
-      context: .
-      target: dev
+    <<: *backend-dev
     command: watchfiles "celery -A app.worker.celery_worker beat --loglevel=info --schedule /tmp/celerybeat-schedule" app
-    volumes:
-      - ./backend:/app/backend
-      - ./pyproject.toml:/app/pyproject.toml
-      - ./uv.lock:/app/uv.lock
 
+  postgres:
+    ports:
+      - "127.0.0.1:${SOURCE_CONTEXT_POSTGRES_HOST_PORT:-5432}:5432"
+
+  neo4j:
+    ports:
+      - "127.0.0.1:${SOURCE_CONTEXT_NEO4J_HTTP_HOST_PORT:-7474}:7474"
+      - "127.0.0.1:${SOURCE_CONTEXT_NEO4J_HOST_PORT:-7687}:7687"
+
+  qdrant:
+    ports:
+      - "127.0.0.1:${SOURCE_CONTEXT_QDRANT_HOST_PORT:-6333}:6333"
+
+  redis:
+    ports:
+      - "127.0.0.1:${SOURCE_CONTEXT_REDIS_HOST_PORT:-6379}:6379"
+
+  rustfs:
+    ports:
+      - "127.0.0.1:${SOURCE_CONTEXT_RUSTFS_API_HOST_PORT:-9000}:9000"
+      - "127.0.0.1:${SOURCE_CONTEXT_RUSTFS_CONSOLE_HOST_PORT:-9001}:9001"
 
   # ================================================================================================
   #         ADDITIONAL CONTAINERS FOR DEVELOPMENT ONLY
@@ -62,11 +70,11 @@ services:
     environment:
       RI_REDIS_HOST: redis
       RI_REDIS_PORT: 6379
-      RI_REDIS_USERNAME: ${SOURCE_CONTEXT_REDIS_USER:?SOURCE_CONTEXT_REDIS_USER is required}
-      RI_REDIS_PASSWORD: ${SOURCE_CONTEXT_REDIS_PASSWORD:?SOURCE_CONTEXT_REDIS_PASSWORD is required}
+      RI_REDIS_USERNAME: ${SOURCE_CONTEXT_REDIS_USER:?}
+      RI_REDIS_PASSWORD: ${SOURCE_CONTEXT_REDIS_PASSWORD:?}
       RI_REDIS_DB: 0
     volumes:
-      - redis-insight-data:/data
+      - redis_insight_data:/data
     ports:
       - "127.0.0.1:${SOURCE_CONTEXT_REDIS_INSIGHT_HOST_PORT:-5540}:5540"
     depends_on:
@@ -88,4 +96,4 @@ services:
       - "127.0.0.1:${SOURCE_CONTEXT_MAILHOG_HTTP_HOST_PORT:-8025}:8025"
 
 volumes:
-  redis-insight-data:
+  redis_insight_data:

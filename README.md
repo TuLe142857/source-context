@@ -118,7 +118,7 @@ Install Git, Docker with Compose, Make and uv. The containers supply the backend
 runtimes. The MCP command runs locally through uv. You will also need GitHub App settings
 and a Voyage AI key for this walkthrough.
 
-```sh
+```shell
 git clone https://github.com/TuLe142857/source-context.git
 cd source-context
 cp .env.example .env.dev
@@ -149,7 +149,7 @@ and replace placeholder passwords. Keep the Compose service names as container h
 Pull the image for each language family you want to index **on the worker's Docker host**.
 The worker checks for the exact local tag before starting a sandbox.
 
-```sh
+```shell
 # Python
 docker pull ghcr.io/tule142857/source-context/sandbox/python310:latest
 
@@ -157,18 +157,18 @@ docker pull ghcr.io/tule142857/source-context/sandbox/python310:latest
 docker pull ghcr.io/tule142857/source-context/sandbox/node24:latest
 ```
 
-If the images are unavailable, [build and tag them locally](docker/sandboxes/README.md#build-locally).
+If the images are unavailable, [build them locally](docker/sandboxes/README.md#build-locally).
 
 ### 4. Start the services
 
-```sh
+```shell
 make dev-build
-make dev-ps
 curl -fsS http://localhost:8000/health
 ```
 
-Wait for the databases to become healthy and the API to finish startup. The health
-response should contain `"status":"ok"`. Use `make dev-logs` if startup fails.
+Compose waits for the databases and the API health check before starting the worker.
+The health response should contain `"status":"ok"`. If startup fails, inspect the
+containers with `docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.dev logs -f`.
 
 ### 5. Index a repository
 
@@ -190,7 +190,7 @@ Create a **Source Context personal access token** in [Settings → Tokens](http:
 Copy it when displayed and enter it at the hidden prompt. The browser API uses `/api/v1`.
 The MCP client needs `/mcp/v1`.
 
-```sh
+```shell
 uvx source-context-mcp config set server-url http://localhost:8000/mcp/v1
 uvx source-context-mcp config set token
 uvx source-context-mcp config show
@@ -234,7 +234,8 @@ The dev stack mounts application files and watches for changes. Run `make help` 
 | --- | --- |
 | `make dev-up` / `make dev-down` | Start or stop the standard local stack while keeping named volumes. |
 | `make dev-build` | Rebuild and start containers after dependency or image changes. |
-| `make dev-ps` / `make dev-logs` | Inspect services and follow their logs. |
+| `docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.dev logs -f` | Follow container logs (replace `logs -f` with `ps` to check status). |
+| `make openapi` | Download the running backend's OpenAPI schema to `frontend/openapi.json`. |
 | `uv sync --all-packages` | Install the workspace packages and development tools. |
 | `uv add --project backend PACKAGE` / `uv add --project mcp PACKAGE` | Add a dependency to a workspace member. |
 | `uv add --dev PACKAGE` | Add a shared development tool. |
@@ -255,8 +256,7 @@ via your `.env.dev`. Keep internal service ports unchanged.
 | Redis | `6379` · [RedisInsight](http://localhost:5540) |
 | RustFS | S3 `9000` · [Console](http://localhost:9001) |
 | MailHog | SMTP `1025` · [Inbox](http://localhost:8025) |
-| Optional Ollama | `11434` |
-| Optional monitoring | [Grafana](http://localhost:3000) · Loki `3100` · [Alloy](http://localhost:12345) |
+| Optional monitoring | [Grafana](http://localhost:3000) |
 
 If the backend port changes, update `VITE_API_BASE_URL` including `/api/v1` and the MCP
 server URL including `/mcp/v1`. Update `SOURCE_CONTEXT_FRONTEND_URL` when changing the
@@ -274,26 +274,27 @@ and dimension count to match the model you select. Compose requires a nonempty e
 API key even for a server without authentication. A value such as `local` works as a placeholder
 for an unauthenticated local instance.
 
-Use this overlay in place of `make dev-build`. For an NVIDIA GPU, install the NVIDIA driver
-and NVIDIA Container Toolkit and insert `-f docker-compose.ollama.gpu.yml` after the Ollama file.
+Because `make dev-build` only loads `docker-compose.yml` and `docker-compose.dev.yml`, run
+`docker compose` directly with `-f docker-compose.ollama.yml` appended. For an NVIDIA GPU,
+install the NVIDIA driver and NVIDIA Container Toolkit and also append `-f docker-compose.ollama.gpu.yml`.
 
-```sh
-compose_with_ollama() {
-  docker compose --env-file .env.dev -f docker-compose.yml -f docker-compose.dev.yml \
-    -f docker-compose.ollama.yml "$@"
-}
-compose_with_ollama up -d --build
-# Only when using the template's summary model
-compose_with_ollama exec ollama ollama pull qwen2.5-coder:1.5b
+```shell
+# Start the development stack with Ollama
+docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.ollama.yml \
+  --env-file .env.dev up -d --build
+
+# Pull the template's summary model into the Ollama volume (first run only)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.ollama.yml \
+  --env-file .env.dev exec ollama ollama pull qwen2.5-coder:1.5b
 ```
 
-For local embeddings, also run `compose_with_ollama exec ollama ollama pull MODEL` with
-your actual embedding model. Use `compose_with_ollama down` to stop the full stack.
+For local embeddings, pull your embedding model the same way (`... exec ollama ollama pull MODEL`).
+To stop the stack including Ollama, run the same `docker compose -f ... --env-file .env.dev down` command.
 Read [changing models](docs/embedding.md#changing-models) before switching an existing index.
 
 ### Local MCP build
 
-```sh
+```shell
 uv tool install --editable ./mcp
 source-context-mcp --version
 npx -y @modelcontextprotocol/inspector source-context-mcp run
@@ -307,7 +308,7 @@ testing local edits. Use `source-context-mcp config show` to verify its backend 
 The frontend generates its TypeScript types from the committed OpenAPI schema.
 After a REST schema change, run the development backend and regenerate both files together.
 
-```sh
+```shell
 make dev-up
 make openapi
 (cd frontend && npm run gen:api)
@@ -315,7 +316,7 @@ make openapi
 
 For local checks, install dependencies and run
 
-```sh
+```shell
 uv sync --all-packages
 uv run ruff format --check .
 uv run ruff check .
@@ -376,20 +377,25 @@ a reachable webhook URL for push events. Manual indexing can be used independent
    to `neo4j`. MailHog and Ollama are absent from the standard production stack.
    Configure reachable providers or leave `SOURCE_CONTEXT_LLM_PROVIDER=` for static summaries.
 4. Create a Cloudflare Tunnel, set `TUNNEL_TOKEN` and route `api.example.com` to
-   `http://backend:8000`. [Prepare the indexers](#3-prepare-the-indexers) on the worker host.
-5. Enable the `infra` profile. The supplied production file places PostgreSQL, Neo4j,
-   Qdrant, Redis and RustFS behind profiles while the application services depend on them.
+   `http://backend:8000`. Set `SOURCE_CONTEXT_GF_SECURITY_ADMIN_USER` and
+   `SOURCE_CONTEXT_GF_SECURITY_ADMIN_PASSWORD` in `.env.prod` for Grafana (`make prod-*`
+   includes `docker-compose.observability.yml` by default). [Prepare the indexers](#3-prepare-the-indexers)
+   on the worker host.
+5. Pull the images and start the production stack with Make:
 
-```sh
-compose_production() {
-  docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \
-    --profile infra "$@"
-}
-compose_production config --quiet
-compose_production pull
-compose_production up -d
-compose_production ps
-compose_production logs --tail=100 backend celery-worker
+```shell
+make prod-pull
+make prod-up
+```
+
+To inspect container state and logs on the host, run `docker compose` directly with the
+corresponding Compose files:
+
+```shell
+docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml \
+  --env-file .env.prod ps
+docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml \
+  --env-file .env.prod logs --tail=100 backend celery-worker
 ```
 
 ### Frontend deployment
@@ -403,13 +409,11 @@ before building. The [deployment workflow](.github/workflows/deploy-fe.yml) runs
 
 With the frontend project linked and credentials configured, run
 
-```sh
-(
-  cd frontend
-  vercel pull --yes --environment=production
-  vercel build --prod
-  vercel deploy --prod --prebuilt
-)
+```shell
+cd frontend
+vercel pull --yes --environment=production
+vercel build --prod
+vercel deploy --prod --prebuilt
 ```
 
 </details>
@@ -419,9 +423,22 @@ Verify the public `/health` endpoint, registration, one indexing job and a query
 
 ### Monitoring, backups and upgrades
 
-Add `-f docker-compose.observability.yml` to the same Compose command to run Grafana,
-Loki and Alloy. Configure the Grafana admin credentials in the environment file.
-Use the worker's repository, job and root IDs to correlate indexing logs.
+`make prod-pull`, `make prod-up` and `make prod-down` include `docker-compose.observability.yml`
+(Grafana, Loki and Alloy) by default. Grafana binds to `127.0.0.1:3000` on the host; use SSH
+port forwarding (`ssh -L 3000:127.0.0.1:3000 <user>@<host>`) to access it remotely. Use the
+worker's repository, job and root IDs to correlate indexing logs.
+
+For custom combinations—such as deploying production without observability or adding
+observability to local development—invoke `docker compose` with the explicit `-f` files:
+
+```shell
+# Production without observability
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+
+# Local development with observability
+docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.observability.yml \
+  --env-file .env.dev up -d
+```
 
 Before upgrading, pause new jobs and let running publications finish. Back up PostgreSQL,
 Neo4j, Qdrant and the source bucket together with the deployment configuration. Test a

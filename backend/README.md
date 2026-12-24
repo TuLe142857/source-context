@@ -37,7 +37,7 @@ with a Source Context personal access token. Both use the same application and s
 
 Use Git and uv with Python 3.13. Run from the repository root.
 
-```sh
+```shell
 uv sync --all-packages
 uv run pytest backend/tests -q
 ```
@@ -49,7 +49,7 @@ contains the server and web projects used in the technical guides.
 Docker integration tests are opt-in. They start temporary infrastructure and use controlled
 inputs. They do not verify a live GitHub App, production model provider or agent session.
 
-```sh
+```shell
 BASELINE_DOCKER=1 uv run pytest backend/tests/baseline -m integration -qs
 ```
 

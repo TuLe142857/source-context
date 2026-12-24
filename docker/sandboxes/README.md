@@ -13,12 +13,10 @@ See [Quick start](../../README.md#3-prepare-the-indexers) to pull prebuilt image
 
 ## Build locally
 
-From the repository root, build the images and tag the defaults with the names the worker expects.
+From the repository root, build the sandbox images with the tags the worker expects:
 
-```sh
+```shell
 make build-sandbox
-docker tag sandbox/python310:latest ghcr.io/tule142857/source-context/sandbox/python310:latest
-docker tag sandbox/node24:latest ghcr.io/tule142857/source-context/sandbox/node24:latest
 ```
 
 ## Runtime environment
