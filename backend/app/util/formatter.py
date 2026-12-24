@@ -64,9 +64,7 @@ class TreeFormatter(Formatter[Any]):
             lines.append(f"{indent}{branch}{node_name}")
 
             if children is not None:
-                children_indent = (
-                    f"{indent}{self._space if is_last_node else self._vertical}"
-                )
+                children_indent = f"{indent}{self._space if is_last_node else self._vertical}"
                 self._build_tree(lines, children, children_indent)
 
     def format(self, data: Any) -> str:

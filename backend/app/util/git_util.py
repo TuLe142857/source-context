@@ -1,12 +1,6 @@
-import asyncio
 import logging
-from pathlib import Path
 import subprocess
-import tempfile
 from urllib.parse import urlparse
-
-from app.model.branch import Branch
-from app.model.repository import Repository
 
 logger = logging.getLogger(__name__)
 
@@ -60,9 +54,7 @@ def get_latest_commit_hash(
         try:
             from app.repository_manager import RepositoryManager
 
-            target_url = RepositoryManager().build_authenticated_clone_url(
-                repo_url, token
-            )
+            target_url = RepositoryManager().build_authenticated_clone_url(repo_url, token)
         except Exception:
             target_url = repo_url
     elif installation_id:
@@ -93,9 +85,7 @@ def get_latest_commit_hash(
             from app.repository_manager import GitHubUrlParser, RepositoryManager
 
             ref = GitHubUrlParser.parse(repo_url)
-            return RepositoryManager().get_branch_commit_sha(
-                ref.owner, ref.repository, branch_name
-            )
+            return RepositoryManager().get_branch_commit_sha(ref.owner, ref.repository, branch_name)
         except Exception:
             pass
 
@@ -122,9 +112,7 @@ def fetch_remote_branches_via_git(
         try:
             from app.repository_manager import RepositoryManager
 
-            target_url = RepositoryManager().build_authenticated_clone_url(
-                repo_url, token
-            )
+            target_url = RepositoryManager().build_authenticated_clone_url(repo_url, token)
         except Exception:
             target_url = repo_url
     elif installation_id:
@@ -202,28 +190,3 @@ def get_repo_name(repo_url: str) -> str:
         raise ValueError("Invalid repository URL")
 
     return repo_name
-
-
-async def prepare_data(branch: Branch, repo: Repository) -> None:
-    """Prepares and clones Git repository metadata temporarily for indexing.
-
-    Args:
-        branch (Branch): Target branch model.
-        repo (Repository): Repository model.
-    """
-    with tempfile.TemporaryDirectory() as temp_dir:
-        Path(temp_dir)
-        clone_proc = await asyncio.create_subprocess_exec(
-            "git",
-            "clone",
-            "--filter=blob:none",
-            "--no-checkout",
-            "--single-branch",
-            "--branch",
-            branch.branch_name,
-            repo.git_url,
-            temp_dir,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        await clone_proc.communicate()

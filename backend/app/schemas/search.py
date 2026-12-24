@@ -7,7 +7,7 @@ class CodeSearchRequest(BaseModel):
     """Payload schema for code retrieval request."""
 
     workspace_id: int = Field(..., description="Target Workspace ID", examples=[1])
-    branch_id: int = Field(..., description="Target Branch ID", examples=[1])
+    repo_id: int = Field(..., description="Target repository ID", examples=[1])
     query: str = Field(
         ...,
         min_length=1,
@@ -32,19 +32,15 @@ class CodeSearchResult(BaseModel):
     file_path: str = Field(..., description="Relative or full file path")
     signature: str = Field(..., description="Function or class signature")
     summary: str | None = Field(default=None, description="AI semantic summary")
-    docstring: str | None = Field(
-        default=None, description="Original docstring if available"
-    )
-    identifiers: list[str] = Field(
-        default_factory=list, description="Extracted code identifiers"
-    )
+    docstring: str | None = Field(default=None, description="Original docstring if available")
+    identifiers: list[str] = Field(default_factory=list, description="Extracted code identifiers")
 
 
 class CodeSearchResponse(BaseModel):
     """Response schema for code retrieval query."""
 
     workspace_id: int
-    branch_id: int
+    repo_id: int
     query: str
     total_hits: int
     results: list[CodeSearchResult]

@@ -1,0 +1,33 @@
+{
+  "files": [
+    "handlers.py",
+    "main.py"
+  ],
+  "nodes": [
+    ["handlers.py:0-29:import:fastapi", "handlers.py:0-176:container:handlers.py", null],
+    ["handlers.py:135-174:function:users", "handlers.py:0-176:container:handlers.py", "def users()"],
+    ["handlers.py:159-174:call:greeting", "handlers.py:135-174:function:users", null],
+    ["handlers.py:31-51:variable:router", "handlers.py:0-176:container:handlers.py", null],
+    ["handlers.py:40-51:call:APIRouter", "handlers.py:31-51:variable:router", null],
+    ["handlers.py:53-111:function:greeting", "handlers.py:0-176:container:handlers.py", "def greeting(name: str) -> str"],
+    ["handlers.py:66-75:variable:name", "handlers.py:53-111:function:greeting", null],
+    ["handlers.py:72-75:type_reference:str", "handlers.py:66-75:variable:name", null],
+    ["handlers.py:80-83:type_reference:str", "handlers.py:53-111:function:greeting", null],
+    ["main.py:0-27:import:fastapi", "main.py:0-115:container:main.py", null],
+    ["main.py:28-55:import:handlers", "main.py:0-115:container:main.py", null],
+    ["main.py:57-72:variable:app", "main.py:0-115:container:main.py", null],
+    ["main.py:63-72:call:FastAPI", "main.py:57-72:variable:app", null],
+    ["main.py:73-114:call:include_router", "main.py:0-115:container:main.py", null],
+    ["main.py:73-91:attribute_access:include_router", "main.py:73-114:call:include_router", null]
+  ],
+  "edges": [
+    ["handlers.py:159-174:call:greeting", "handlers.py:53-111:function:greeting"]
+  ],
+  "apis": [
+    ["endpoint", "GET /api/users", "\"/users\"", ["handlers.py", 135, 174]]
+  ],
+  "candidates": [
+    ["handlers.py:135-174:function:users", "def users()", "def users()", "File: handlers.py\nSymbol: function def users()\nKeywords: users\nCode:\ndef users():\n    return greeting(\"Tú\")"],
+    ["handlers.py:53-111:function:greeting", "def greeting(name: str) -> str", "def greeting(name: str) -> str", "File: handlers.py\nSymbol: function def greeting(name: str) -> str\nKeywords: greeting\nCode:\ndef greeting(name: str) -> str:\n    return \"Chào \" + name"]
+  ]
+}

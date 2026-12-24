@@ -1,26 +1,11 @@
-import type { BranchCreateRequest, BranchResponse } from './branch';
+import type { QueryOf, Schemas } from './schema';
 
-export interface RepositoryResponse {
-  id: number;
-  name: string;
-  git_url: string;
-  branches: BranchResponse[];
-}
-
-export interface RepositoryCreateRequest {
-  name: string;
-  git_url: string;
-  branches: BranchCreateRequest[];
-}
-
-export interface InspectGitHubBranchesRequest {
-  git_url: string;
-}
-
-/** Response of the pre-attach preview: lists remote branches for a git URL. */
-export interface RemoteBranchesResponse {
-  git_url: string;
-  owner: string;
-  repo_name: string;
-  branches: string[];
-}
+export type RepositoryIndexStatus = Schemas['RepositoryIndexStatus'];
+/** A Repository is one tracked branch of a GitHub repository. */
+export type RepositoryResponse = Schemas['RepositoryResponse'];
+export type RepositoryCreateRequest = Schemas['RepositoryCreateRequest'];
+export type RepositoryUpdateRequest = Schemas['RepositoryUpdateRequest'];
+export type RepositoryListParams =
+  QueryOf<'list_repositories_api_v1_workspaces__workspace_id__repositories_get'>;
+/** GET /github/branches: remote branches of a GitHub repository, default branch first. */
+export type RemoteBranchesResponse = Schemas['RemoteBranchesResponse'];

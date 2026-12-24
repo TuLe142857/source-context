@@ -6,8 +6,7 @@
       "args": [
         "source-context-mcp",
         "run"
-      ],
-      "env": {}
+      ]
     }
   }
 }

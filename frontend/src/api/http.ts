@@ -7,8 +7,14 @@ import { ApiError, ErrorCode, type ApiErrorResponse } from './types/common';
  * The frontend never reads or stores a token itself; it only has to send
  * the cookies (`withCredentials`) and call /auth/refresh when the access
  * token is rejected.
+ *
+ * The API is always reached directly at VITE_API_BASE_URL (absolute URL,
+ * including /api/v1), in dev as in prod: there is no dev-server proxy.
  */
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const BASE_URL = import.meta.env.VITE_API_BASE_URL;
+if (!BASE_URL) {
+  throw new Error('VITE_API_BASE_URL is not set, e.g. http://localhost:8000/api/v1');
+}
 
 export const http = axios.create({
   baseURL: BASE_URL,
@@ -26,6 +32,19 @@ const authClient = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+// ---------------------------------------------------------------------------
+// Language
+// ---------------------------------------------------------------------------
+
+/**
+ * Sends the UI language as `Accept-Language` on every request (the backend may translate
+ * later). Wired to i18n in src/lib/apiLanguage.ts, so this module stays free of i18n imports.
+ */
+export function setRequestLanguage(language: string): void {
+  http.defaults.headers.common['Accept-Language'] = language;
+  authClient.defaults.headers.common['Accept-Language'] = language;
+}
 
 // ---------------------------------------------------------------------------
 // Session expiry hook
@@ -117,7 +136,7 @@ function shouldRefresh(error: AxiosError): boolean {
     return false;
   }
   const data: unknown = error.response.data;
-  // No envelope (e.g. a proxy 401): still try, the accelet sessionExpiredHandler: SessionExpiredHandler | null = null;ss cookie may just have expired.
+  // No envelope (e.g. a proxy 401): still try, the access cookie may just have expired.
   return !isApiErrorResponse(data) || REFRESHABLE_ERROR_CODES.has(data.error_code);
 }
 
@@ -148,8 +167,12 @@ function asErrorCode(value: string): ErrorCode {
 }
 
 function toApiError(error: AxiosError): ApiError {
-  const status = error.response?.status ?? null;
-  const data: unknown = error.response?.data;
+  if (!error.response) {
+    // No answer at all: offline, DNS, CORS or the server is down.
+    return new ApiError(ErrorCode.NETWORK_ERROR, error.message || 'Network error', null);
+  }
+  const status = error.response.status;
+  const data: unknown = error.response.data;
 
   if (isApiErrorResponse(data)) {
     return new ApiError(asErrorCode(data.error_code), data.message ?? 'Request failed', status);
@@ -191,6 +214,10 @@ http.interceptors.response.use(
           response.status
         );
       }
+      // Paginated endpoints: keep `meta` (see Paginated<T>) instead of dropping it.
+      if (isRecord(body.meta)) {
+        return { ...response, data: { items: body.data, meta: body.meta } };
+      }
       return { ...response, data: body.data };
     }
     return response;
@@ -203,13 +230,8 @@ http.interceptors.response.use(
         await refreshSession();
       } catch {
         expireSession();
-        return Promise.reject(
-          new ApiError(
-            ErrorCode.UNAUTHORIZED_ERROR,
-            'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.',
-            401
-          )
-        );
+        // The UI translates the code (errors:SESSION_EXPIRED).
+        return Promise.reject(new ApiError(ErrorCode.SESSION_EXPIRED, 'Session expired', 401));
       }
       return http(config);
     }

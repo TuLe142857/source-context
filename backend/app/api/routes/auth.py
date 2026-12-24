@@ -14,13 +14,8 @@ from app.api.deps import (
     CurrentUser,
     RefreshTokenCookie,
 )
-from app.core import (
-    APIResponse,
-    AppException,
-    ErrorCode,
-    ResponseSuccessSchema,
-    build_error_docs,
-)
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
+from app.core import AppException, ErrorCode
 from app.core.config import settings
 from app.schemas.auth import (
     ChangePasswordRequest,
@@ -38,9 +33,7 @@ from app.schemas.user import UserResponse
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-def _set_cookie(
-    response: APIResponse, name: str, value: str, max_age: int, path: str
-) -> None:
+def _set_cookie(response: APIResponse, name: str, value: str, max_age: int, path: str) -> None:
     security = settings.security
     response.set_cookie(
         name,
@@ -133,9 +126,7 @@ async def register_user(
     payload: RegisterRequest, auth_service: AuthServiceDep, bg_task: BackgroundTasks
 ) -> APIResponse:
     await auth_service.register_user(payload, bg_task)
-    return APIResponse.ok(
-        message="OTP sent to your email. Please verify to complete registration."
-    )
+    return APIResponse.ok(message="OTP sent to your email. Please verify to complete registration.")
 
 
 @router.post(
@@ -293,9 +284,7 @@ async def reset_password(
     auth_service: AuthServiceDep,
 ) -> APIResponse:
     await auth_service.reset_password(payload)
-    return APIResponse.ok(
-        message="Password has been reset. Please log in with your new password."
-    )
+    return APIResponse.ok(message="Password has been reset. Please log in with your new password.")
 
 
 @router.post(

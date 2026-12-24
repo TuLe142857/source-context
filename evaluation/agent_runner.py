@@ -257,7 +257,11 @@ def execute_question(
 
 
 def sync_agents_workspace(empty_dir: Path, project_root: Path) -> None:
-    """Synchronizes MCP configuration and agent rules into the isolated workspace.
+    """Prepares the isolated workspace for MCP evaluation without repo-local dev rules.
+
+    Removes any stale `.agents/rules/*.md` files from the isolated workspace so the
+    benchmark reflects real end-user MCP usage (tool schemas + server instructions)
+    without injecting unrelated project coding rules or redundant rule files.
 
     Args:
         empty_dir (Path): The isolated workspace directory for MCP evaluation.
@@ -272,19 +276,15 @@ def sync_agents_workspace(empty_dir: Path, project_root: Path) -> None:
         src_agents_dir = Path(".agents")
 
     if src_agents_dir.exists():
-        # Copy mcp_config.json
         src_mcp = src_agents_dir / "mcp_config.json"
         if src_mcp.exists():
             (target_agents_dir / "mcp_config.json").write_text(src_mcp.read_text(encoding="utf-8"), encoding="utf-8")
 
-        # Copy rules (especially 03-mcp.md)
-        src_rules = src_agents_dir / "rules"
-        if src_rules.exists():
-            target_rules_dir = target_agents_dir / "rules"
-            target_rules_dir.mkdir(parents=True, exist_ok=True)
-            for rule_file in src_rules.glob("*.md"):
-                (target_rules_dir / rule_file.name).write_text(rule_file.read_text(encoding="utf-8"), encoding="utf-8")
-            logger.info("Synchronized agent rules from %s to %s", src_rules, target_rules_dir)
+    target_rules_dir = target_agents_dir / "rules"
+    if target_rules_dir.exists():
+        for stale_rule in target_rules_dir.glob("*.md"):
+            stale_rule.unlink()
+        logger.info("Cleared stale workspace rules from %s", target_rules_dir)
 
 
 def main() -> None:

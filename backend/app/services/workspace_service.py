@@ -1,12 +1,77 @@
 """Service module for workspace operations."""
 
-from sqlalchemy import select
-from sqlalchemy.orm import selectinload
+import asyncio
+from datetime import UTC, datetime
+
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core import AppException, ErrorCode
-from app.model import Member, User, Workspace
-from app.schemas.workspace import MemberResponse
+from app.indexing.publish import retire_projects
+from app.model import Member, Project, Repository, User, Workspace
+from app.schemas.workspace import MemberResponse, WorkspaceResponse
+from app.services.index_status import assert_not_indexing
+
+
+async def touch_workspace(session: AsyncSession, workspace_id: int) -> None:
+    """Sets ``updated_at`` of a workspace to now; the caller commits.
+
+    Called when a repository or a member is added to or removed from it.
+
+    Args:
+        session (AsyncSession): Async database session.
+        workspace_id (int): Workspace that changed.
+    """
+    await session.execute(update(Workspace).where(Workspace.id == workspace_id).values(updated_at=datetime.now(UTC)))
+
+
+def _workspace_with_counts() -> Select[tuple[Workspace, int, int]]:
+    """Builds a select of workspaces with their repository and member counts.
+
+    The counts are correlated subqueries of the same statement, so listing
+    workspaces stays one query.
+
+    Returns:
+        Select[tuple[Workspace, int, int]]: Rows of workspace, repo count, member count.
+    """
+    repo_count = (
+        select(func.count(Repository.id))
+        .where(Repository.workspace_id == Workspace.id)
+        .correlate(Workspace)
+        .scalar_subquery()
+    )
+    member_count = (
+        select(func.count())
+        .select_from(Member)
+        .where(Member.workspace_id == Workspace.id)
+        .correlate(Workspace)
+        .scalar_subquery()
+    )
+    return select(Workspace, repo_count, member_count)
+
+
+def _to_response(workspace: Workspace, repo_count: int, member_count: int) -> WorkspaceResponse:
+    """Builds the API response of a workspace.
+
+    Args:
+        workspace (Workspace): Workspace entity.
+        repo_count (int): Repositories in the workspace.
+        member_count (int): Members of the workspace, owner included.
+
+    Returns:
+        WorkspaceResponse: Workspace with its counts.
+    """
+    return WorkspaceResponse(
+        id=workspace.id,
+        workspace_name=workspace.workspace_name,
+        description=workspace.description,
+        owner_id=workspace.owner_id,
+        created_at=workspace.created_at,
+        updated_at=workspace.updated_at,
+        repo_count=repo_count,
+        member_count=member_count,
+    )
 
 
 class WorkspaceService:
@@ -73,27 +138,32 @@ class WorkspaceService:
             )
         return workspace
 
-    async def get_accessible_workspace(self) -> list[Workspace]:
+    async def _get_workspace_response(self, workspace_id: int) -> WorkspaceResponse:
+        """Loads one workspace with its counts.
+
+        Args:
+            workspace_id (int): Workspace ID, already known to exist.
+
+        Returns:
+            WorkspaceResponse: Workspace with its counts.
+        """
+        row = (await self.session.execute(_workspace_with_counts().where(Workspace.id == workspace_id))).one()
+        return _to_response(*row)
+
+    async def get_accessible_workspace(self) -> list[WorkspaceResponse]:
         """Retrieves all workspaces accessible by the current user.
 
         Returns:
-            list[Workspace]: List of accessible workspaces.
+            list[WorkspaceResponse]: Accessible workspaces with their counts.
         """
-        stmt = (
-            select(Workspace)
-            .join(Member, Workspace.id == Member.workspace_id)
-            .join(User, User.id == Member.user_id)
-            .where(User.id == self.current_user.id)
-            .distinct()
+        stmt = _workspace_with_counts().join(
+            Member,
+            (Member.workspace_id == Workspace.id) & (Member.user_id == self.current_user.id),
         )
+        rows = await self.session.execute(stmt)
+        return [_to_response(*row) for row in rows]
 
-        results = await self.session.scalars(stmt)
-        workspaces = list(results.all())
-        return workspaces
-
-    async def create_workspace(
-        self, workspace_name: str, description: str | None = None
-    ) -> Workspace:
+    async def create_workspace(self, workspace_name: str, description: str | None = None) -> WorkspaceResponse:
         """Creates a new workspace and adds current user as a member.
 
         Args:
@@ -101,7 +171,7 @@ class WorkspaceService:
             description (str | None, optional): Optional description. Defaults to None.
 
         Returns:
-            Workspace: Created workspace entity.
+            WorkspaceResponse: Created workspace.
 
         Raises:
             AppException: 409 if a workspace with the same name owned by user exists.
@@ -132,23 +202,23 @@ class WorkspaceService:
         new_member = Member(user_id=self.current_user.id, workspace_id=new_workspace.id)
         self.session.add(new_member)
         await self.session.commit()
-        await self.session.refresh(new_workspace)
 
-        return new_workspace
+        return await self._get_workspace_response(new_workspace.id)
 
-    async def get_workspace_by_id(self, workspace_id: int) -> Workspace:
+    async def get_workspace_by_id(self, workspace_id: int) -> WorkspaceResponse:
         """Retrieves workspace by ID if accessible by current user.
 
         Args:
             workspace_id (int): Target workspace ID.
 
         Returns:
-            Workspace: Found workspace entity.
+            WorkspaceResponse: Found workspace with its counts.
 
         Raises:
             AppException: 404 if workspace not found, 403 if access denied.
         """
-        return await self._check_workspace_access(workspace_id)
+        await self._check_workspace_access(workspace_id)
+        return await self._get_workspace_response(workspace_id)
 
     async def delete_workspace(self, workspace_id: int) -> None:
         """Deletes a workspace. Only workspace owner is permitted.
@@ -165,7 +235,20 @@ class WorkspaceService:
                 error_code=ErrorCode.FORBIDDEN,
                 message="Only the workspace owner can delete this workspace",
             )
+        # Block new repository FKs while capturing the whole cascade.
+        await self.session.refresh(workspace, with_for_update=True)
+        repo_ids = list(
+            await self.session.scalars(
+                select(Repository.id).where(Repository.workspace_id == workspace_id).order_by(Repository.id)
+            )
+        )
+        projects: dict[int, list[int]] = {}
+        for repo_id in repo_ids:
+            await assert_not_indexing(self.session, repo_id)
+            projects[repo_id] = list(await self.session.scalars(select(Project.id).where(Project.repo_id == repo_id)))
         await self.session.delete(workspace)
+        await self.session.flush()
+        await asyncio.to_thread(retire_projects, workspace_id, projects)
         await self.session.commit()
 
     async def add_member(
@@ -217,6 +300,7 @@ class WorkspaceService:
 
         new_member = Member(workspace_id=workspace_id, user_id=target_user.id)
         self.session.add(new_member)
+        await touch_workspace(self.session, workspace_id)
         await self.session.commit()
 
         return MemberResponse(
@@ -242,11 +326,7 @@ class WorkspaceService:
         """
         await self._check_workspace_access(workspace_id)
 
-        stmt = (
-            select(Member)
-            .options(selectinload(Member.user))
-            .where(Member.workspace_id == workspace_id)
-        )
+        stmt = select(Member).options(selectinload(Member.user)).where(Member.workspace_id == workspace_id)
         result = await self.session.scalars(stmt)
         members = list(result.all())
 
@@ -280,10 +360,7 @@ class WorkspaceService:
                 message="Cannot remove workspace owner",
             )
 
-        if (
-            self.current_user.id != workspace.owner_id
-            and self.current_user.id != target_user_id
-        ):
+        if self.current_user.id != workspace.owner_id and self.current_user.id != target_user_id:
             raise AppException(
                 error_code=ErrorCode.FORBIDDEN,
                 message="Only workspace owner or the user themselves can remove a member",
@@ -302,4 +379,5 @@ class WorkspaceService:
             )
 
         await self.session.delete(member)
+        await touch_workspace(self.session, workspace_id)
         await self.session.commit()

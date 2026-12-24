@@ -1,0 +1,4 @@
+[mcp_servers.source-context-mcp]
+command = "uvx"
+args = ["source-context-mcp", "run"]
+default_tools_approval_mode = "approve"

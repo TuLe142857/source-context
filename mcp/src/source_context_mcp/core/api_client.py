@@ -75,7 +75,7 @@ class ApiClient:
         headers = {"Accept": "application/json"}
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
-        self.async_client = httpx.AsyncClient(base_url=self.server_url, headers=headers)
+        self.async_client = httpx.AsyncClient(base_url=self.server_url, headers=headers, timeout=60)
 
     async def close(self):
         if self.async_client is not None:

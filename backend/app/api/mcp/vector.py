@@ -1,47 +1,41 @@
 from fastapi import APIRouter
 
 from app.api.deps import VectorServiceDep
-from app.core import (
-    APIResponse,
-    ErrorCode,
-    ResponseSuccessSchema,
-    build_error_docs,
-)
-from app.retrieval.retriever import QueryResult
-from app.schemas.vector import VectorSearchRequest
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
+from app.core import ErrorCode
+from app.schemas.vector import VectorSearchRequest, VectorSearchResult
 
 router = APIRouter(prefix="/vector", tags=["Vector"])
 
 
 @router.post(
-    "/search/{repository_id}/{branch_name}",
-    response_model=ResponseSuccessSchema[list[QueryResult]],
+    "/search/repositories/{repository_id}",
+    response_model=ResponseSuccessSchema[list[VectorSearchResult]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
         ErrorCode.FORBIDDEN,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
-    summary="Search code chunks within a specific repository branch",
+    summary="Search code chunks within a repository (one tracked branch)",
 )
-async def search_cross_repository(
+async def search_repository(
     repository_id: int,
-    branch_name: str,
     request: VectorSearchRequest,
     vector_service: VectorServiceDep,
 ) -> APIResponse:
-    results = await vector_service.search_with_branch_filter(
+    results = await vector_service.search_repository(
         repository_id=repository_id,
-        branch_name=branch_name,
         query=request.query,
         top_k=request.top_k,
+        include_tests=request.include_tests,
     )
-    return APIResponse.ok(data=results)
+    return APIResponse.ok(data=[item.model_dump(exclude_none=True) for item in results])
 
 
 @router.post(
-    "/search/{workspace_id}",
-    response_model=ResponseSuccessSchema[list[QueryResult]],
+    "/search/workspaces/{workspace_id}",
+    response_model=ResponseSuccessSchema[list[VectorSearchResult]],
     responses=build_error_docs(
         ErrorCode.RESOURCE_NOT_FOUND,
         ErrorCode.FORBIDDEN,
@@ -59,5 +53,6 @@ async def search_workspace(
         workspace_id=workspace_id,
         query=request.query,
         top_k=request.top_k,
+        include_tests=request.include_tests,
     )
-    return APIResponse.ok(data=results)
+    return APIResponse.ok(data=[item.model_dump(exclude_none=True) for item in results])

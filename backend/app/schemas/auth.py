@@ -24,9 +24,7 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int = Field(description="Access token lifetime in seconds")
-    refresh_token: str = Field(
-        description="Opaque refresh token. Single use: each refresh returns a new one."
-    )
+    refresh_token: str = Field(description="Opaque refresh token. Single use: each refresh returns a new one.")
     refresh_expires_in: int = Field(description="Refresh token lifetime in seconds")
     user: UserResponse
 
@@ -44,9 +42,7 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ForgotPasswordResponse(BaseModel):
-    masked_email: str = Field(
-        description="Where the code was sent, partly hidden, e.g. 'user***@gmail.com'."
-    )
+    masked_email: str = Field(description="Where the code was sent, partly hidden, e.g. 'user***@gmail.com'.")
 
 
 class ResetPasswordRequest(BaseModel):

@@ -8,13 +8,8 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, GitHubAppServiceDep
-from app.core import (
-    APIResponse,
-    AppException,
-    ErrorCode,
-    ResponseSuccessSchema,
-    build_error_docs,
-)
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
+from app.core import AppException, ErrorCode
 from app.core.config import settings
 from app.schemas.webhook import (
     GitHubLinkInstallationRequest,
@@ -44,9 +39,7 @@ async def verify_signature(request: Request) -> bool:
     return GitHubAppService.verify_signature(payload, signature)
 
 
-async def _resolve_state_to_user_and_workspace(
-    db: AsyncSession, state: str | None
-) -> tuple[int | None, int | None]:
+async def _resolve_state_to_user_and_workspace(db: AsyncSession, state: str | None) -> tuple[int | None, int | None]:
     """Parses state string to resolve user_id and workspace_id.
 
     Maintained for backward compatibility and test suites.
@@ -132,9 +125,7 @@ async def github_callback(
     Returns:
         RedirectResponse: Redirect to the frontend workspace or workspace list page.
     """
-    redirect_url = await service.complete_installation(
-        installation_id=installation_id, state=state
-    )
+    redirect_url = await service.complete_installation(installation_id=installation_id, state=state)
     return RedirectResponse(url=redirect_url)
 
 
@@ -164,9 +155,7 @@ async def github_setup(
     Returns:
         RedirectResponse: Redirect to the frontend workspace or workspace list page.
     """
-    redirect_url = await service.complete_installation(
-        installation_id=installation_id, state=state
-    )
+    redirect_url = await service.complete_installation(installation_id=installation_id, state=state)
     return RedirectResponse(url=redirect_url)
 
 

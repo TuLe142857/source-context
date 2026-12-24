@@ -1,13 +1,9 @@
 from fastapi import APIRouter
 
-from app.core import (
-    APIResponse,
-    ErrorCode,
-    ResponseSuccessSchema,
-    build_error_docs,
-)
-from app.schemas.pat import PATCreateRequest, PATCreateResponse, PATResponse
 from app.api.deps import PatServiceDep
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
+from app.core import ErrorCode
+from app.schemas.pat import PATCreateRequest, PATCreateResponse, PATResponse
 
 router = APIRouter(prefix="/user/tokens", tags=["Personal Access Tokens (API Keys)"])
 
@@ -40,7 +36,7 @@ async def create_personal_access_token(
         ErrorCode.UNAUTHORIZED,
         ErrorCode.UNKNOWN_ERROR,
     ),
-    summary="List all Personal Access Tokens for current user",
+    summary="List all Personal Access Tokens for current user, revoked ones included",
 )
 async def list_personal_access_tokens(
     pat_service: PatServiceDep,

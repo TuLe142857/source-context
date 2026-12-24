@@ -1,9 +1,9 @@
 from fastapi import APIRouter
+
 from .api_map import router as api_map_router
+from .general import router as general_router
 from .graph import router as graph_router
 from .vector import router as vector_router
-from .general import router as general_router
-
 
 mcp_router = APIRouter(prefix="/mcp/v1", tags=["MCP"])
 

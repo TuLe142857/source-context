@@ -3,27 +3,18 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, SecretStr, field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, JsonConfigSettingsSource, PydanticBaseSettingsSource, SettingsConfigDict
 
 CONFIG_DIR = Path.home() / ".source_context_mcp"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
 
-class PathMapping(BaseModel):
-    """Workspace/repository a local directory maps to (a value of ``Settings.path_mappings``)."""
-
-    workspace_id: int | None = None
-    """Workspace ID."""
-
-    repository_id: int | None = None
-    """Repository ID."""
-
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         json_file=CONFIG_FILE,
         json_file_encoding="utf-8",
+        extra="ignore",
     )
 
     server_url: str = "http://localhost:8000/mcp/v1"
@@ -31,9 +22,6 @@ class Settings(BaseSettings):
 
     token: SecretStr | None = None
     """Personal Access Token (PAT) generated on the REST API server. ``None`` when not configured."""
-
-    path_mappings: dict[str, PathMapping] = {}
-    """Map [host path, PathMapping]. The host path is matched exactly against the path the agent sends."""
 
     @field_validator("token", mode="before")
     @classmethod
@@ -43,10 +31,6 @@ class Settings(BaseSettings):
         if isinstance(raw, str) and not raw.strip():
             return None
         return value
-
-    def get_path_mapping(self, path: str) -> PathMapping | None:
-        """Return the mapping of ``path`` (exact match), or ``None`` if it is not mapped."""
-        return self.path_mappings.get(path)
 
     @classmethod
     def settings_customise_sources(

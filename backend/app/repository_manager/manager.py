@@ -2,18 +2,18 @@
 
 This module provides services and utilities to authenticate via GitHub App installation tokens,
 inspect authorized repositories, fetch branch metadata, clone or download private/public repositories,
-and execute post-download processing hooks.
+and download sources.
 """
 
-from collections.abc import Sequence
-from datetime import datetime
 import logging
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Sequence
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -29,69 +29,8 @@ from app.repository_manager.exceptions import (
     GitHubAppApiError,
     GitHubAppAuthenticationError,
 )
-from app.repository_manager.profile_extractor.models import RepoProfileResult
-from app.repository_manager.profile_extractor.service import RepoProfileService
 
 logger = logging.getLogger(__name__)
-
-
-# ==============================================================================
-# HOOK XỬ LÝ SAU KHI TẢI REPO (DELEGATES TO PROFILE_EXTRACTOR SERVICE)
-# ==============================================================================
-def post_download_metadata_hook(
-    destination: Path,
-    repository_url: str | None = None,
-    branch_name: str | None = None,
-    commit_sha: str | None = None,
-    extra_info: dict[str, Any] | None = None,
-    subprojects: list[tuple[str, str, str]] | None = None,
-) -> dict[str, Any]:
-    """Hook xử lý sau khi clone hoặc tải repository về hoàn tất.
-
-    Delegates to RepoProfileService to extract repository metadata and subprojects.
-
-    Args:
-        destination (Path): Đường dẫn thư mục cục bộ chứa mã nguồn repository.
-        repository_url (str | None, optional): Git clone URL của repository. Defaults to None.
-        branch_name (str | None, optional): Tên branch vừa tải về. Defaults to None.
-        commit_sha (str | None, optional): Commit hash hiện tại. Defaults to None.
-        extra_info (dict[str, Any] | None, optional): Thông tin phụ thêm nếu có. Defaults to None.
-        subprojects (list[tuple[str, str, str]] | None, optional): Danh sách (name, root_dir, language).
-
-    Returns:
-        dict[str, Any]: Dữ liệu thông tin cơ bản và profile được bóc tách từ repository.
-    """
-    profiler = RepoProfileService()
-    profile = profiler.profile_repository(
-        destination=destination,
-        repository_url=repository_url,
-        branch_name=branch_name or "main",
-        commit_sha=commit_sha or "HEAD",
-        subprojects=subprojects,
-    )
-
-    metadata: dict[str, Any] = {
-        "repository_url": profile.repository_url,
-        "branch_name": profile.branch_name,
-        "commit_sha": profile.commit_sha,
-        "local_path": str(destination),
-        "primary_language": profile.primary_language,
-        "summary": profile.summary,
-        "readme_content": profile.readme_content,
-        "license_name": profile.license_name,
-        "topics": profile.topics,
-        "languages_breakdown": profile.languages_breakdown,
-        "subrepos": [s.model_dump() for s in profile.subrepos],
-        "extra_info": profile.extra_info,
-    }
-
-    logger.info(
-        "post_download_metadata_hook hoàn thành cho %s: %d subrepos, language=%s",
-        destination.name,
-        len(profile.subrepos),
-        profile.primary_language,
-    )
-    return metadata
 
 
 class RepositoryManager:
@@ -160,9 +99,7 @@ class RepositoryManager:
         try:
             return jwt.encode(payload, private_key, algorithm="RS256")
         except jwt.PyJWTError as exc:
-            raise GitHubAppAuthenticationError(
-                f"Failed to sign JWT with GitHub App private key: {exc}"
-            ) from exc
+            raise GitHubAppAuthenticationError(f"Failed to sign JWT with GitHub App private key: {exc}") from exc
 
     def get_installation_token(self, installation_id: int) -> str:
         """Generate or retrieve a cached Installation Access Token for the given installation.
@@ -188,9 +125,7 @@ class RepositoryManager:
                     return token
 
         jwt_token = self.create_app_jwt()
-        url = (
-            f"https://api.github.com/app/installations/{installation_id}/access_tokens"
-        )
+        url = f"https://api.github.com/app/installations/{installation_id}/access_tokens"
         headers = {
             "Authorization": f"Bearer {jwt_token}",
             "Accept": "application/vnd.github+json",
@@ -207,9 +142,7 @@ class RepositoryManager:
             expires_at_str = data.get("expires_at")
             if expires_at_str:
                 try:
-                    exp_dt = datetime.fromisoformat(
-                        expires_at_str.replace("Z", "+00:00")
-                    )
+                    exp_dt = datetime.fromisoformat(expires_at_str.replace("Z", "+00:00"))
                     expires_at_ts = exp_dt.timestamp()
                 except ValueError:
                     expires_at_ts = now + 3500
@@ -226,13 +159,9 @@ class RepositoryManager:
                 installation_id,
                 exc,
             )
-            raise GitHubAppAuthenticationError(
-                f"Failed to acquire installation token from GitHub: {exc}"
-            ) from exc
+            raise GitHubAppAuthenticationError(f"Failed to acquire installation token from GitHub: {exc}") from exc
 
-    def list_authorized_repos(
-        self, token_or_installation_id: str | int
-    ) -> list[dict[str, Any]]:
+    def list_authorized_repos(self, token_or_installation_id: str | int) -> list[dict[str, Any]]:
         """List all repositories authorized for the installation.
 
         Args:
@@ -503,61 +432,6 @@ class RepositoryManager:
             )
         return None
 
-    def get_repo_profile(
-        self,
-        owner: str,
-        repo: str,
-        branch: str | None = None,
-        token_or_installation_id: str | int | None = None,
-        *,
-        installation_id: int | None = None,
-        token: str | None = None,
-    ) -> RepoProfileResult:
-        """Extracts technical profile for a repository using GitHub API (Zero-Clone).
-
-        Args:
-            owner (str): Repository owner.
-            repo (str): Repository name.
-            branch (str | None, optional): Target branch. If None, resolves default branch. Defaults to None.
-            token_or_installation_id (str | int | None, optional): Token or installation ID. Defaults to None.
-            installation_id (int | None, optional): Explicit installation ID keyword argument. Defaults to None.
-            token (str | None, optional): Explicit token keyword argument. Defaults to None.
-
-        Returns:
-            RepoProfileResult: Technical profile extracted via GitHub API.
-        """
-        auth_target = token or installation_id or token_or_installation_id
-        resolved_token: str | None = None
-        if isinstance(auth_target, int):
-            resolved_token = self.get_installation_token(auth_target)
-        elif isinstance(auth_target, str):
-            resolved_token = auth_target
-
-        details = self.get_repo_details(
-            owner, repo, token_or_installation_id=auth_target
-        )
-        target_branch = branch or details.get("default_branch", "main")
-        description = details.get("description")
-
-        commit_sha = (
-            self.get_branch_commit_sha(
-                owner,
-                repo,
-                target_branch,
-                token_or_installation_id=auth_target,
-            )
-            or "HEAD"
-        )
-
-        return RepoProfileService().profile_github_repository(
-            owner=owner,
-            repo=repo,
-            branch=target_branch,
-            token=resolved_token,
-            commit_sha=commit_sha,
-            summary=description,
-        )
-
     def build_authenticated_clone_url(self, git_url: str, token: str) -> str:
         """Build an authenticated clone URL using x-access-token for GitHub.
 
@@ -634,9 +508,7 @@ class RepositoryManager:
             check=False,
         )
 
-        commit_sha = self._run_git(
-            ["-C", str(dest_path), "rev-parse", "HEAD"]
-        ).stdout.strip()
+        commit_sha = self._run_git(["-C", str(dest_path), "rev-parse", "HEAD"]).stdout.strip()
         return GitRepositoryMetadata(
             repository_root=dest_path,
             branch=branch,
@@ -698,6 +570,7 @@ class RepositoryManager:
         branch_name: str,
         destination: Path,
         installation_id: int | None = None,
+        commit_sha: str | None = None,
     ) -> GitRepositoryMetadata:
         """Clone a specific branch into destination, or fetch latest if already present.
 
@@ -709,9 +582,15 @@ class RepositoryManager:
             branch_name (str): Target branch name.
             destination (Path): Path where the repository branch should be stored.
             installation_id (int | None, optional): GitHub App installation ID. Defaults to None.
+            commit_sha (str | None, optional): Full commit SHA to check out instead of the
+                branch head, e.g. when the branch moved on after an indexing job was
+                created. Defaults to None (branch head).
 
         Returns:
             GitRepositoryMetadata: Repository metadata containing commit_sha and root path.
+
+        Raises:
+            GitCommandError: If ``commit_sha`` cannot be fetched or checked out.
         """
         destination.parent.mkdir(parents=True, exist_ok=True)
 
@@ -720,9 +599,7 @@ class RepositoryManager:
             token = self.get_installation_token(installation_id)
 
         target_clone_url = (
-            self.build_authenticated_clone_url(repository_url, token)
-            if token is not None
-            else repository_url
+            self.build_authenticated_clone_url(repository_url, token) if token is not None else repository_url
         )
 
         clean_remote_url = repository_url.strip()
@@ -783,20 +660,37 @@ class RepositoryManager:
                     check=False,
                 )
             except Exception as exc:
-                logger.warning(
-                    "Error during git fetch/reset for %s: %s", destination, exc
-                )
+                logger.warning("Error during git fetch/reset for %s: %s", destination, exc)
 
-        commit_sha = self._run_git(
-            ["-C", str(destination), "rev-parse", "HEAD"]
-        ).stdout.strip()
+        head_sha = self.checkout_sha(destination)
+
+        if commit_sha and head_sha != commit_sha:
+            # GitHub serves any reachable commit by SHA, so a shallow fetch is enough.
+            fetch_source = target_clone_url if token is not None else "origin"
+            self._run_git(
+                [
+                    "-C",
+                    str(destination),
+                    "fetch",
+                    fetch_source,
+                    commit_sha,
+                    "--depth",
+                    "1",
+                ]
+            )
+            self._run_git(["-C", str(destination), "reset", "--hard", "FETCH_HEAD"])
+            head_sha = self.checkout_sha(destination)
 
         return GitRepositoryMetadata(
             repository_root=destination,
             branch=branch_name,
-            commit_sha=commit_sha,
+            commit_sha=head_sha,
             remote_url=clean_remote_url,
         )
+
+    def checkout_sha(self, destination: Path) -> str:
+        """Read the actual HEAD of a local checkout."""
+        return self._run_git(["-C", str(destination), "rev-parse", "HEAD"]).stdout.strip()
 
     def _run_git(
         self,
@@ -836,13 +730,8 @@ class RepositoryManager:
 
         if check and result.returncode != 0:
             # Mask potential tokens in error output for safety
-            sanitized_err = re.sub(
-                r"x-access-token:[^@]+@", "x-access-token:***@", result.stderr
-            )
-            sanitized_cmd = [
-                re.sub(r"x-access-token:[^@]+@", "x-access-token:***@", arg)
-                for arg in command
-            ]
+            sanitized_err = re.sub(r"x-access-token:[^@]+@", "x-access-token:***@", result.stderr)
+            sanitized_cmd = [re.sub(r"x-access-token:[^@]+@", "x-access-token:***@", arg) for arg in command]
             raise GitCommandError(sanitized_cmd, result.returncode, sanitized_err)
 
         return result
@@ -926,9 +815,7 @@ def clone_private_repo(
     )
 
 
-def download_repo_tarball(
-    owner: str, repo: str, branch: str, token: str, output_path: str
-) -> Path:
+def download_repo_tarball(owner: str, repo: str, branch: str, token: str, output_path: str) -> Path:
     """Tải trực tiếp source code dạng nén (.tar.gz) về máy chủ không cần cài git.
 
     Args:
@@ -948,33 +835,4 @@ def download_repo_tarball(
         branch=branch,
         token=token,
         output_path=output_path,
-    )
-
-
-def get_repo_profile(
-    owner: str,
-    repo: str,
-    branch: str | None = None,
-    token: str | None = None,
-    installation_id: int | None = None,
-) -> RepoProfileResult:
-    """Trích xuất thông tin kỹ thuật (tech stack, framework, commands) trực tiếp qua GitHub API.
-
-    Args:
-        owner (str): Chủ sở hữu repository.
-        repo (str): Tên repository.
-        branch (str | None, optional): Nhánh phân tích. Defaults to None (default branch).
-        token (str | None, optional): Installation access token. Defaults to None.
-        installation_id (int | None, optional): GitHub App installation ID. Defaults to None.
-
-    Returns:
-        RepoProfileResult: Hồ sơ kỹ thuật của repository.
-    """
-    manager = RepositoryManager()
-    return manager.get_repo_profile(
-        owner=owner,
-        repo=repo,
-        branch=branch,
-        token=token,
-        installation_id=installation_id,
     )

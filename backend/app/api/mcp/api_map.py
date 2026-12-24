@@ -4,7 +4,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.api.deps import CurrentAgent, DBSession, GraphServiceDep
-from app.core import APIResponse, ErrorCode, ResponseSuccessSchema, build_error_docs
+from app.api.response import APIResponse, ResponseSuccessSchema, build_error_docs
+from app.core import ErrorCode
 from app.services.access_control import assert_project_access
 
 router = APIRouter(prefix="/api-map", tags=["API Map"])
@@ -12,6 +13,7 @@ router = APIRouter(prefix="/api-map", tags=["API Map"])
 
 class ApiEndpointResponse(BaseModel):
     id: str
+    """Identifier valid while the owning index is active."""
     protocol: str
     signature: str | None
     framework: str | None
@@ -21,7 +23,6 @@ class ApiEndpointResponse(BaseModel):
     handler_name: str | None
     start_line: int | None
     """1-based line of the handler node."""
-    caller_count: int
     details: dict[str, Any]
     """Protocol-specific fields, e.g. REST: ``http_method``, ``path``, ``path_params``."""
     metadata: dict[str, Any]
@@ -29,6 +30,7 @@ class ApiEndpointResponse(BaseModel):
 
 class ApiCallResponse(BaseModel):
     id: str
+    """Identifier valid while the owning index is active."""
     protocol: str
     signature: str | None
     library: str | None
@@ -40,9 +42,6 @@ class ApiCallResponse(BaseModel):
     scope: str | None
     start_line: int | None
     """1-based line of the call node."""
-    targets: list[dict[str, Any]]
-    """Endpoints the call resolves to: ``endpoint_id``, ``project_id``, ``signature``,
-    ``rule``, ``confidence``. Empty when unresolved."""
     details: dict[str, Any]
     """Protocol-specific fields, e.g. REST: ``http_method``, ``path``."""
     metadata: dict[str, Any]

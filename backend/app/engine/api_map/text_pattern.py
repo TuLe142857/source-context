@@ -1,38 +1,35 @@
 """Hướng 1 — text pattern: regex rules over UAST nodes and their source text.
 
 The engine knows no framework and no language. A language contributes a rule table
-(``languages/<language>/rest_patterns.py``); evidence is purely textual - a verb-like name, a
+(``languages/<language>/api_map/rest_patterns.py``); evidence is purely textual - a verb-like name, a
 URL-like argument, a client-like receiver - hence the lower confidence. Framework detections
 override these on the same anchor (``build.merge_detections``).
 
-Only fields every language's UAST has are read: ``FunctionNode.decorators``, ``CallNode.name /
-subject`` and span, ``VariableNode.initial_value``, ``ImportNode.module_path``.
+Only fields every language's UAST has are read: ``FunctionNodeModel.decorators``, ``CallNodeModel.name /
+subject`` and span, ``VariableNodeModel.initial_value``, ``ImportNodeModel.module_path``.
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Callable
 from typing import Any
 
-from app.engine.parser.uast import (
-    CallNode,
-    FunctionNode,
-    ImportNode,
-    TypeDefinitionNode,
-    UASTNode,
-    VariableNode,
+from app.engine.graph.model import (
+    CallNodeModel,
+    FunctionNodeModel,
+    ImportNodeModel,
+    TypeDefinitionNodeModel,
+    UASTNodeModel,
+    VariableNodeModel,
 )
 
-from .context import ApiMapContext, walk
+from .context import ApiMapContext
 from .handlers.api_handler import Detection
 from .handlers.rest_api_handler import RestApiHandler
 
-logger = logging.getLogger(__name__)
-
 type Patterns = dict[str, Any]
-"""A language's rule table, see ``languages/python/rest_patterns.py``."""
+"""A language's rule table, see ``languages/python/api_map/rest_patterns.py``."""
 
 type Lookup = Callable[[str], str | None]
 """Name -> known string value, in the scope of one node."""
@@ -44,35 +41,22 @@ MAX_CALL_CONFIDENCE = 0.8
 """Pattern detections always stay below framework ones."""
 
 
-def detect(
-    handler: RestApiHandler, ctx: ApiMapContext, paths: list[str], patterns: Patterns
-) -> list[Detection]:
-    """Endpoints and calls of ``paths`` found by the rules of ``patterns``."""
-
+def detect_file(handler: RestApiHandler, ctx: ApiMapContext, path: str, patterns: Patterns) -> list[Detection]:
+    """Apply the textual rules to one file's persisted nodes."""
     detections: list[Detection] = []
-    for path in paths:
-        try:
-            nodes = list(walk(ctx.uast(path)))
-        except OSError:
-            logger.warning("Cannot read %s, skipping", path)
-            continue
-        scope = _file_scope(nodes, patterns)
-        functions = {
-            node.name: node
-            for node in nodes
-            if isinstance(node, FunctionNode) and node.name
-        }
-        for node in nodes:
-            if isinstance(node, FunctionNode):
-                for decorator in node.decorators:
-                    detections += _decorator_endpoints(
-                        handler, ctx, path, node, decorator, scope, patterns
-                    )
-            elif isinstance(node, CallNode) and node.name:
-                # a call registering a route (`app.get("/x", handler)`) is not a request
-                detections += _call_endpoints(
-                    handler, ctx, path, node, scope, functions, patterns
-                ) or _calls(handler, ctx, path, node, scope, patterns)
+    graph = ctx.nodes(path)
+    nodes = graph.nodes
+    scope = _file_scope(nodes, graph.parents, patterns)
+    functions = {node.name: node for node in nodes if isinstance(node, FunctionNodeModel) and node.name}
+    for node in nodes:
+        if isinstance(node, FunctionNodeModel):
+            for decorator in node.decorators:
+                detections += _decorator_endpoints(handler, ctx, path, node, decorator, scope, patterns)
+        elif isinstance(node, CallNodeModel) and node.name:
+            # a call registering a route (`app.get("/x", handler)`) is not a request
+            detections += _call_endpoints(handler, ctx, path, node, scope, functions, patterns) or _calls(
+                handler, ctx, path, node, scope, patterns
+            )
     return detections
 
 
@@ -93,11 +77,7 @@ def _scan(text: str, on_depth0: Callable[[int, str], None]) -> None:
                 index += len(quote) - 1
                 quote = ""
         elif char in "\"'`":
-            quote = (
-                text[index : index + 3]
-                if text[index : index + 3] in ('"""', "'''")
-                else char
-            )
+            quote = text[index : index + 3] if text[index : index + 3] in ('"""', "'''") else char
             index += len(quote) - 1
         else:
             if depth == 0:
@@ -136,9 +116,7 @@ def _split_top_level(text: str, separator: str) -> list[str]:
     return parts
 
 
-def split_arguments(
-    arguments: str, patterns: Patterns
-) -> tuple[list[str], dict[str, str]]:
+def split_arguments(arguments: str, patterns: Patterns) -> tuple[list[str], dict[str, str]]:
     """Positional and keyword arguments; unpacked ones (``*a``, ``**kw``) are dropped."""
 
     positional: list[str] = []
@@ -167,16 +145,12 @@ def evaluate_text(expression: str, lookup: Lookup, patterns: Patterns) -> str | 
     """
 
     result: list[str] = []
-    for part in (
-        piece.strip() for piece in _split_top_level(expression, patterns["concat"])
-    ):
+    for part in (piece.strip() for piece in _split_top_level(expression, patterns["concat"])):
         if match := patterns["string"].fullmatch(part):
             body = match.group("body")
             if _interpolates(match, patterns):
                 body = patterns["hole"].sub(
-                    lambda hole: (
-                        lookup(hole.group(1).strip()) or _placeholder(hole.group(1))
-                    ),
+                    lambda hole: lookup(hole.group(1).strip()) or _placeholder(hole.group(1)),
                     body,
                 )
             result.append(body)
@@ -192,14 +166,10 @@ def _interpolates(match: re.Match[str], patterns: Patterns) -> bool:
 
     flag = patterns.get("interpolating_prefix", "")
     prefix = (match.group("prefix") or "").lower()
-    return bool(flag and flag in prefix) or match.group("quote") in patterns.get(
-        "interpolating_quotes", ()
-    )
+    return bool(flag and flag in prefix) or match.group("quote") in patterns.get("interpolating_quotes", ())
 
 
-def _pick(
-    positional: list[str], keyword: dict[str, str], where: tuple[int, str]
-) -> str | None:
+def _pick(positional: list[str], keyword: dict[str, str], where: tuple[int, str]) -> str | None:
     index, name = where
     if name in keyword:
         return keyword[name]
@@ -220,17 +190,13 @@ def _object_property(text: str | None, key: str) -> str | None:
     return None
 
 
-def _argument(
-    positional: list[str], keyword: dict[str, str], rule: dict[str, Any], name: str
-) -> str | None:
+def _argument(positional: list[str], keyword: dict[str, str], rule: dict[str, Any], name: str) -> str | None:
     """Text of the ``name`` argument of a rule: ``<name>_arg`` (position, keyword) or
     ``<name>_option`` (position of an options object, property)."""
 
     if f"{name}_option" in rule:
         index, key = rule[f"{name}_option"]
-        value = _object_property(
-            positional[index] if index < len(positional) else None, key
-        )
+        value = _object_property(positional[index] if index < len(positional) else None, key)
         if value is not None or f"{name}_arg" not in rule:
             return value
     if f"{name}_arg" in rule:
@@ -252,31 +218,20 @@ def _string_list(text: str, patterns: Patterns) -> list[str]:
 # ---------------------------------------------------------------------- file scope
 
 
-def _file_scope(nodes: list[UASTNode], patterns: Patterns) -> Scope:
+def _file_scope(nodes: list[UASTNodeModel], parent: dict[str, UASTNodeModel], patterns: Patterns) -> Scope:
     """Constants, router prefixes and hints of one file."""
 
-    parent = {child.id: node for node in nodes for child in node.children}
-    modules = [
-        node.module_path
-        for node in nodes
-        if isinstance(node, ImportNode) and node.module_path
-    ]
+    modules = [node.module_path for node in nodes if isinstance(node, ImportNodeModel) and node.module_path]
     # `fastapi.routing` -> fastapi; `@nestjs/common` and `node-fetch` stay whole
     imports = set(modules) | {module.lstrip(".").split(".")[0] for module in modules}
     scope: Scope = {
         "parent": parent,
         "imports": imports,
         "framework": next(
-            (
-                patterns["frameworks"][m]
-                for m in sorted(imports)
-                if m in patterns["frameworks"]
-            ),
+            (patterns["frameworks"][m] for m in sorted(imports) if m in patterns["frameworks"]),
             None,
         ),
-        "http_library": next(
-            (m for m in sorted(imports) if m in patterns["http_libraries"]), None
-        ),
+        "http_library": next((m for m in sorted(imports) if m in patterns["http_libraries"]), None),
         "constants": {},
         "inits": {},
         "prefixes": {},
@@ -285,29 +240,21 @@ def _file_scope(nodes: list[UASTNode], patterns: Patterns) -> Scope:
     variables = [
         node
         for node in nodes
-        if isinstance(node, VariableNode)
+        if isinstance(node, VariableNodeModel)
         and node.kind in ("variable", "constant")
         and node.name
         and node.initial_value
     ]
     for variable in variables:
-        scope["inits"][(_enclosing_function(scope, variable), variable.name)] = (
-            variable.initial_value or ""
-        ).strip()
+        scope["inits"][(_enclosing_function(scope, variable), variable.name)] = (variable.initial_value or "").strip()
     for _ in range(2):  # constants that use constants (BASE + "/x") need a second pass
         for variable in variables:
-            value = _evaluate_value(
-                variable.initial_value or "", _lookup(scope, variable), patterns
-            )
+            value = _evaluate_value(variable.initial_value or "", _lookup(scope, variable), patterns)
             if value is not None:
-                scope["constants"][
-                    (_enclosing_function(scope, variable), variable.name)
-                ] = value
+                scope["constants"][(_enclosing_function(scope, variable), variable.name)] = value
 
     router_constructor: re.Pattern[str] | None = patterns.get("router_constructor")
-    if (
-        router_constructor is None
-    ):  # no router carries a prefix in this language (Express)
+    if router_constructor is None:  # no router carries a prefix in this language (Express)
         return scope
     for variable in variables:
         value = (variable.initial_value or "").strip()
@@ -316,9 +263,7 @@ def _file_scope(nodes: list[UASTNode], patterns: Patterns) -> Scope:
         _, keyword = split_arguments(call_arguments(value), patterns)
         for name in patterns["router_prefix_keywords"]:
             if name in keyword:
-                prefix = evaluate_text(
-                    keyword[name], _lookup(scope, variable), patterns
-                )
+                prefix = evaluate_text(keyword[name], _lookup(scope, variable), patterns)
                 if prefix is not None:
                     scope["prefixes"][variable.name] = prefix
     return scope
@@ -328,9 +273,7 @@ def _evaluate_value(value: str, lookup: Lookup, patterns: Patterns) -> str | Non
     """A variable's initial value: a string expression, or an env lookup (default first)."""
 
     value = value.strip()
-    if "env_expression" in patterns and (
-        env := patterns["env_expression"].match(value)
-    ):
+    if "env_expression" in patterns and (env := patterns["env_expression"].match(value)):
         # process.env.X || "default"
         default = env.group("default")
         result = evaluate_text(default, lookup, patterns) if default else None
@@ -338,10 +281,7 @@ def _evaluate_value(value: str, lookup: Lookup, patterns: Patterns) -> str | Non
     if "env_getter" in patterns and patterns["env_getter"].match(value):
         positional, keyword = split_arguments(call_arguments(value), patterns)
         default = _pick(positional, keyword, (1, "default"))
-        if (
-            default is not None
-            and (result := evaluate_text(default, lookup, patterns)) is not None
-        ):
+        if default is not None and (result := evaluate_text(default, lookup, patterns)) is not None:
             return result
         name = _pick(positional, keyword, (0, "key"))
         env = evaluate_text(name, lookup, patterns) if name is not None else None
@@ -349,24 +289,24 @@ def _evaluate_value(value: str, lookup: Lookup, patterns: Patterns) -> str | Non
     return evaluate_text(value, lookup, patterns)
 
 
-def _enclosing_function(scope: Scope, node: UASTNode) -> str | None:
-    """Id of the nearest enclosing ``FunctionNode`` (ancestors only), ``None`` at module level."""
+def _enclosing_function(scope: Scope, node: UASTNodeModel) -> str | None:
+    """Id of the nearest enclosing ``FunctionNodeModel`` (ancestors only), ``None`` at module level."""
 
-    current = scope["parent"].get(node.id)
+    current = scope["parent"].get(node.uid)
     while current is not None:
-        if isinstance(current, FunctionNode):
-            return current.id
-        current = scope["parent"].get(current.id)
+        if isinstance(current, FunctionNodeModel):
+            return current.uid
+        current = scope["parent"].get(current.uid)
     return None
 
 
-def _lookup(scope: Scope, node: UASTNode) -> Lookup:
+def _lookup(scope: Scope, node: UASTNodeModel) -> Lookup:
     """Constants visible from ``node``: its enclosing function's first, then the module's."""
 
     return _scoped(scope, node, "constants")
 
 
-def _scoped(scope: Scope, node: UASTNode, table: str) -> Lookup:
+def _scoped(scope: Scope, node: UASTNodeModel, table: str) -> Lookup:
     function_id = _enclosing_function(scope, node)
     values: dict[tuple[str | None, str], str] = scope[table]
 
@@ -376,24 +316,22 @@ def _scoped(scope: Scope, node: UASTNode, table: str) -> Lookup:
     return lookup
 
 
-def _qualified_name(scope: Scope, node: UASTNode) -> str:
+def _qualified_name(scope: Scope, node: UASTNodeModel) -> str:
     """``UserClient.fetch`` for a node inside that method (the node itself included)."""
 
     names: list[str] = []
-    current: UASTNode | None = node
+    current: UASTNodeModel | None = node
     while current is not None:
-        if isinstance(current, FunctionNode | TypeDefinitionNode) and current.name:
+        if isinstance(current, FunctionNodeModel | TypeDefinitionNodeModel) and current.name:
             names.append(current.name)
-        current = scope["parent"].get(current.id)
+        current = scope["parent"].get(current.uid)
     return ".".join(reversed(names)) or "<module>"
 
 
 # ---------------------------------------------------------------------- endpoints
 
 
-def _methods(
-    verb: str | None, keyword: dict[str, str], rule: dict[str, Any], patterns: Patterns
-) -> list[str]:
+def _methods(verb: str | None, keyword: dict[str, str], rule: dict[str, Any], patterns: Patterns) -> list[str]:
     """Verb in the decorator name, else the methods keyword, else the rule's default."""
 
     if verb:
@@ -423,13 +361,11 @@ def _join(prefix: str, local: str, rule: dict[str, Any]) -> str:
     return "/" + "/".join(parts)
 
 
-def _class_prefix(
-    scope: Scope, function: FunctionNode, rule: dict[str, Any], patterns: Patterns
-) -> str | None:
+def _class_prefix(scope: Scope, function: FunctionNodeModel, rule: dict[str, Any], patterns: Patterns) -> str | None:
     """Prefix a decorator of the enclosing class gives (NestJS ``@Controller("users")``)."""
 
-    owner = scope["parent"].get(function.id)
-    if "class_prefix" not in rule or not isinstance(owner, TypeDefinitionNode):
+    owner = scope["parent"].get(function.uid)
+    if "class_prefix" not in rule or not isinstance(owner, TypeDefinitionNodeModel):
         return None
     for decorator in owner.decorators:
         if not rule["class_prefix"].match(decorator):
@@ -447,7 +383,7 @@ def _decorator_endpoints(
     handler: RestApiHandler,
     ctx: ApiMapContext,
     path: str,
-    function: FunctionNode,
+    function: FunctionNodeModel,
     decorator: str,
     scope: Scope,
     patterns: Patterns,
@@ -459,9 +395,7 @@ def _decorator_endpoints(
         positional, keyword = split_arguments(call_arguments(decorator), patterns)
         path_text = _argument(positional, keyword, rule, "path")
         local = _route_path(
-            evaluate_text(path_text, _lookup(scope, function), patterns)
-            if path_text is not None
-            else "",
+            evaluate_text(path_text, _lookup(scope, function), patterns) if path_text is not None else "",
             rule,
         )
         if local is None:
@@ -488,9 +422,7 @@ def _decorator_endpoints(
                 ),
                 anchor,
             )
-            for method in _methods(
-                match.groupdict().get("verb"), keyword, rule, patterns
-            )
+            for method in _methods(match.groupdict().get("verb"), keyword, rule, patterns)
         ]
     return []
 
@@ -499,18 +431,15 @@ def _call_endpoints(
     handler: RestApiHandler,
     ctx: ApiMapContext,
     path: str,
-    node: CallNode,
+    node: CallNodeModel,
     scope: Scope,
-    functions: dict[str, FunctionNode],
+    functions: dict[str, FunctionNodeModel],
     patterns: Patterns,
 ) -> list[Detection]:
     for rule in patterns["endpoint_calls"]:
         if not rule["name"].fullmatch(node.name or ""):
             continue
-        if (
-            rule.get("requires_import")
-            and rule["requires_import"] not in scope["imports"]
-        ):
+        if rule.get("requires_import") and rule["requires_import"] not in scope["imports"]:
             continue
         if "receiver" in rule and not rule["receiver"].search(node.subject or ""):
             continue
@@ -523,19 +452,15 @@ def _call_endpoints(
         path_text = _argument(positional, keyword, rule, "path")
         if path_text is None:
             return []
-        local = _route_path(
-            evaluate_text(path_text, _lookup(scope, node), patterns), rule
-        )
+        local = _route_path(evaluate_text(path_text, _lookup(scope, node), patterns), rule)
         if local is None:
             return []
         handler_text = _argument(positional, keyword, rule, "handler")
         target = functions.get(handler_text.strip()) if handler_text else None
         full = _join(scope["prefixes"].get(node.subject or "", ""), local, rule)
-        # an inline handler has no FunctionNode: the route hangs on its registering call
+        # an inline handler has no FunctionNodeModel: the route hangs on its registering call
         anchor = (
-            (path, target.start_byte, target.end_byte)
-            if target is not None
-            else (path, node.start_byte, node.end_byte)
+            (path, target.start_byte, target.end_byte) if target is not None else (path, node.start_byte, node.end_byte)
         )
         verb = node.name if rule.get("method_from_name") else None
         return [
@@ -547,9 +472,7 @@ def _call_endpoints(
                     framework=scope["framework"],
                     raw=path_text,
                     file=path,
-                    handler_name=_qualified_name(scope, target)
-                    if target is not None
-                    else handler_text,
+                    handler_name=_qualified_name(scope, target) if target is not None else handler_text,
                     detector="pattern",
                     rule=rule["id"],
                     confidence=rule["confidence"],
@@ -568,7 +491,7 @@ def _calls(
     handler: RestApiHandler,
     ctx: ApiMapContext,
     path: str,
-    node: CallNode,
+    node: CallNodeModel,
     scope: Scope,
     patterns: Patterns,
 ) -> list[Detection]:
@@ -581,9 +504,7 @@ def _calls(
         positional, keyword = split_arguments(call_arguments(text), patterns)
         url_text = _argument(positional, keyword, rule, "url")
         lookup = _lookup(scope, node)
-        url = (
-            evaluate_text(url_text, lookup, patterns) if url_text is not None else None
-        )
+        url = evaluate_text(url_text, lookup, patterns) if url_text is not None else None
         if url is None or not patterns["url_like"].match(url):
             return []
         confidence = _call_confidence(ctx, path, node, url, scope, rule, patterns)
@@ -606,7 +527,7 @@ def _calls(
 
 
 def _call_method(
-    node: CallNode,
+    node: CallNodeModel,
     positional: list[str],
     keyword: dict[str, str],
     rule: dict[str, Any],
@@ -629,7 +550,7 @@ def _call_method(
 def _call_confidence(
     ctx: ApiMapContext,
     path: str,
-    node: CallNode,
+    node: CallNodeModel,
     url: str,
     scope: Scope,
     rule: dict[str, Any],
@@ -659,23 +580,17 @@ def _call_confidence(
     return score
 
 
-def _non_http_receiver(scope: Scope, node: CallNode, patterns: Patterns) -> bool:
+def _non_http_receiver(scope: Scope, node: CallNodeModel, patterns: Patterns) -> bool:
     """``cache = {}`` / ``cache = new Map()`` then ``cache.get("/users/1")``: a container, not a client."""
 
     regex = patterns.get("non_http_receiver_init")
-    if (
-        regex is None
-        or not node.subject
-        or not re.fullmatch(r"[A-Za-z_$][\w$]*", node.subject)
-    ):
+    if regex is None or not node.subject or not re.fullmatch(r"[A-Za-z_$][\w$]*", node.subject):
         return False
     init = _scoped(scope, node, "inits")(node.subject)
     return init is not None and regex.match(init) is not None
 
 
-def _scip_verdict(
-    ctx: ApiMapContext, path: str, node: CallNode, patterns: Patterns
-) -> str | None:
+def _scip_verdict(ctx: ApiMapContext, path: str, node: CallNodeModel, patterns: Patterns) -> str | None:
     """``"http"`` / ``"other"`` when SCIP knows the callee's owner, ``None`` when it does not.
 
     The callee span is found on bytes: the first occurrence of ``name`` after the subject.

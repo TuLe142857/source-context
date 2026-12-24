@@ -13,29 +13,15 @@ from app.engine.graph.service import GraphService
 from app.infra.s3 import get_s3_client
 from app.integrations.mail import get_mail_client
 from app.services.auth_service import AuthService
-from app.services.branch_service import BranchService
 from app.services.general_service import GeneralService
 from app.services.github_app_service import GitHubAppService
 from app.services.indexing_service import IndexingService
 from app.services.notification_service import NotificationService
 from app.services.pat_service import PatService
+from app.services.project_service import ProjectService
+from app.services.repository_service import RepositoryService
 from app.services.vector_service import VectorService
 from app.services.workspace_service import WorkspaceService
-
-
-def get_vector_service(
-    code_retriever: CodeRetrieverDep,
-    db: DBSession,
-    current_agent: CurrentAgent,
-) -> VectorService:
-    return VectorService(
-        retriever=code_retriever,
-        db_session=db,
-        current_agent=current_agent,
-    )
-
-
-VectorServiceDep = Annotated[VectorService, Depends(get_vector_service)]
 
 
 def get_graph_service(
@@ -47,6 +33,23 @@ def get_graph_service(
 GraphServiceDep = Annotated[GraphService, Depends(get_graph_service)]
 
 
+def get_vector_service(
+    code_retriever: CodeRetrieverDep,
+    graph_service: GraphServiceDep,
+    db: DBSession,
+    current_agent: CurrentAgent,
+) -> VectorService:
+    return VectorService(
+        retriever=code_retriever,
+        graph_service=graph_service,
+        db_session=db,
+        current_agent=current_agent,
+    )
+
+
+VectorServiceDep = Annotated[VectorService, Depends(get_vector_service)]
+
+
 def get_notification_service() -> NotificationService:
     return NotificationService(
         mail_client=get_mail_client(get_settings()),
@@ -54,9 +57,7 @@ def get_notification_service() -> NotificationService:
     )
 
 
-NotificationServiceDep = Annotated[
-    NotificationService, Depends(get_notification_service)
-]
+NotificationServiceDep = Annotated[NotificationService, Depends(get_notification_service)]
 
 
 def get_auth_service(
@@ -83,9 +84,7 @@ def get_pat_service(current_user: CurrentUser, session: DBSession) -> PatService
 PatServiceDep = Annotated[PatService, Depends(get_pat_service)]
 
 
-def get_workspace_service(
-    current_user: CurrentUser, session: DBSession
-) -> WorkspaceService:
+def get_workspace_service(current_user: CurrentUser, session: DBSession) -> WorkspaceService:
     """Dependency provider for WorkspaceService.
 
     Args:
@@ -101,25 +100,28 @@ def get_workspace_service(
 WorkspaceServiceDep = Annotated[WorkspaceService, Depends(get_workspace_service)]
 
 
-def get_branch_service(current_user: CurrentUser, session: DBSession) -> BranchService:
-    return BranchService(session=session, current_user=current_user)
+def get_repository_service(current_user: CurrentUser, session: DBSession) -> RepositoryService:
+    return RepositoryService(session=session, current_user=current_user)
 
 
-BranchServiceDep = Annotated[BranchService, Depends(get_branch_service)]
+RepositoryServiceDep = Annotated[RepositoryService, Depends(get_repository_service)]
 
 
-def get_indexing_service(
-    current_user: CurrentUser, session: DBSession
-) -> IndexingService:
+def get_project_service(current_user: CurrentUser, session: DBSession) -> ProjectService:
+    return ProjectService(session=session, current_user=current_user)
+
+
+ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
+
+
+def get_indexing_service(current_user: CurrentUser, session: DBSession) -> IndexingService:
     return IndexingService(session=session, current_user=current_user)
 
 
 IndexingServiceDep = Annotated[IndexingService, Depends(get_indexing_service)]
 
 
-def get_general_service(
-    current_agent: CurrentAgent, session: DBSession
-) -> GeneralService:
+def get_general_service(current_agent: CurrentAgent, session: DBSession) -> GeneralService:
     return GeneralService(session=session, current_agent=current_agent)
 
 

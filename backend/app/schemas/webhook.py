@@ -12,14 +12,22 @@ class GitHubStatusResponse(BaseModel):
     manage_url: str | None = None
 
 
+class GitHubInstallationInfoResponse(BaseModel):
+    """GitHub App the backend is configured with, and where to install it."""
+
+    app_id: str
+    app_name: str
+    installation_url: str
+
+
 class GitHubWebhookResponse(BaseModel):
     """Schema for generic webhook response payload."""
 
     status: str
     message: str | None = None
     reason: str | None = None
-    branches_updated_to_outdated: int | None = None
-    repositories_tracked: int | None = None
+    repositories_updated: int | None = None
+    jobs_triggered: int | None = None
 
 
 class GitHubLinkInstallationRequest(BaseModel):

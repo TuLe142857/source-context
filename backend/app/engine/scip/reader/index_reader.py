@@ -21,6 +21,7 @@ Two properties of real indexer output shape the design:
 """
 
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from ..proto import scip_pb2
@@ -68,9 +69,7 @@ class SymbolTable:
     """Qualified symbol -> its definition sites. A list because a symbol can be
     defined more than once (conditional definitions, ``@overload``, re-assignment)."""
 
-    occurrences_by_document: dict[str, list[SymbolOccurrence]] = field(
-        default_factory=dict
-    )
+    occurrences_by_document: dict[str, list[SymbolOccurrence]] = field(default_factory=dict)
     """Document path -> every occurrence in it, in index order."""
 
     document_by_module_symbol: dict[str, str] = field(default_factory=dict)
@@ -152,11 +151,12 @@ def qualify_symbol(symbol: str, document_path: str) -> str:
     return symbol
 
 
-def read_index(index: scip_pb2.Index) -> SymbolTable:
+def read_index(index: scip_pb2.Index, *, paths: Collection[str] | None = None) -> SymbolTable:
     """Build a :class:`SymbolTable` from a parsed SCIP index.
 
     Args:
         index: The ``Index`` message, already deserialized.
+        paths: Restrict the table to documents saved in this pass.
 
     Returns:
         The symbol table. One pass, ``O(number of occurrences)``.
@@ -169,19 +169,25 @@ def read_index(index: scip_pb2.Index) -> SymbolTable:
     inheritance_edges: list[InheritanceEdge] = []
     referenced_symbols: set[str] = set()
 
+    # Protobuf creates a new Python string for each occurrence, even for long
+    # repeated package names. Share strings within this project only.
+    symbols: dict[str, str] = {}
     for document in index.documents:
-        document_path = document.relative_path
+        document_path = normalize_document_path(document.relative_path)
+        if paths is not None and document_path not in paths:
+            continue
         occurrences: list[SymbolOccurrence] = []
 
         for occurrence in document.occurrences:
-            if not occurrence.symbol:
+            raw = occurrence.symbol
+            if not raw:
                 continue
 
             scip_range = tuple(occurrence.range)
-            qualified = qualify_symbol(occurrence.symbol, document_path)
+            qualified = qualify_symbol(raw, document_path)
+            qualified = symbols.setdefault(qualified, qualified)
             is_definition = bool(occurrence.symbol_roles & _DEFINITION_ROLE)
 
-            referenced_symbols.add(qualified)
             occurrences.append(
                 SymbolOccurrence(
                     scip_range=scip_range,
@@ -201,20 +207,17 @@ def read_index(index: scip_pb2.Index) -> SymbolTable:
                 )
             )
 
-            if (
-                _is_module_definition(scip_range)
-                and document_path not in module_symbol_by_document
-            ):
+            if _is_module_definition(scip_range) and document_path not in module_symbol_by_document:
                 module_symbol_by_document[document_path] = occurrence.symbol
                 document_by_module_symbol[occurrence.symbol] = document_path
 
         occurrences_by_document[document_path] = occurrences
 
         for symbol_information in document.symbols:
-            _collect_inheritance(
-                symbol_information, inheritance_edges, referenced_symbols
-            )
+            _collect_inheritance(symbol_information, inheritance_edges, referenced_symbols)
 
+    referenced_symbols.update(symbols)
+    del symbols
     for symbol_information in index.external_symbols:
         _collect_inheritance(symbol_information, inheritance_edges, referenced_symbols)
 

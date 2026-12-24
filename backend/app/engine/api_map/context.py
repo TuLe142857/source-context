@@ -1,149 +1,105 @@
-"""Read-only view of one project for the API detectors."""
+"""Bounded read-only views of the graph files used for API detection."""
 
 from __future__ import annotations
 
-import logging
-from collections.abc import Iterator
-from pathlib import Path
-from typing import Any
+from collections import OrderedDict
+from dataclasses import dataclass
+from functools import cached_property
 
-from tree_sitter import Tree
-
-from app.engine.parser import UnsupportedLanguageError
-from app.engine.parser.languages import get_language_registry
-from app.engine.parser.uast import ImportNode, UASTNode
+from app.domain.source_file import SourceLanguage
+from app.engine.graph.files import FileNodes, StoredFile
+from app.engine.graph.model import ImportNodeModel
+from app.engine.languages import get_language_registry
+from app.engine.registry import LanguageRegistry
 from app.engine.scip.reader.index_reader import SymbolTable
 from app.engine.scip.reader.position import LineIndex
 from app.engine.scip.reader.symbol import DescriptorSuffix, parse_symbol
 
-logger = logging.getLogger(__name__)
+from .syntax import SyntaxFacts
 
 
-def walk(node: UASTNode) -> Iterator[UASTNode]:
-    """Yield a UAST node and all its descendants, depth first, in source order."""
+@dataclass
+class _FileView:
+    """Load each resource only when needed, evict them together."""
 
-    yield node
-    for child in node.children:
-        yield from walk(child)
+    file: StoredFile
+    symbols: SymbolTable | None
+    imports: dict[str, str] | None = None
+
+    @cached_property
+    def source(self) -> bytes:
+        return self.file.source()
+
+    @cached_property
+    def graph(self) -> FileNodes:
+        return self.file.read_nodes()
+
+    @cached_property
+    def lines(self) -> LineIndex:
+        return LineIndex(self.source)
+
+    @cached_property
+    def syntax(self) -> SyntaxFacts:
+        return SyntaxFacts(self.file.path, self.source, self.graph.nodes)
+
+    @cached_property
+    def spans(self) -> dict[tuple[int, int], str]:
+        spans: dict[tuple[int, int], str] = {}
+        if self.symbols is not None:
+            for occurrence in self.symbols.occurrences_by_document.get(self.file.path, []):
+                try:
+                    span = self.lines.range_to_bytes(occurrence.scip_range)
+                except ValueError:
+                    continue
+                spans.setdefault(span, occurrence.symbol)
+        return spans
 
 
 class ApiMapContext:
-    """Sources, CST, UAST and SCIP lookups of one project, loaded lazily and cached per file.
-
-    Detectors read only through this object: they never touch Neo4j, so they run on a fixture
-    directory with a checked-in ``index.scip`` as well as inside the indexing pipeline.
-    """
+    """Keep at most two recent files for the caller and a cross-file lookup."""
 
     def __init__(
         self,
         project_id: int,
-        project_root: Path,
-        file_uids: dict[str, str],
+        files: dict[str, StoredFile],
         symbols: SymbolTable | None = None,
-        uast_roots: dict[str, UASTNode] | None = None,
+        registry: LanguageRegistry | None = None,
     ) -> None:
-        """
-        Args:
-            project_id: ``uid`` of the ``ProjectNodeModel``.
-            project_root: Directory every file path is relative to.
-            file_uids: Relative path -> ``FileNodeModel.uid`` of the files indexed in this run.
-            symbols: Symbol table of the project's SCIP index, ``None`` when there is no index.
-            uast_roots: Stage-2 UAST roots by path. Their ids are the Neo4j uids, so anchors can be
-                resolved in memory; without them each file's UAST is converted again from its CST.
-        """
-
+        self.registry = registry or get_language_registry()
         self.project_id = project_id
-        self.project_root = project_root
-        self.file_uids = file_uids
+        self.files = files
+        self.file_uids = {path: file.uid for path, file in files.items()}
         self.symbols = symbols
-        """``None`` without a SCIP index: detectors fall back to same-file resolution."""
+        self._views: OrderedDict[str, _FileView] = OrderedDict()
 
-        self.memo: dict[str, Any] = {}
-        """Per-project scratch space of detectors (object resolution cache, router graph...)."""
+    def _view(self, path: str) -> _FileView:
+        if path in self._views:
+            self._views.move_to_end(path)
+        else:
+            if len(self._views) >= 2:
+                self._views.popitem(last=False)
+            self._views[path] = _FileView(self.files[path], self.symbols)
+        return self._views[path]
 
-        self._persisted: dict[str, UASTNode] = dict(uast_roots or {})
-        self._uast: dict[str, UASTNode] = dict(self._persisted)
-        self._source: dict[str, bytes] = {}
-        self._tree: dict[str, Tree] = {}
-        self._lines: dict[str, LineIndex] = {}
-        self._spans: dict[str, dict[tuple[int, int], str]] = {}
-        self._imports: dict[str, dict[str, str]] = {}
+    def nodes(self, path: str) -> FileNodes:
+        """Read the selected file and direct parents in declaration order."""
+        return self._view(path).graph
 
-    # ------------------------------------------------------------------ files
-
-    def paths(self, language: str) -> list[str]:
-        """Project files of one language, sorted."""
-
-        registry = get_language_registry()
-        result = []
-        for path in sorted(self.file_uids):
-            try:
-                if registry.resolve_language_name(path) == language:
-                    result.append(path)
-            except UnsupportedLanguageError:
-                continue
-        return result
-
-    def languages(self) -> set[str]:
-        """Languages present among the project files."""
-
-        registry = get_language_registry()
-        found = set()
-        for path in self.file_uids:
-            try:
-                found.add(registry.resolve_language_name(path))
-            except UnsupportedLanguageError:
-                continue
-        return found
+    def syntax(self, path: str) -> SyntaxFacts:
+        """Read stored bindings and operands for this detector."""
+        return self._view(path).syntax
 
     def source(self, path: str) -> bytes:
-        if path not in self._source:
-            self._source[path] = (self.project_root / path).read_bytes()
-        return self._source[path]
+        """Read the matching source object for one file."""
+        return self._view(path).source
 
     def text(self, path: str, start_byte: int, end_byte: int) -> str:
-        return self.source(path)[start_byte:end_byte].decode("utf-8", errors="replace")
-
-    def tree(self, path: str) -> Tree:
-        """Tree-sitter CST of the file, parsed once."""
-
-        if path not in self._tree:
-            parser = get_language_registry().get_parser_for_file(path)
-            self._tree[path] = parser.parse(self.source(path))
-        return self._tree[path]
-
-    def persisted_root(self, path: str) -> UASTNode | None:
-        """The stage-2 root of a file: its ids are the Neo4j uids, so anchors resolve in memory."""
-
-        return self._persisted.get(path)
-
-    def uast(self, path: str) -> UASTNode:
-        """Stage-2 UAST root when given, else converted from :meth:`tree` (no second parse)."""
-
-        if path not in self._uast:
-            converter = get_language_registry().get_converter_for_file(path)
-            self._uast[path] = converter.convert(
-                self.tree(path), self.source(path), path
-            )
-        return self._uast[path]
-
-    # ------------------------------------------------------------------ SCIP
+        """Decode a half-open byte span from the persisted source."""
+        return self._view(path).source[start_byte:end_byte].decode("utf-8", errors="replace")
 
     def symbol_at(self, path: str, start_byte: int, end_byte: int) -> str | None:
-        """Qualified SCIP symbol of the occurrence covering exactly this identifier span."""
-
-        if self.symbols is None:
-            return None
-        if path not in self._spans:
-            spans: dict[tuple[int, int], str] = {}
-            for occurrence in self.symbols.occurrences_by_document.get(path, []):
-                try:
-                    span = self._line_index(path).range_to_bytes(occurrence.scip_range)
-                except (ValueError, OSError):
-                    continue
-                spans.setdefault(span, occurrence.symbol)
-            self._spans[path] = spans
-        return self._spans[path].get((start_byte, end_byte))
+        """Qualified SCIP symbol covering exactly this identifier span."""
+        return self._view(path).spans.get((start_byte, end_byte))
 
     def definition_site(self, symbol: str) -> tuple[str, int, int] | None:
         """``(path, start_byte, end_byte)`` of the first definition of a *project* symbol.
@@ -158,9 +114,7 @@ class ApiMapContext:
         if not sites or sites[0].document_path not in self.file_uids:
             return None
         try:
-            start, end = self._line_index(sites[0].document_path).range_to_bytes(
-                sites[0].scip_range
-            )
+            start, end = self._view(sites[0].document_path).lines.range_to_bytes(sites[0].scip_range)
         except (ValueError, OSError):
             return None
         return sites[0].document_path, start, end
@@ -182,14 +136,12 @@ class ApiMapContext:
             return None
         owner = parsed.descriptors[:-1]
         qualname = ".".join(descriptor.name for descriptor in owner)
-        return (
-            f"{qualname}()" if owner[-1].suffix == DescriptorSuffix.TYPE else qualname
-        )
+        return f"{qualname}()" if owner[-1].suffix == DescriptorSuffix.TYPE else qualname
 
     # ------------------------------------------------------------------ imports
 
     def import_table(self, path: str) -> dict[str, str]:
-        """Local name -> qualified name, from the file's ``ImportNode``.
+        """Local name -> qualified name, from the file's ``ImportNodeModel``.
 
         ``import httpx as hx`` -> ``{"hx": "httpx"}``; ``import os.path`` -> ``{"os": "os"}``;
         ``from fastapi import APIRouter as R`` -> ``{"R": "fastapi.APIRouter"}``.
@@ -198,43 +150,26 @@ class ApiMapContext:
         -> ``{"Router": "express.Router"}``; ``import "./styles.css"`` binds nothing.
         """
 
-        if path not in self._imports:
-            python = self.language_of(path) == "python"
+        view = self._view(path)
+        if view.imports is None:
+            spec, _ = self.registry.resolve_file(path)
+            python = spec.language == SourceLanguage.PYTHON
             table: dict[str, str] = {}
-            for node in walk(self.uast(path)):
-                if not isinstance(node, ImportNode) or not node.module_path:
+            for node in view.graph.nodes:
+                if not isinstance(node, ImportNodeModel) or not node.module_path:
                     continue
                 module = node.module_path
-                if (
-                    not node.imported_names
-                ):  # module form: `import a.b [as c]`, `import * as c`
+                if not node.imported_names:  # module form: `import a.b [as c]`, `import * as c`
                     alias = node.alias.get(module)
                     if alias is not None:
                         table[alias] = module
                     elif python:  # `import a.b` binds `a`
                         top = module.split(".")[0]
                         table[top] = top
-                for (
-                    name
-                ) in node.imported_names:  # `from a import b [as c]`, `import { b }`
+                for name in node.imported_names:  # `from a import b [as c]`, `import { b }`
                     if name == "*":
                         continue
                     local = node.alias.get(name, name)
-                    table[local] = (
-                        module
-                        if name == "default" and not python
-                        else f"{module}.{name}"
-                    )
-            self._imports[path] = table
-        return self._imports[path]
-
-    def language_of(self, path: str) -> str | None:
-        try:
-            return get_language_registry().resolve_language_name(path)
-        except UnsupportedLanguageError:
-            return None
-
-    def _line_index(self, path: str) -> LineIndex:
-        if path not in self._lines:
-            self._lines[path] = LineIndex(self.source(path))
-        return self._lines[path]
+                    table[local] = module if name == "default" and not python else f"{module}.{name}"
+            view.imports = table
+        return view.imports

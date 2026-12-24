@@ -1,32 +1,30 @@
+.DEFAULT_GOAL := help
 
-help:
-	@echo "Usage: make TARGET"
-	@echo ""
-	@echo "TARGET:"
-	@echo "  build-sandbox"
-	@echo "  build-sandbox-python"
-	@echo "  build-sandbox-java"
-	@echo "  build-sandbox-node"
-	@echo "  help"
+IMAGE_PREFIX ?= ghcr.io/tule142857/source-context/sandbox
 
-
+.PHONY: build-sandbox
 build-sandbox: build-sandbox-python build-sandbox-node
 
+.PHONY: build-sandbox-python
 build-sandbox-python:
-	docker build -f python.Dockerfile -t sandbox/python310:latest  --build-arg PY_VERSION=3.10 .
-	docker build -f python.Dockerfile -t sandbox/python311:latest  --build-arg PY_VERSION=3.11 .
-	docker build -f python.Dockerfile -t sandbox/python312:latest  --build-arg PY_VERSION=3.12 .
-	docker build -f python.Dockerfile -t sandbox/python313:latest  --build-arg PY_VERSION=3.13 .
-	docker build -f python.Dockerfile -t sandbox/python314:latest  --build-arg PY_VERSION=3.14 .
-# 	docker build -f python.Dockerfile -t sandbox/python315:latest  --build-arg PY_VERSION=3.15 .
+	docker build -f python.Dockerfile -t $(IMAGE_PREFIX)/python310:latest  --build-arg PY_VERSION=3.10 .
+	docker build -f python.Dockerfile -t $(IMAGE_PREFIX)/python311:latest  --build-arg PY_VERSION=3.11 .
+	docker build -f python.Dockerfile -t $(IMAGE_PREFIX)/python312:latest  --build-arg PY_VERSION=3.12 .
+	docker build -f python.Dockerfile -t $(IMAGE_PREFIX)/python313:latest  --build-arg PY_VERSION=3.13 .
+	docker build -f python.Dockerfile -t $(IMAGE_PREFIX)/python314:latest  --build-arg PY_VERSION=3.14 .
 
-build-sandbox-java:
-	@echo Note: Currently java docker sandbox not completed yet.
-#	docker build -f java.Dockerfile -t sandbox/java17:latest --build-arg JAVA_VERSION=17 .
-#	docker build -f java.Dockerfile -t sandbox/java21:latest --build-arg JAVA_VERSION=21 .
-#	docker build -f java.Dockerfile -t sandbox/java25:latest --build-arg JAVA_VERSION=25 .
 
+.PHONY: build-sandbox-node
 build-sandbox-node:
-	docker build -f node.Dockerfile -t sandbox/node22:latest --build-arg NODE_VERSION=22 .
-	docker build -f node.Dockerfile -t sandbox/node24:latest --build-arg NODE_VERSION=24 .
+	docker build -f node.Dockerfile -t $(IMAGE_PREFIX)/node22:latest --build-arg NODE_VERSION=22 .
+	docker build -f node.Dockerfile -t $(IMAGE_PREFIX)/node24:latest --build-arg NODE_VERSION=24 .
 
+.PHONY: help
+help:
+	@echo "Usage: make <target> [IMAGE_PREFIX=$(IMAGE_PREFIX)]"
+	@echo ""
+	@echo "Targets:"
+	@echo "  build-sandbox          Build all Python and Node.js sandbox images"
+	@echo "  build-sandbox-python   Build Python 3.10-3.14 sandbox images"
+	@echo "  build-sandbox-node     Build Node.js 22 and 24 sandbox images"
+	@echo "  help                   Show this help message"

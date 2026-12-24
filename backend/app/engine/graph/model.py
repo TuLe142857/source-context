@@ -1,81 +1,69 @@
 from __future__ import annotations
 
+from datetime import datetime
+from enum import StrEnum
+from typing import Any, Self
+
 from neomodel import (
-    StructuredNode,
-    StringProperty,
-    IntegerProperty,
-    RelationshipFrom,
-    RelationshipTo,
     ArrayProperty,
-    JSONProperty,
     BooleanProperty,
+    DateTimeProperty,
+    IntegerProperty,
+    JSONProperty,
+    RelationshipFrom,
     RelationshipManager,
-    FloatProperty,
-    StructuredRel,
+    RelationshipTo,
+    StringProperty,
+    StructuredNode,
 )
 
-from app.engine.parser.uast import (
-    UASTNode,
-    DefinitionNode,
-    TypeDefinitionNode,
-    FunctionNode,
-    VariableNode,
-    ImportNode,
-    ExportNode,
-    CallNode,
-    TypeReferenceNode,
-    AttributeAccessNode,
-)
-from app.embedding.utils import extract_node_signature
 import app.infra.neo4j  # noqa: F401  (connects neomodel to the shared driver)
-
-from typing import Self, Any
-
-
-class WorkspaceNodeModel(StructuredNode):
-    __label__ = "Workspace"
-
-    uid: int = IntegerProperty(required=True, unique_index=True)  # type: ignore[assignment]
-    name: str = StringProperty(required=True)  # type: ignore[assignment]
-
-    repositories: RelationshipManager = RelationshipTo(  # type: ignore[assignment]
-        "RepositoryNodeModel", "INCLUDES"
-    )
-
-
-class RepositoryNodeModel(StructuredNode):
-    __label__ = "Repository"
-
-    uid: int = IntegerProperty(required=True, unique_index=True)  # type: ignore[assignment]
-    name: str = StringProperty()  # type: ignore[assignment]
-
-    branches: RelationshipManager = RelationshipTo("BranchNodeModel", "INCLUDES")  # type: ignore[assignment]
-    workspace: RelationshipManager = RelationshipFrom("WorkspaceNodeModel", "INCLUDES")  # type: ignore[assignment]
+from app.engine.parser.uast import (
+    AttributeAccessNode,
+    CallNode,
+    DefinitionNode,
+    ExportNode,
+    FunctionNode,
+    ImportNode,
+    TypeDefinitionNode,
+    TypeReferenceNode,
+    UASTNode,
+    VariableNode,
+)
+from app.engine.parser.uast.signature import extract_node_signature
 
 
-class BranchNodeModel(StructuredNode):
-    __label__ = "Branch"
+class RootStatus(StrEnum):
+    """Lifecycle states of a single indexed graph."""
 
-    uid: int = IntegerProperty(required=True, unique_index=True)  # type: ignore[assignment]
-    name: str = StringProperty()  # type: ignore[assignment]
-    commit_hash: str = StringProperty()  # type: ignore[assignment]
+    BUILDING = "BUILDING"
+    PUBLISHING = "PUBLISHING"
+    ACTIVE = "ACTIVE"
+    RETIRED = "RETIRED"
+    FAILED = "FAILED"
 
 
 class ProjectNodeModel(StructuredNode):
+    """Only an ACTIVE root has the positive SQL project ID. Other UIDs are temporary."""
+
     __label__ = "Project"
 
     uid: int = IntegerProperty(required=True, unique_index=True)  # type: ignore[assignment]
 
     name: str = StringProperty()  # type: ignore[assignment]
 
-    commit_hash: str = StringProperty()  # type: ignore[assignment]
-    """Commit hash of this branch"""
+    commit_hash: str = StringProperty(required=True)  # type: ignore[assignment]
+    indexing_job_id: int = IntegerProperty(required=True)  # type: ignore[assignment]
+    status: str = StringProperty(required=True, choices={s.value: s.name for s in RootStatus})  # type: ignore[assignment]
+    started_at: datetime = DateTimeProperty(required=True)  # type: ignore[assignment]
+    published_at: datetime | None = DateTimeProperty()  # type: ignore[assignment]
+    retired_at: datetime | None = DateTimeProperty()  # type: ignore[assignment]
+    failed_at: datetime | None = DateTimeProperty()  # type: ignore[assignment]
 
     relative_path: str = StringProperty()  # type: ignore[assignment]
     """path from repository root"""
 
     files: RelationshipManager = RelationshipTo("FileNodeModel", "INCLUDES")  # type: ignore[assignment]
-    branch: RelationshipManager = RelationshipFrom("BranchNodeModel", "INCLUDES")  # type: ignore[assignment]
 
     # owned API nodes, written by app/engine/api_map
     api_endpoints: RelationshipManager = RelationshipTo(  # type: ignore[assignment]
@@ -409,21 +397,6 @@ def get_model_cls_for_uast_node(uast_node: UASTNode) -> type[UAST_NODE_MODEL_TYP
     return _MODEL_BY_NODE_TYPE[type(uast_node)]
 
 
-class ResolvesToRel(StructuredRel):
-    """Properties of ``RESOLVES_TO``, the edge from an ``ApiCall`` to the ``ApiEndpoint`` it reaches.
-
-    Derived data, written by the api_map linking stage. It is the only API edge that may join two
-    projects, so queries must keep both ends inside the projects of the current workspace, and
-    deleting a project must never follow it.
-    """
-
-    rule: str = StringProperty(required=True)  # type: ignore[assignment]
-    """Matching rule that produced the edge: ``exact``, ``pattern``, ``suffix`` or ``heuristic``."""
-
-    confidence: float = FloatProperty(required=True)  # type: ignore[assignment]
-    """Confidence of the match, between 0 and 1."""
-
-
 class ApiNodeModel(StructuredNode):
     """Base of every API node. Abstract.
 
@@ -432,7 +405,7 @@ class ApiNodeModel(StructuredNode):
     class per role, which pins ``protocol`` with a default.
 
     An API node belongs to exactly one project, through ``EXPOSES_API`` or ``HAS_API_CALL``;
-    ``project_id`` repeats that owner so cross-project queries can filter by workspace. Edges from
+    ``project_id`` identifies the SQL project so cross-project queries can filter by workspace. Edges from
     UAST nodes only anchor the API in code and may be missing, e.g. for an endpoint read from an
     OpenAPI file.
     """
@@ -440,18 +413,16 @@ class ApiNodeModel(StructuredNode):
     __label__ = "Api"
 
     uid: str = StringProperty(required=True, unique_index=True)  # type: ignore[assignment]
-    """Deterministic, built from the owner and the API identity, so re-running the extraction
-    merges nodes instead of duplicating them."""
+    """UUIDv4 assigned after deduplication for each indexing pass."""
 
     project_id: int = IntegerProperty(required=True, index=True)  # type: ignore[assignment]
-    """``uid`` of the owning ``ProjectNodeModel``."""
+    """SQL project ID, shared by all versions of this API map."""
 
     protocol: str = StringProperty(required=True)  # type: ignore[assignment]
     """``rest``, ``grpc``, ``graphql``... Pinned by each concrete class, never passed by hand."""
 
     match_key: str | None = StringProperty(index=True)  # type: ignore[assignment]
-    """Normalized key the linking stage matches on, computed by the protocol's strategy.
-    ``None`` when the target cannot be known statically."""
+    """Normalized operation hint for future matching, if known statically."""
 
     signature: str | None = StringProperty()  # type: ignore[assignment]
     """Human-readable form, e.g. ``GET /users/{id}`` or ``user.v1.UserService/GetUser``."""
@@ -488,11 +459,6 @@ class ApiEndpointNodeModel(ApiNodeModel):
     handlers: RelationshipManager = RelationshipFrom("UASTNodeModel", "HANDLES_API")  # type: ignore[assignment]
     """Innermost definitions that run the operation: methods or functions, not their class."""
 
-    resolved_calls: RelationshipManager = RelationshipFrom(  # type: ignore[assignment]
-        "ApiCallNodeModel", "RESOLVES_TO", model=ResolvesToRel
-    )
-    """Calls matched to this endpoint, possibly from other projects."""
-
 
 class ApiCallNodeModel(ApiNodeModel):
     """Consumer side, abstract: one place in code that calls an operation (request, RPC, publish)."""
@@ -514,11 +480,6 @@ class ApiCallNodeModel(ApiNodeModel):
 
     call_site: RelationshipManager = RelationshipFrom("UASTNodeModel", "MAKES_API_CALL")  # type: ignore[assignment]
     """``Call`` node making the call; the enclosing function is reached through ``PARENT_OF``."""
-
-    endpoints: RelationshipManager = RelationshipTo(  # type: ignore[assignment]
-        "ApiEndpointNodeModel", "RESOLVES_TO", model=ResolvesToRel
-    )
-    """Endpoints this call was matched to; none when the target is external or unresolved."""
 
 
 class RestEndpointNodeModel(ApiEndpointNodeModel):
