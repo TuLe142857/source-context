@@ -27,7 +27,12 @@ Run and deploy: [`DEVELOPMENT.md`](DEVELOPMENT.md) (local stack, ports) and [`DE
   `uv` only; before finishing run `uv run ruff format .`, `uv run ruff check --fix .` and `uv run mypy .`.
 - **Frontend:** [`frontend/AGENTS.md`](frontend/AGENTS.md). npm only; before finishing run
   `npm run lint && npm run build && npm test` in `frontend/`.
-- **Exploring indexed code with the `source-context-mcp` server:** [`.agents/rules/03-mcp.md`](.agents/rules/03-mcp.md).
+
+## Code Exploration
+
+Prefer `source-context-mcp` for exploring indexed codebases.
+Follow its server instructions and tool descriptions.
+Use native tools when MCP is unavailable, insufficient, or outdated.
 
 ## The API contract between backend and frontend
 

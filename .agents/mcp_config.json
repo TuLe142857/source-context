@@ -1,60 +1,14 @@
 {
     "mcpServers": {
-        "source-context": {
-            "command": "uv",
+        "source-context-mcp": {
+            "command": "uvx",
             "args": [
-                "--directory",
-                "/home/huuhieu/projects/source-context/mcp",
-                "run",
-                "--no-sync",
                 "source-context-mcp",
                 "run"
             ],
             "disabled": false,
             "tools": {
-                "find_unused_nodes_in_file": {
-                    "eager": false
-                },
-                "find_unused_nodes_in_project": {
-                    "eager": false
-                },
-                "get_call_hierarchy": {
-                    "eager": true
-                },
-                "get_callees": {
-                    "eager": true
-                },
-                "get_callers": {
-                    "eager": true
-                },
-                "get_file_content": {
-                    "eager": true
-                },
-                "get_file_structure": {
-                    "eager": true
-                },
-                "get_node_content": {
-                    "eager": false
-                },
-                "get_node_info": {
-                    "eager": false
-                },
-                "list_api_calls_in_project": {
-                    "eager": false
-                },
-                "list_api_endpoints_in_project": {
-                    "eager": false
-                },
-                "list_files_in_project": {
-                    "eager": false
-                },
-                "list_resources": {
-                    "eager": false
-                },
-                "search_in_repository": {
-                    "eager": true
-                },
-                "search_in_workspace": {
+                "*": {
                     "eager": true
                 }
             }

@@ -4,4 +4,3 @@ The rules live in `AGENTS.md` (shared with every other coding agent) and the fil
 
 @AGENTS.md
 @.agents/rules/01-python-coding-rule.md
-@.agents/rules/03-mcp.md
